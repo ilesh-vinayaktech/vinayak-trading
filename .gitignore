@@ -11,3 +11,10 @@ mutants/
 /data/
 .hypothesis/
 .run/
+
+# database dumps (never commit)
+*.dump
+*.dump.*
+*.pgdump
+*.pg_dump
+*.backup
