@@ -24,6 +24,7 @@ from algo.paper import book, definitions, orders
 from algo.paper.universe import UNIVERSES
 from algo.portal import audit, kite_vault
 from algo.strategies.trend_pullback import TrendPullbackParams
+from algo.strategies.trend_ride import TrendRideParams
 from algo.strategy import stage
 
 router = APIRouter(prefix="/api/paper", tags=["paper"])
@@ -81,11 +82,16 @@ def _st(request: Request) -> PortalSettings:
     return st
 
 
-def _params(overrides: dict[str, int]) -> dict[str, int]:
+PARAMS_BY_KIND: dict[str, Any] = {
+    "trend_pullback": TrendPullbackParams,
+    "trend_ride": TrendRideParams,
+}
+
+
+def _params(overrides: dict[str, int], kind: str = "trend_pullback") -> dict[str, int]:
+    cls = PARAMS_BY_KIND[kind]
     try:
-        return TrendPullbackParams(
-            **{**TrendPullbackParams().model_dump(), **overrides}
-        ).model_dump()
+        return cls(**{**cls().model_dump(), **overrides}).model_dump()  # type: ignore[no-any-return]
     except ValidationError as e:
         why = "; ".join(f"{'.'.join(map(str, x['loc']))} {x['msg']}" for x in e.errors())
         raise HTTPException(400, f"those strategy settings are not allowed: {why}") from e
@@ -98,6 +104,9 @@ def _options() -> dict[str, Any]:
         "params": {
             name: list(get_args(f.annotation))
             for name, f in TrendPullbackParams.model_fields.items()
+        },
+        "ride_params": {
+            name: list(get_args(f.annotation)) for name, f in TrendRideParams.model_fields.items()
         },
     }
 
@@ -236,7 +245,10 @@ def change_settings(
     if body.timeframe is not None:
         changes["timeframe"] = body.timeframe
     if body.params is not None:
-        changes["params"] = _params({**acct["params"], **body.params})
+        changes["params"] = _params(
+            {**acct["params"], **body.params},
+            acct["strategy_id"] if acct["strategy_id"] in PARAMS_BY_KIND else "trend_pullback",
+        )
     try:
         book.update_settings(conn, _key(who, mode), **changes)
         if body.enabled is not None:

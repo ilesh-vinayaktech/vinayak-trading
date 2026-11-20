@@ -18,26 +18,26 @@ const THRESHOLDS = { min_oos_sharpe: "0.8", min_dsr: "0.95", max_pbo: "0.2", max
 const OPTIONS = {
   strategies: [{ id: "trend_pullback", params: [
     { name: "trend_sma", choices: [100, 200], default: 200 }, { name: "entry_rsi", choices: [20, 25, 30], default: 25 },
-    { name: "exit_rsi", choices: [55, 60, 65], default: 60 }, { name: "max_positions", choices: [5, 10, 20], default: 10 },
+    { name: "max_positions", choices: [5, 10, 20], default: 10 },
   ] }],
   segments: ["large", "mid", "small", "micro"], timeframes: ["1D"], brokers: [{ broker: "zerodha", product: "DELIVERY" }], benchmarks: [{ name: "Nifty 200 Total Return Index (gross)", usable: true, default: true }, { name: "Nifty 50 Total Return Index (gross)", usable: true, default: false }],
   frozen_through: "2026-11-11", survivorship_safe_from: "2019-10-01", segment_lists_from: "2018-08-01", max_trials: 64, holdout_share: [0.05, 0.5], thresholds: THRESHOLDS,
   families: [{ family_id: 1, name: "Studies registered before research families", hypothesis: "All the earlier studies, counted together.", studies: 8, trials: 112 }],
 };
 const SPEC = { name: "Pullback, large and mid caps", hypothesis: "Buying a 5-day RSI dip inside a 200-day uptrend beats buy-and-hold.", strategy_id: "trend_pullback",
-  grid: { entry_rsi: [20, 25, 30], exit_rsi: [60, 65], max_positions: [10], trend_sma: [100, 200] }, universe: { segments: ["large", "mid"], before_segment_lists: "traded_value_rank", min_history_sessions: 252 },
+  grid: { entry_rsi: [20, 25, 30], max_positions: [10], trend_sma: [100, 200] }, universe: { segments: ["large", "mid"], before_segment_lists: "traded_value_rank", min_history_sessions: 252 },
   timeframe: "1D", start: "2019-10-01", end: "2026-11-06", holdout_start: "2024-05-01", capital: "1000000", capacity_multiple: "3", broker: "zerodha", product: "DELIVERY", slippage: { base_bps: "5", participation_bps_per_pct: "5", volatility_fraction: "0" }, min_order_value: "0", max_order_value: null, benchmark: "Nifty 200 Total Return Index (gross)", thresholds: THRESHOLDS, accept_survivorship_bias: false };
 const STUDY = { experiment_id: 7, name: SPEC.name, strategy_id: "trend_pullback", hypothesis: SPEC.hypothesis, registered_at: "2026-11-12T06:00:00+00:00", holdout_opened_at: null, spec: SPEC,
   combinations: Array.from({ length: 12 }, () => ({ entry_rsi: 20 })), data_freeze: { id: "f", through: "2026-11-11" },
   cost_schedules: [{ schedule_id: "a", version: "1", broker: "zerodha", product: "DELIVERY", status: "extracted_unverified", valid_from: "2026-03-01", valid_until: null }],
   trials_planned: 12, trials_run: 0, sha256: "abcdef0123456789abcdef", owner_user_id: "u1" };
 const NO_RUN = { run: null, trials: [], universe_coverage: [] };
-const RUN = { run_id: 3, experiment_id: 7, kind: "trials", status: "RUNNING", total: 12, done: 4, current: "entry_rsi 25, exit_rsi 60", step_done: 0, step_total: 0, cancel_requested: false, progress: null, error: null, requested_by: "u1", created_at: "2026-11-12T06:00:00+00:00", started_at: "2026-11-12T06:00:05+00:00", finished_at: null };
+const RUN = { run_id: 3, experiment_id: 7, kind: "trials", status: "RUNNING", total: 12, done: 4, current: "entry_rsi 25", step_done: 0, step_total: 0, cancel_requested: false, progress: null, error: null, requested_by: "u1", created_at: "2026-11-12T06:00:00+00:00", started_at: "2026-11-12T06:00:05+00:00", finished_at: null };
 const TRIAL = (id: number, rsi: number, sharpe: number | null, status = "DONE") => ({ trial_id: id, params: { entry_rsi: rsi, trend_sma: 200 }, status, metrics: sharpe === null ? null : { sharpe, cagr: 0.123, max_drawdown: -0.0912, trades: 1437, costs: 52000.4 }, error: status === "FAILED" ? "DataNotReady: x" : null, seconds: 164.6, finished_at: "2026-11-12T06:10:00+00:00", backtest_run: id === 1 ? 2 : null });
 const COVERAGE = [{ list: "2023-12-31", from: "2024-02-01", until: "2024-07-31", in_segments: 250, matched: 244, usable: 238 }];
 const who = (perms: string[]) => ({ user: { id: "u1", email: "j@example.com", name: "Jane", role: "TRADER", permissions: perms, mfa_enabled: true, enrolment_required: false, must_change_password: false } });
-const SAVED = { label: "UNVALIDATED", options: { universes: [], timeframes: [], params: { trend_sma: [], entry_rsi: [], exit_rsi: [], max_positions: [] } },
-  strategies: [{ config_id: "c1", name: "My paper strategy", strategy_id: "trend_pullback", universe: "nifty200", max_instruments: null, timeframe: "1D", params: { trend_sma: 200, entry_rsi: 25, exit_rsi: 60, max_positions: 5 }, screen: null, in_use: true, created_at: "2026-11-11T10:00:00+00:00", stage: "RESEARCH" }] };
+const SAVED = { label: "UNVALIDATED", options: { universes: [], timeframes: [], params: { trend_sma: [], entry_rsi: [], near_high: [], cooldown: [], max_positions: [] } },
+  strategies: [{ config_id: "c1", name: "My paper strategy", strategy_id: "trend_pullback", universe: "nifty200", max_instruments: null, timeframe: "1D", params: { trend_sma: 200, entry_rsi: 25, near_high: 90, cooldown: 20, max_positions: 5 }, screen: null, in_use: true, created_at: "2026-11-11T10:00:00+00:00", stage: "RESEARCH" }] };
 
 const calls: { method: string; path: string; body: unknown }[] = [];
 function backend(table: Record<string, unknown>) {
@@ -292,7 +292,7 @@ describe("a new study", () => {
       broker: "zerodha", product: "DELIVERY", accept_survivorship_bias: true,
       slippage: { base_bps: "8", participation_bps_per_pct: "5", volatility_fraction: "0" },
       min_order_value: "5000", max_order_value: "100000", benchmark: "Nifty 50 Total Return Index (gross)",
-      grid: { trend_sma: [100, 200], entry_rsi: [20, 25], exit_rsi: [60], max_positions: [10] },
+      grid: { trend_sma: [100, 200], entry_rsi: [20, 25], max_positions: [10] },
       universe: { segments: ["large", "mid", "small"], before_segment_lists: "traded_value_rank", min_history_sessions: 252 },
     });
     expect((b.thresholds as Record<string, string>).min_oos_sharpe).toBe("1.0");

@@ -83,7 +83,7 @@ def test_using_a_screener_strategy_puts_its_rules_on_the_account(env):
     assert acct["params"] == {"max_positions": 5} and acct["screen"] == SCREEN
     back = configs.create(
         conn, uid, name="Trend", universe="nifty100", max_instruments=None, timeframe="1D",
-        params={"trend_sma": 200, "entry_rsi": 25, "exit_rsi": 60, "max_positions": 10}, now=NOW,
+        params={"trend_sma": 200, "entry_rsi": 25, "max_positions": 10}, now=NOW,
     )  # fmt: skip
     configs.use(conn, uid, back)
     acct = book.get_account(conn, uid)

@@ -31,6 +31,7 @@ from algo.market import (
     performance,
     predict,
     range_forecast,
+    rank_signal,
     rise_effect,
     rise_odds,
     sectors,
@@ -765,6 +766,100 @@ def hold_signal_today(who: CurrentUser, conn: WConn, limit: int = 20) -> dict[st
         "day": d.isoformat(), "model_version": rows[0][8] if rows else None, "scored": len(rows), "buy_at": hold_signal.BUY_AT, "sell_at": hold_signal.SELL_AT, "max_positions": hold_signal.MAX_POSITIONS,
         "counts": {"buy": len(buys), "sell": len(sells), "hold": sum(1 for r in rows if r[3] == "HOLD"), "in_position": len(held)},
         "buy": [item(r) for r in buys[:cap]], "sell": [item(r) for r in sells[:cap]], "holding": [item(r) for r in held[:cap]],
+    }  # fmt: skip
+
+
+def _rank_rule() -> dict[str, Any]:
+    return {
+        "max_positions": rank_signal.MAX_POSITIONS,
+        "keep_top": rank_signal.KEEP_TOP,
+        "confirm": rank_signal.CONFIRM,
+        "horizon": rank_signal.HORIZON,
+    }
+
+
+def _rank_point(
+    day: Any, action: str, rank: Any, score_: Any, in_pos: bool, entry: Any, signals: int
+) -> dict[str, Any]:
+    return {
+        "day": day.isoformat(), "action": action, "rank_pct": None if rank is None else round(float(rank), 1),
+        "score": None if score_ is None else round(float(score_), 4), "in_position": bool(in_pos),
+        "entry_day": entry.isoformat() if entry else None, "sell_signals": int(signals),
+    }  # fmt: skip
+
+
+@router.get("/rank-signal")
+def rank_signal_view(symbol: str, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """One stock's rank signal: today's call and every BUY and SELL day since 2019 (the chart draws them), each as the frozen rule called it then. See algo/market/rank_signal.py for the rule and its evidence."""
+    sym = symbol.strip().upper()
+    row = conn.execute(
+        "SELECT instrument_id, name FROM instrument WHERE asset_class='equity' AND symbol=%s AND delisted_on IS NULL",
+        (sym,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"no listed stock {sym}")
+    iid, name = row
+    newest = conn.execute(
+        "SELECT day, action, rank_pct, score, in_position, entry_day, sell_signals, model_version FROM rank_signal WHERE instrument_id=%s ORDER BY day DESC LIMIT 1",
+        (iid,),
+    ).fetchone()
+    marks = conn.execute(
+        "SELECT day, action, rank_pct FROM rank_signal WHERE instrument_id=%s AND action IN ('BUY','SELL') ORDER BY day",
+        (iid,),
+    ).fetchall()
+    return {
+        "symbol": sym, "name": name, "scored": newest is not None,
+        "latest": None if newest is None else _rank_point(*newest[:7]), "model_version": None if newest is None else newest[7],
+        "marks": [{"day": d.isoformat(), "action": a, "rank_pct": None if r is None else round(float(r), 1)} for d, a, r in marks],
+        "rule": _rank_rule(),
+    }  # fmt: skip
+
+
+@router.get("/rank-signal/today")
+def rank_signal_today(who: CurrentUser, conn: WConn, limit: int = 20) -> dict[str, Any]:
+    """The day's calls of the rule: the stocks to BUY at the next open (best first), the held ones to SELL (the second sell signal in a row) and to WATCH
+    (the first), and what the rule holds. Not advice and not an order: the rule's own calls, long only."""
+    day = conn.execute("SELECT max(day) FROM rank_signal").fetchone()
+    cap = max(1, min(limit, 100))
+    counts = {"buy": 0, "sell": 0, "watch": 0, "hold": 0, "in_position": 0}
+    empty: dict[str, Any] = {"day": None, "model_version": None, "scored": 0, "rule": _rank_rule(), "counts": counts, "buy": [], "sell": [], "watch": [], "holding": []}  # fmt: skip
+    if day is None or day[0] is None:
+        return empty
+    d = day[0]
+    rows = conn.execute(
+        "SELECT r.instrument_id, i.symbol, i.name, r.action, r.rank_pct, r.score, r.in_position, r.entry_day, r.sell_signals, r.model_version"
+        " FROM rank_signal r JOIN instrument i USING (instrument_id) WHERE r.day=%s AND i.delisted_on IS NULL",
+        (d,),
+    ).fetchall()
+    ids = [r[0] for r in rows if r[3] != "NONE"]
+    close = {
+        int(i): float(c)
+        for i, c in conn.execute(
+            "SELECT DISTINCT ON (instrument_id) instrument_id, close::float8 FROM bar_1d WHERE source='kite' AND instrument_id = ANY(%s) AND ts >= %s::date AND ts < %s::date + 1 ORDER BY instrument_id, ts DESC, dataset_version DESC",
+            (ids, d, d),
+        ).fetchall()
+    }
+
+    def item(r: tuple[Any, ...]) -> dict[str, Any]:
+        return {
+            "instrument_id": r[0], "symbol": r[1], "name": r[2], "action": r[3], "rank_pct": None if r[4] is None else round(float(r[4]), 1),
+            "score": None if r[5] is None else round(float(r[5]), 4), "entry_day": r[7].isoformat() if r[7] else None, "sell_signals": int(r[8]),
+            "close": close.get(r[0]),
+        }  # fmt: skip
+
+    def rank_of(r: tuple[Any, ...]) -> float:
+        return (
+            -1.0 if r[4] is None else float(r[4])
+        )  # a stock that left the universe has no rank: the weakest
+
+    buys = sorted((r for r in rows if r[3] == "BUY"), key=lambda r: (-float(r[5]), r[1]))
+    sells = sorted((r for r in rows if r[3] == "SELL"), key=lambda r: (rank_of(r), r[1]))
+    watch = sorted((r for r in rows if r[3] == "WATCH"), key=lambda r: (rank_of(r), r[1]))
+    held = sorted((r for r in rows if r[6]), key=lambda r: (-rank_of(r), r[1]))
+    return {
+        "day": d.isoformat(), "model_version": next((r[9] for r in rows), None), "scored": sum(1 for r in rows if r[4] is not None), "rule": _rank_rule(),
+        "counts": {"buy": len(buys), "sell": len(sells), "watch": len(watch), "hold": sum(1 for r in rows if r[3] == "HOLD"), "in_position": len(held)},
+        "buy": [item(r) for r in buys[:cap]], "sell": [item(r) for r in sells[:cap]], "watch": [item(r) for r in watch[:cap]], "holding": [item(r) for r in held[:cap]],
     }  # fmt: skip
 
 

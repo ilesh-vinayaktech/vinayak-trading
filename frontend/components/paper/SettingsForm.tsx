@@ -17,6 +17,9 @@ import { useVenue } from "@/lib/venue";
 const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : "Could not save. Try again.");
 const CUSTOM = "";
 
+// the settings an account starts on (a trend pullback's); a saved strategy of any kind is then put on it by `use`, which carries its own settings
+const STANDARD = { trend_sma: DEFAULTS.trend_sma, entry_rsi: DEFAULTS.entry_rsi, near_high: DEFAULTS.near_high, cooldown: DEFAULTS.cooldown, max_positions: DEFAULTS.max_positions };
+
 /** Starts a paper account (with a starting amount) or edits one: on/off and which saved strategy it runs. The strategy's own
  *  choices (stocks, rules) are made on the Strategies page. */
 export function SettingsForm({ data }: { data: PaperAccount }) {
@@ -41,7 +44,7 @@ export function SettingsForm({ data }: { data: PaperAccount }) {
       if (live && !s) throw new Error("Pick a strategy that has been promoted to the LIVE stage first.");
       // an account always starts on the standard settings; a saved strategy (a screener too) is then put on it by `use`
       const plain = !s || s.screen !== null;
-      await api.createPaperAccount({ initial_cash: cash, universe: plain ? "nifty200" : s.universe, max_instruments: plain ? null : s.max_instruments, timeframe: "1D", params: plain ? DEFAULTS : { ...DEFAULTS, ...s.params }, ...(live ? { mode } : {}) });
+      await api.createPaperAccount({ initial_cash: cash, universe: plain ? "nifty200" : s.universe, max_instruments: plain ? null : s.max_instruments, timeframe: "1D", params: STANDARD, ...(live ? { mode } : {}) });
       if (s) await api.useStrategy(s.config_id, mode);
     },
     onSuccess: () => { toast.success(live ? "Live account started." : "Paper account started."); refresh(); },

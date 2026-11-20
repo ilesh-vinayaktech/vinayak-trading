@@ -97,6 +97,13 @@
    "name": "range-forecast-morning"
   },
   {
+   "calendar": "Mon..Fri *-*-* 08:57 Asia/Kolkata",
+   "description": "Before the open: the rank signal for the last session (the frozen rule: a model ranks the liquid stocks by their expected 20-session return against the others, the best not held are bought until 20 are held, a held stock is sold after two closes in a row outside the top 25%), made in the morning because it reads the US close of the same calendar day; it loads the US closes itself, waits when they or the Nifty 500 close are missing, and trains a new year's model on the first morning of the year, which takes minutes",
+   "last_run": null,
+   "last_success_at": null,
+   "name": "rank-signal-morning"
+  },
+  {
    "calendar": "Mon..Fri *-*-* 08:50 Asia/Kolkata",
    "description": "Before the market opens: INITIALIZING -> DATA_VALIDATION -> READY -> PAPER, each step recorded, only if the daily data is current, a Kite session exists and the order log, orders and positions all agree; alerts when the platform does not reach PAPER (a strategy then cannot propose while ALGO_REQUIRE_PLATFORM_READY=1)",
    "last_run": null,
@@ -347,7 +354,7 @@
    },
    {
     "level": "attention",
-    "text": "40 scheduled jobs have never run: kite-login-reminder, bhavcopy-daily, data-completeness and 37 more."
+    "text": "41 scheduled jobs have never run: kite-login-reminder, bhavcopy-daily, data-completeness and 38 more."
    }
   ],
   "status": "DOWN"
@@ -369,7 +376,7 @@
   "operational_reliability": {
    "items": [
     {
-     "detail": "none of the 40 jobs has run yet",
+     "detail": "none of the 41 jobs has run yet",
      "name": "scheduled jobs",
      "status": "UNKNOWN"
     },

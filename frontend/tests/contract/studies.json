@@ -4,73 +4,61 @@
    "combinations": [
     {
      "entry_rsi": 20,
-     "exit_rsi": 60,
+     "max_positions": 5,
+     "trend_sma": 100
+    },
+    {
+     "entry_rsi": 20,
+     "max_positions": 5,
+     "trend_sma": 200
+    },
+    {
+     "entry_rsi": 20,
      "max_positions": 10,
      "trend_sma": 100
     },
     {
      "entry_rsi": 20,
-     "exit_rsi": 60,
-     "max_positions": 10,
-     "trend_sma": 200
-    },
-    {
-     "entry_rsi": 20,
-     "exit_rsi": 65,
-     "max_positions": 10,
-     "trend_sma": 100
-    },
-    {
-     "entry_rsi": 20,
-     "exit_rsi": 65,
      "max_positions": 10,
      "trend_sma": 200
     },
     {
      "entry_rsi": 25,
-     "exit_rsi": 60,
+     "max_positions": 5,
+     "trend_sma": 100
+    },
+    {
+     "entry_rsi": 25,
+     "max_positions": 5,
+     "trend_sma": 200
+    },
+    {
+     "entry_rsi": 25,
      "max_positions": 10,
      "trend_sma": 100
     },
     {
      "entry_rsi": 25,
-     "exit_rsi": 60,
-     "max_positions": 10,
-     "trend_sma": 200
-    },
-    {
-     "entry_rsi": 25,
-     "exit_rsi": 65,
-     "max_positions": 10,
-     "trend_sma": 100
-    },
-    {
-     "entry_rsi": 25,
-     "exit_rsi": 65,
      "max_positions": 10,
      "trend_sma": 200
     },
     {
      "entry_rsi": 30,
-     "exit_rsi": 60,
-     "max_positions": 10,
+     "max_positions": 5,
      "trend_sma": 100
     },
     {
      "entry_rsi": 30,
-     "exit_rsi": 60,
-     "max_positions": 10,
+     "max_positions": 5,
      "trend_sma": 200
     },
     {
      "entry_rsi": 30,
-     "exit_rsi": 65,
      "max_positions": 10,
      "trend_sma": 100
     },
     {
      "entry_rsi": 30,
-     "exit_rsi": 65,
      "max_positions": 10,
      "trend_sma": 200
     }
@@ -123,11 +111,8 @@
       25,
       30
      ],
-     "exit_rsi": [
-      60,
-      65
-     ],
      "max_positions": [
+      5,
       10
      ],
      "trend_sma": [

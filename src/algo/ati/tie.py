@@ -55,7 +55,9 @@ def swing_structure(h: Arr, lo: Arr, k: int) -> Arr:
         piv = df.where(df == (ext.max() if hi else ext.min()))
         known = piv.shift(k)  # value appears on the confirmation bar
         last = known.ffill()
-        before = last.shift(1).where(known.notna()).ffill()  # the previous confirmed pivot, as of the latest one
+        before = (
+            last.shift(1).where(known.notna()).ffill()
+        )  # the previous confirmed pivot, as of the latest one
         return last.to_numpy(), before.to_numpy()
 
     hh, hp = levels(h, True)
@@ -63,7 +65,9 @@ def swing_structure(h: Arr, lo: Arr, k: int) -> Arr:
     up = (hh > hp) & (ll > lp)
     dn = (hh < hp) & (ll < lp)
     out = np.where(up, 1.0, np.where(dn, -1.0, 0.0))
-    return np.where(np.isfinite(hh) & np.isfinite(hp) & np.isfinite(ll) & np.isfinite(lp), out, np.nan)
+    return np.where(
+        np.isfinite(hh) & np.isfinite(hp) & np.isfinite(ll) & np.isfinite(lp), out, np.nan
+    )
 
 
 def weekly_trend(c: Arr, dates: pd.DatetimeIndex, weeks: int = 10) -> Arr:

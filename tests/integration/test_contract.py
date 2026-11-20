@@ -922,6 +922,31 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
         "/api/market/hold-signal/latest", params={"ids": str(stock[0])}
     )
     shots["market_hold_signal_today"] = c.get("/api/market/hold-signal/today")
+    shots["market_rank_signal_unscored"] = c.get(
+        "/api/market/rank-signal", params={"symbol": stock[1]}
+    )
+    shots["market_rank_signal_today_empty"] = c.get("/api/market/rank-signal/today")
+    conn.execute(
+        "INSERT INTO rank_signal_model (version, scores_year, train_before, trained_at, n_rows, features, payload, sha256) VALUES ('rank1-2026', 2026, '2025-11-28', '2026-01-01T00:00:00Z', 1, %s, %s, 'x')",
+        (["a"], b"x"),
+    )
+    for d, act, rank, score, held, entry, n in (
+        ("2026-11-05", "BUY", 98.4, 0.081, True, "2026-11-05", 0),
+        ("2026-11-06", "HOLD", 88.0, 0.052, True, "2026-11-05", 0),
+        ("2026-11-09", "WATCH", 61.2, 0.004, True, "2026-11-05", 1),
+        ("2026-11-10", "SELL", 40.5, -0.013, False, None, 2),
+    ):
+        conn.execute(
+            "INSERT INTO rank_signal (day, instrument_id, score, rank_pct, action, in_position, entry_day, sell_signals, model_version) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'rank1-2026')",
+            (d, stock[0], score, rank, act, held, entry, n),
+        )
+    if other:
+        conn.execute(
+            "INSERT INTO rank_signal (day, instrument_id, score, rank_pct, action, in_position, entry_day, sell_signals, model_version) VALUES ('2026-11-10', %s, 0.093, 99.2, 'BUY', true, '2026-11-10', 0, 'rank1-2026')",
+            (other[0],),
+        )
+    shots["market_rank_signal"] = c.get("/api/market/rank-signal", params={"symbol": stock[1]})
+    shots["market_rank_signal_today"] = c.get("/api/market/rank-signal/today")
     c.post("/api/market/watchlist", json={"symbol": stock[1]})
     shots["market_watchlist"] = c.get("/api/market/watchlist")
     lake = (

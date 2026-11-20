@@ -25,7 +25,7 @@ from tests.unit.research.test_study import spec
 
 pytestmark = pytest.mark.integration
 NOW = datetime(2026, 11, 12, 6, 0, tzinfo=UTC)
-N = 330  # sessions of data
+N = 420  # sessions of data (the strategy needs 252 before its first decision)
 FIRST = date(2024, 1, 1)
 
 
@@ -42,11 +42,11 @@ DAYS = sessions()
 
 
 def sawtooth(k, days=DAYS):
-    """Rises 0.4% a day; every 30 sessions (staggered by k) it drops 3% a day for four days."""
+    """Rises 0.4% a day; every 30 sessions (staggered by k) it drops 1.5% a day for four days."""
     p, out = D(100), {}
     for i, d in enumerate(days):
         out[d] = p
-        p *= D("0.97") if i >= 150 and (i + k) % 30 < 4 else D("1.004")
+        p *= D("0.985") if i >= 150 and (i + k) % 30 < 4 else D("1.004")
     return out
 
 
@@ -69,8 +69,11 @@ def build_env(conn, days, list_date=date(2023, 6, 30)):
                     iid,
                     datetime(d.year, d.month, d.day, 3, 45, tzinfo=UTC),
                     p,
-                    p,
-                    p,
+                    p
+                    * D(
+                        "1.015"
+                    ),  # a 3% high-low range, as real bars have (the strategy's 4 ATR stop needs it)
+                    p * D("0.985"),
                     p,
                     days[-1],
                     NOW,
@@ -93,9 +96,9 @@ def env(conn):
 def small_spec(**over):
     base = {
         "name": "tiny",
-        "grid": {"trend_sma": [100], "entry_rsi": [25, 30], "exit_rsi": [60], "max_positions": [5]},
-        "universe": {"segments": ["large"], "min_history_sessions": 110},
-        "start": DAYS[0].isoformat(), "end": DAYS[-1].isoformat(), "holdout_start": DAYS[270].isoformat(),
+        "grid": {"trend_sma": [100], "entry_rsi": [25, 30], "max_positions": [5]},
+        "universe": {"segments": ["large"], "min_history_sessions": 252},
+        "start": DAYS[0].isoformat(), "end": DAYS[-1].isoformat(), "holdout_start": DAYS[360].isoformat(),
         "accept_survivorship_bias": True, "capital": "1000000",
     }  # fmt: skip
     return spec(**{**base, **over})
@@ -137,7 +140,7 @@ def test_the_holdout_is_never_touched_and_the_research_window_ends_the_day_befor
     last_equity_day = conn.execute(
         "SELECT max(day) FROM backtest_trade t JOIN backtest_run r USING (run_id)"
     ).fetchone()[0]
-    assert last_equity_day < DAYS[270]  # no trade on or after the holdout's first day
+    assert last_equity_day < DAYS[360]  # no trade on or after the holdout's first day
     exp = conn.execute(
         "SELECT holdout_opened_at FROM experiment WHERE experiment_id=%s", (sid,)
     ).fetchone()
@@ -199,7 +202,7 @@ def test_a_trial_that_fails_is_recorded_with_its_reason_and_the_job_says_failed(
 def test_a_study_without_a_universe_or_without_prices_stops_with_a_clear_reason(env):
     conn, owner = env
     sid = registered(
-        conn, owner, universe={"segments": ["micro"], "min_history_sessions": 110}, name="nobody"
+        conn, owner, universe={"segments": ["micro"], "min_history_sessions": 252}, name="nobody"
     )
     run_study(conn, study_jobs.enqueue(conn, sid, owner, NOW), NOW)
     run = study_jobs.latest_run(conn, sid)
@@ -254,15 +257,15 @@ def test_the_studys_order_size_limits_reach_the_engine_and_are_kept_with_the_run
 # ---- the verdict: walk-forward and every gate over the finished trials -------------------------------------
 
 LONG = sessions(
-    1000, date(2021, 1, 4)
+    1150, date(2021, 1, 4)
 )  # enough research days (about 760) for two walk-forward windows
 
 
 def long_spec(**over):
     base = {
-        "name": "long", "universe": {"segments": ["large"], "min_history_sessions": 110},
-        "grid": {"trend_sma": [100], "entry_rsi": [25, 30], "exit_rsi": [60], "max_positions": [5]},
-        "start": LONG[0].isoformat(), "end": LONG[-1].isoformat(), "holdout_start": LONG[940].isoformat(),
+        "name": "long", "universe": {"segments": ["large"], "min_history_sessions": 252},
+        "grid": {"trend_sma": [100], "entry_rsi": [25, 30], "max_positions": [5]},
+        "start": LONG[0].isoformat(), "end": LONG[-1].isoformat(), "holdout_start": LONG[1090].isoformat(),
         "accept_survivorship_bias": True, "capital": "1000000",
     }  # fmt: skip
     return spec(**{**base, **over})
@@ -447,7 +450,7 @@ def test_a_verdict_before_the_trials_are_done_or_on_too_little_history_stops_wit
 
 # ---- the holdout: opened once, only after a passing verdict ---------------------------------------------------
 
-CHOSEN = {"trend_sma": 100, "entry_rsi": 25, "exit_rsi": 60, "max_positions": 5}
+CHOSEN = {"trend_sma": 100, "entry_rsi": 25, "max_positions": 5}
 
 
 def with_report(conn, sid, *, passed):
@@ -493,7 +496,7 @@ def test_the_holdout_runs_the_chosen_settings_once_on_the_days_the_study_never_s
         "holdout_drawdown",
         "holdout_beats_benchmark",
     ]
-    assert res["refs"]["window"][0] >= LONG[940].isoformat() and res["refs"]["chosen"] == CHOSEN
+    assert res["refs"]["window"][0] >= LONG[1090].isoformat() and res["refs"]["chosen"] == CHOSEN
     assert res["evidence"]["days"] > 20 and "no benchmark called" in res["refs"]["benchmark_note"]
     assert res["passed"] is False  # no index loaded: that gate fails for missing evidence
     opened, holdout_run = conn.execute(
@@ -503,7 +506,7 @@ def test_the_holdout_runs_the_chosen_settings_once_on_the_days_the_study_never_s
     first_day = conn.execute(
         "SELECT min(day) FROM backtest_trade WHERE run_id=%s", (res["run_id"],)
     ).fetchone()[0]
-    assert first_day is None or first_day >= LONG[940]  # nothing traded before the holdout
+    assert first_day is None or first_day >= LONG[1090]  # nothing traded before the holdout
     assert registry.trial_count(conn, sid) == 0  # it is not a trial
     again = open_it(conn, owner, sid)
     assert again["status"] == "FAILED" and "already been opened" in again["error"]
@@ -756,7 +759,7 @@ def test_a_study_is_built_from_a_registered_definition_and_registered(env):
     )
     freg.register(conn, defn, by="t", reason="test", now=NOW)
     s = fstudy.spec_for(
-        conn, defn.strategy_id, 1, family_id=1, start=DAYS[0], end=DAYS[-1], holdout_start=DAYS[270]
+        conn, defn.strategy_id, 1, family_id=1, start=DAYS[0], end=DAYS[-1], holdout_start=DAYS[360]
     )
     assert (s.strategy_id, s.definition, s.grid) == ("dsl", defn.canonical(), fstudy.GRID)
     sid = fstudy.register(conn, owner, s, NOW)
@@ -810,7 +813,7 @@ def test_a_fixed_setting_study_runs_every_trial_and_judges_only_the_pre_register
         family_id=1,
         start=DAYS[0],
         end=DAYS[-1],
-        holdout_start=DAYS[270],
+        holdout_start=DAYS[360],
         fixed=True,
     )
     assert s.fixed == {"max_positions": 20, "exit_share": 50} and s.name.endswith("stop2 fixed")
@@ -841,7 +844,7 @@ def test_a_fixed_study_uses_the_definitions_own_numbers_and_a_robustness_grid_ne
         family_id=1,
         start=DAYS[0],
         end=DAYS[-1],
-        holdout_start=DAYS[270],
+        holdout_start=DAYS[360],
         fixed=True,
     )
     m = fstudy.spec_for(
@@ -851,7 +854,7 @@ def test_a_fixed_study_uses_the_definitions_own_numbers_and_a_robustness_grid_ne
         family_id=1,
         start=DAYS[0],
         end=DAYS[-1],
-        holdout_start=DAYS[270],
+        holdout_start=DAYS[360],
         fixed=True,
     )
     assert (g.fixed, g.grid) == (
@@ -905,7 +908,7 @@ def test_the_runs_of_one_study_load_each_stocks_data_once_and_give_exactly_the_s
         family_id=1,
         start=DAYS[0],
         end=DAYS[-1],
-        holdout_start=DAYS[270],
+        holdout_start=DAYS[360],
         fixed=True,
     )
     eid = fstudy.register(conn, owner, s, NOW)

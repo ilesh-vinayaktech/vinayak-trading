@@ -623,7 +623,7 @@ export type MarketCalendar = z.infer<typeof marketCalendarSchema>;
 
 // ---- paper trading (UNVALIDATED research: nothing here places a real order) ----------------------------------------------
 const decimal = z.string(); // money and quantities arrive as decimal strings and are only ever formatted, never computed
-export const paperParamsSchema = z.object({ trend_sma: z.number(), entry_rsi: z.number(), exit_rsi: z.number(), max_positions: z.number() });
+export const paperParamsSchema = z.object({ breakout: z.number(), trend_sma: z.number(), entry_rsi: z.number(), near_high: z.number(), cooldown: z.number(), max_positions: z.number() });
 export const screenConfigSchema = z.object({
   screen: z.object({
     conditions: z.array(z.object({ field: z.string(), op: z.string(), value: z.unknown() })),
@@ -638,7 +638,8 @@ export const paperAccountSchema = z.object({
   options: z.object({
     universes: z.array(z.object({ key: z.string(), label: z.string() })),
     timeframes: z.array(z.object({ key: z.string(), label: z.string(), available: z.boolean() })),
-    params: z.object({ trend_sma: z.array(z.number()), entry_rsi: z.array(z.number()), exit_rsi: z.array(z.number()), max_positions: z.array(z.number()) }),
+    params: z.object({ trend_sma: z.array(z.number()), entry_rsi: z.array(z.number()), near_high: z.array(z.number()), cooldown: z.array(z.number()), max_positions: z.array(z.number()) }),
+    ride_params: z.object({ breakout: z.array(z.number()), near_high: z.array(z.number()), cooldown: z.array(z.number()), max_positions: z.array(z.number()) }).optional(),
   }),
   account: z
     .object({
@@ -926,6 +927,34 @@ export const holdSignalTodaySchema = z.object({
   holding: z.array(holdItem),
 });
 export type HoldSignalToday = z.infer<typeof holdSignalTodaySchema>;
+/** The rank signal (algo/market/rank_signal.py): a frozen rule. Each night the liquid stocks are ranked 0-100 by their expected 20-session return against the others; the best not held are bought until 20 are held, a held one is sold on its second close in a row outside the top 25%. */
+const rankAction = z.enum(["BUY", "HOLD", "WATCH", "SELL", "NONE"]);
+const rankRule = z.object({ max_positions: z.number(), keep_top: z.number(), confirm: z.number(), horizon: z.number() });
+const rankPoint = z.object({ day: z.string(), action: rankAction, rank_pct: z.number().nullable(), score: z.number().nullable(), in_position: z.boolean(), entry_day: z.string().nullable(), sell_signals: z.number() });
+export const rankSignalSchema = z.object({
+  symbol: z.string(),
+  name: z.string().nullable(),
+  scored: z.boolean(),
+  latest: rankPoint.nullable(),
+  model_version: z.string().nullable(),
+  marks: z.array(z.object({ day: z.string(), action: z.enum(["BUY", "SELL"]), rank_pct: z.number().nullable() })),
+  rule: rankRule,
+});
+export type RankSignal = z.infer<typeof rankSignalSchema>;
+const rankItem = z.object({ instrument_id: z.number(), symbol: z.string(), name: z.string().nullable(), action: rankAction, rank_pct: z.number().nullable(), score: z.number().nullable(), entry_day: z.string().nullable(), sell_signals: z.number(), close: z.number().nullable() });
+/** The day's calls of the rank rule: what to buy at the next open, what to sell (second sell signal in a row), what to watch (the first) and what it holds. */
+export const rankSignalTodaySchema = z.object({
+  day: z.string().nullable(),
+  model_version: z.string().nullable(),
+  scored: z.number(),
+  rule: rankRule,
+  counts: z.object({ buy: z.number(), sell: z.number(), watch: z.number(), hold: z.number(), in_position: z.number() }),
+  buy: z.array(rankItem),
+  sell: z.array(rankItem),
+  watch: z.array(rankItem),
+  holding: z.array(rankItem),
+});
+export type RankSignalToday = z.infer<typeof rankSignalTodaySchema>;
 /** One stock's price over the 5 sessions after its high and low score days, per kind. A description of that stock, never a forecast. */
 const effectStats = z.object({ n: z.number(), mean: z.number().nullable(), up_share: z.number().nullable() });
 const effectKind = z.object({
@@ -1049,6 +1078,25 @@ export const signalDaySchema = z.object({
   holding_after: z.boolean(),
   fill_day: z.string().nullable(),
   fill_price: z.string().nullable(),
+  // the 100-share round trip this BUY or SELL belongs to (same on both ends); null on other days
+  trade: z
+    .object({
+      qty: z.number(),
+      status: z.enum(["closed", "open", "pending_entry", "pending_exit"]),
+      entry_day: z.string().nullable(),
+      entry_price: z.string().nullable(),
+      exit_day: z.string().nullable(),
+      exit_price: z.string().nullable(),
+      mark_day: z.string().nullable(), // an open trade is marked at this day's close
+      gross: z.string().nullable(),
+      charges: z.string().nullable(),
+      slippage: z.string().nullable(),
+      cost: z.string().nullable(),
+      net: z.string().nullable(),
+      return_pct: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export const signalsSchema = z.object({
   label: z.string(),

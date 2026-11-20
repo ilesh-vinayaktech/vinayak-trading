@@ -2,19 +2,20 @@
  "days": [
   {
    "action": null,
-   "close": "164.7898213073770503140416727",
+   "close": "271.2865123051452186200844343",
    "day": "2025-12-17",
    "fill_day": null,
    "fill_price": null,
    "holding_after": false,
-   "ready": true,
+   "ready": false,
    "reason": null,
-   "rsi": "100",
-   "sma": "135.9808336906022022898512862"
+   "rsi": null,
+   "sma": null,
+   "trade": null
   },
   {
    "action": null,
-   "close": "165.119400949991804414669756",
+   "close": "272.371658354365799494564772",
    "day": "2025-12-18",
    "fill_day": null,
    "fill_price": null,
@@ -22,11 +23,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "136.2527953579834066944309888"
+   "sma": "187.9886246640086053488110094",
+   "trade": null
   },
   {
    "action": null,
-   "close": "165.4496397518917880234990955",
+   "close": "273.4611449877832626925430311",
    "day": "2025-12-19",
    "fill_day": null,
    "fill_price": null,
@@ -34,11 +36,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "136.5253009486993735078198508"
+   "sma": "188.7405791626646397702062534",
+   "trade": null
   },
   {
    "action": null,
-   "close": "165.7805390313955715995460937",
+   "close": "274.5549895677343957433132032",
    "day": "2025-12-22",
    "fill_day": null,
    "fill_price": null,
@@ -46,11 +49,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "136.7983515505967722548354906"
+   "sma": "189.4955414793152983292870784",
+   "trade": null
   },
   {
    "action": null,
-   "close": "166.1121001094583627427451859",
+   "close": "275.653209526005333326286456",
    "day": "2025-12-23",
    "fill_day": null,
    "fill_price": null,
@@ -58,11 +62,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "137.0719482536979657993451616"
+   "sma": "190.2535236452325595226042268",
+   "trade": null
   },
   {
    "action": null,
-   "close": "166.4443243096772794682306763",
+   "close": "276.7558223641093546595916018",
    "day": "2025-12-24",
    "fill_day": null,
    "fill_price": null,
@@ -70,11 +75,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "137.3460921502053617309438518"
+   "sma": "191.0145377398134897606946436",
+   "trade": null
   },
   {
    "action": null,
-   "close": "166.7772129582966340271671377",
+   "close": "277.8628456535657920782299682",
    "day": "2025-12-25",
    "fill_day": null,
    "fill_price": null,
@@ -82,11 +88,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "137.6207843345057724544057396"
+   "sma": "191.7785958907727437197374222",
+   "trade": null
   },
   {
    "action": null,
-   "close": "167.110767384213227295221472",
+   "close": "278.9742970361800552465428881",
    "day": "2025-12-26",
    "fill_day": null,
    "fill_price": null,
@@ -94,11 +101,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "137.896025903174783999314551"
+   "sma": "192.5457102743358346946163718",
+   "trade": null
   },
   {
    "action": null,
-   "close": "167.4449889189816537498119149",
+   "close": "280.0901942243247754675290597",
    "day": "2025-12-29",
    "fill_day": null,
    "fill_price": null,
@@ -106,11 +114,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "138.1718179549811335673131801"
+   "sma": "193.3158931154331780333948374",
+   "trade": null
   },
   {
    "action": null,
-   "close": "167.7798788968196170573115387",
+   "close": "281.2105550012220745693991759",
    "day": "2025-12-30",
    "fill_day": null,
    "fill_price": null,
@@ -118,11 +127,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "138.4481615908910958344478064"
+   "sma": "194.0891566878949107455284168",
+   "trade": null
   },
   {
    "action": null,
-   "close": "168.1154386546132562914261618",
+   "close": "282.3353972212269628676767726",
    "day": "2025-12-31",
    "fill_day": null,
    "fill_price": null,
@@ -130,11 +140,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "138.725057914072878026116702"
+   "sma": "194.8655133146464903885105304",
+   "trade": null
   },
   {
    "action": null,
-   "close": "168.4516695319224828040090141",
+   "close": "283.4647388101118707191474797",
    "day": "2026-01-01",
    "fill_day": null,
    "fill_price": null,
@@ -142,11 +153,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "139.0025080299010237821689354"
+   "sma": "195.6449753679050763500645725",
+   "trade": null
   },
   {
    "action": null,
-   "close": "168.7885728709863277696170321",
+   "close": "284.5985977653523182020240696",
    "day": "2026-01-02",
    "fill_day": null,
    "fill_price": null,
@@ -154,11 +166,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "139.2805130459608258297332733"
+   "sma": "196.4275552693766966554648308",
+   "trade": null
   },
   {
    "action": null,
-   "close": "169.1261500167283004251562662",
+   "close": "285.7369921564137274748321659",
    "day": "2026-01-05",
    "fill_day": null,
    "fill_price": null,
@@ -166,11 +179,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "139.5590740720527474813927398"
+   "sma": "197.2132654904542034420866902",
+   "trade": null
   },
   {
    "action": null,
-   "close": "169.4644023167617570260065787",
+   "close": "286.8799401250393823847314946",
    "day": "2026-01-06",
    "fill_day": null,
    "fill_price": null,
@@ -178,11 +192,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "139.8381922201968529763555254"
+   "sma": "198.0021185524160202558550368",
+   "trade": null
   },
   {
    "action": null,
-   "close": "169.8033311213952805400585919",
+   "close": "288.0274598855395399142704206",
    "day": "2026-01-07",
    "fill_day": null,
    "fill_price": null,
@@ -190,11 +205,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "140.1178686046372466823082364"
+   "sma": "198.794127026625684336878457",
+   "trade": null
   },
   {
    "action": null,
-   "close": "170.1429377836380711011387091",
+   "close": "289.1795697250816980739275023",
    "day": "2026-01-08",
    "fill_day": null,
    "fill_price": null,
@@ -202,11 +218,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "140.3981043418465211756728528"
+   "sma": "199.5893035347321870742259708",
+   "trade": null
   },
   {
    "action": null,
-   "close": "170.4832236592053472433409865",
+   "close": "290.3362880039820248662232123",
    "day": "2026-01-09",
    "fill_day": null,
    "fill_price": null,
@@ -214,11 +231,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "140.6789005505302142180241986"
+   "sma": "200.3876607488711158225228747",
+   "trade": null
   },
   {
    "action": null,
-   "close": "170.8241901065237579378276685",
+   "close": "291.4976331559979529656881051",
    "day": "2026-01-12",
    "fill_day": null,
    "fill_price": null,
@@ -226,11 +244,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "140.960258351631274646460247"
+   "sma": "201.1892113918666002858129662",
+   "trade": null
   },
   {
    "action": null,
-   "close": "171.1658384867368054537033238",
+   "close": "292.6636236886219447775508575",
    "day": "2026-01-13",
    "fill_day": null,
    "fill_price": null,
@@ -238,11 +257,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "141.2421788683345371957531674"
+   "sma": "201.993968237434066686956218",
+   "trade": null
   },
   {
    "action": null,
-   "close": "171.5081701637102790646107304",
+   "close": "293.8342781833764325566610609",
    "day": "2026-01-14",
    "fill_day": null,
    "fill_price": null,
@@ -250,11 +270,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "141.5246632260712062701446738"
+   "sma": "202.801944110383802953704043",
+   "trade": null
   },
   {
    "action": null,
-   "close": "171.8511865040376996227399519",
+   "close": "295.0096152961099382868877051",
    "day": "2026-01-15",
    "fill_day": null,
    "fill_price": null,
@@ -262,11 +283,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "141.8077125525233486826849631"
+   "sma": "203.6131518868253381655188592",
+   "trade": null
   },
   {
    "action": null,
-   "close": "172.1948888770457750219854318",
+   "close": "296.1896537572943780400352559",
    "day": "2026-01-16",
    "fill_day": null,
    "fill_price": null,
@@ -274,11 +296,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "142.091327977628395380050333"
+   "sma": "204.4276044943726395181809346",
+   "trade": null
   },
   {
    "action": null,
-   "close": "172.5392786547998665720294027",
+   "close": "297.3744123723235555521953969",
    "day": "2026-01-19",
    "fill_day": null,
    "fill_price": null,
@@ -286,11 +309,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "142.3755106335836521708104336"
+   "sma": "205.2453149123501300762536584",
+   "trade": null
   },
   {
    "action": null,
-   "close": "172.8843572121094663051734615",
+   "close": "298.5639100218128497744041785",
    "day": "2026-01-20",
    "fill_day": null,
    "fill_price": null,
@@ -298,11 +322,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "142.6602616548508194751520545"
+   "sma": "206.066296171999530596558673",
+   "trade": null
   },
   {
    "action": null,
-   "close": "173.2301259265336852377838084",
+   "close": "299.7581656619001011735017952",
    "day": "2026-01-21",
    "fill_day": null,
    "fill_price": null,
@@ -310,11 +335,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "142.9455821781605211141023586"
+   "sma": "206.8905613566875287189449077",
+   "trade": null
   },
   {
    "action": null,
-   "close": "173.576586178386752608259376",
+   "close": "300.9571983245477015781958024",
    "day": "2026-01-22",
    "fill_day": null,
    "fill_price": null,
@@ -322,11 +348,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "143.2314733425168421563305634"
+   "sma": "207.7181236021142788338206874",
+   "trade": null
   },
   {
    "action": null,
-   "close": "173.9237393507435261134758948",
+   "close": "302.1610271178458923845085856",
    "day": "2026-01-23",
    "fill_day": null,
    "fill_price": null,
@@ -334,11 +361,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "143.5179362892018758406432244"
+   "sma": "208.5489960965227359491559702",
+   "trade": null
   },
   {
    "action": null,
-   "close": "174.2715868294450131657028466",
+   "close": "303.3696712263172759540466199",
    "day": "2026-01-26",
    "fill_day": null,
    "fill_price": null,
@@ -346,11 +374,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "143.8049721617802795923245109"
+   "sma": "209.383192080908826892952594",
+   "trade": null
   },
   {
    "action": null,
-   "close": "174.6201300031039031920342523",
+   "close": "304.5831499112225450578628064",
    "day": "2026-01-27",
    "fill_day": null,
    "fill_price": null,
@@ -358,11 +387,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "144.09258210610384015150916"
+   "sma": "210.2207248492324622005244044",
+   "trade": null
   },
   {
    "action": null,
-   "close": "174.9693702631101109984183208",
+   "close": "305.8014825108674352380942576",
    "day": "2026-01-28",
    "fill_day": null,
    "fill_price": null,
@@ -370,11 +400,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "144.3807672703160478318121782"
+   "sma": "211.061607748629392049326502",
+   "trade": null
   },
   {
    "action": null,
-   "close": "175.3193090036363312204151574",
+   "close": "307.0246884409109049790466346",
    "day": "2026-01-29",
    "fill_day": null,
    "fill_price": null,
@@ -382,11 +413,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "144.6695288048566799274758026"
+   "sma": "211.905854179623909617523808",
+   "trade": null
   },
   {
    "action": null,
-   "close": "175.6699476216436038828559877",
+   "close": "308.2527871946745485989628211",
    "day": "2026-01-30",
    "fill_day": null,
    "fill_price": null,
@@ -394,11 +426,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "144.9588678624663932873307542"
+   "sma": "212.7534775963424052559939032",
+   "trade": null
   },
   {
    "action": null,
-   "close": "176.0212875168868910906216997",
+   "close": "309.4857983434532467933586724",
    "day": "2026-02-02",
    "fill_day": null,
    "fill_price": null,
@@ -406,11 +439,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "145.2487855981913260739054158"
+   "sma": "213.6044915067277748770178788",
+   "trade": null
   },
   {
    "action": null,
-   "close": "176.3733300919206648728029431",
+   "close": "310.7237415368270597805321071",
    "day": "2026-02-03",
    "fill_day": null,
    "fill_price": null,
@@ -418,11 +452,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "145.5392831693877087260532266"
+   "sma": "214.4589094727546859765259504",
+   "trade": null
   },
   {
    "action": null,
-   "close": "176.726076752104506202548549",
+   "close": "311.9666365029743680196542355",
    "day": "2026-02-04",
    "fill_day": null,
    "fill_price": null,
@@ -430,11 +465,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "145.830361735726484143505333"
+   "sma": "215.3167451106457047204320542",
+   "trade": null
   },
   {
    "action": null,
-   "close": "177.0795289056087152149536461",
+   "close": "313.2145030489862654917328524",
    "day": "2026-02-05",
    "fill_day": null,
    "fill_price": null,
@@ -442,11 +478,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "146.1220224591979371117923438"
+   "sma": "216.1780120910882875393137824",
+   "trade": null
   },
   {
    "action": null,
-   "close": "177.4336879634199326453835534",
+   "close": "314.4673610611822105536997838",
    "day": "2026-02-06",
    "fill_day": null,
    "fill_price": null,
@@ -454,11 +491,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "146.4142665041163329860159284"
+   "sma": "217.0427241394526406894710375",
+   "trade": null
   },
   {
    "action": null,
-   "close": "177.7885553393467725106743205",
+   "close": "315.7252305054269393959145829",
    "day": "2026-02-09",
    "fill_day": null,
    "fill_price": null,
@@ -466,11 +504,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "146.7070950371245656519879603"
+   "sma": "217.9108950360104512522289216",
+   "trade": null
   },
   {
    "action": null,
-   "close": "178.1441324500254660556956691",
+   "close": "316.9881314274486471534982412",
    "day": "2026-02-10",
    "fill_day": null,
    "fill_price": null,
@@ -478,11 +517,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "147.0005092271988147832919362"
+   "sma": "218.7825386161544930572378373",
+   "trade": null
   },
   {
    "action": null,
-   "close": "178.5004207149255169878070604",
+   "close": "318.2560839531584417421122342",
    "day": "2026-02-11",
    "fill_day": null,
    "fill_price": null,
@@ -490,11 +530,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "147.2945102456532124128585202"
+   "sma": "219.6576687706191110294667886",
+   "trade": null
   },
   {
    "action": null,
-   "close": "178.8574215563553680217826745",
+   "close": "319.5291082889710755090806831",
    "day": "2026-02-12",
    "fill_day": null,
    "fill_price": null,
@@ -502,11 +543,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "147.5890992661445188376842372"
+   "sma": "220.5362994457015874735846558",
+   "trade": null
   },
   {
    "action": null,
-   "close": "179.2151363994680787578262398",
+   "close": "320.8072247221269598111170058",
    "day": "2026-02-13",
    "fill_day": null,
    "fill_price": null,
@@ -514,11 +556,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "147.8842774646768078753596056"
+   "sma": "221.4184446434843938234789943",
+   "trade": null
   },
   {
    "action": null,
-   "close": "179.5735666722670149153418923",
+   "close": "322.0904536210154676503614738",
    "day": "2026-02-16",
    "fill_day": null,
    "fill_price": null,
@@ -526,11 +569,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "148.1800460196061614911103248"
+   "sma": "222.3041184220583313987729102",
+   "trade": null
   },
   {
    "action": null,
-   "close": "179.9327138056115489451725761",
+   "close": "323.3788154354995295209629197",
    "day": "2026-02-17",
    "fill_day": null,
    "fill_price": null,
@@ -538,11 +582,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "148.4764061116453738140925456"
+   "sma": "223.193334895746564724368002",
+   "trade": null
   },
   {
    "action": null,
-   "close": "180.2925792332227720430629213",
+   "close": "324.6723306972415276390467714",
    "day": "2026-02-18",
    "fill_day": null,
    "fill_price": null,
@@ -550,11 +595,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "148.7733589238686645617207306"
+   "sma": "224.086108235329550983265474",
+   "trade": null
   },
   {
    "action": null,
-   "close": "180.6531643916892175871490471",
+   "close": "325.9710200200304937496029585",
    "day": "2026-02-19",
    "fill_day": null,
    "fill_price": null,
@@ -562,11 +608,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "149.0709056417164018908441721"
+   "sma": "224.9824526682708691871985359",
+   "trade": null
   },
   {
    "action": null,
-   "close": "181.0144707204725960223233452",
+   "close": "327.2749041001106157246013703",
    "day": "2026-02-20",
    "fill_day": null,
    "fill_price": null,
@@ -574,11 +621,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "149.3690474529998346946258604"
+   "sma": "225.88238247894395266394733",
+   "trade": null
   },
   {
    "action": null,
-   "close": "181.3764996619135412143679919",
+   "close": "328.5840037165110581874997758",
    "day": "2026-02-23",
    "fill_day": null,
    "fill_price": null,
@@ -586,11 +634,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "149.6677855479058343640151122"
+   "sma": "226.7859120088597284746031194",
+   "trade": null
   },
   {
    "action": null,
-   "close": "181.7392526612373682967967279",
+   "close": "329.8983397313771024202497749",
    "day": "2026-02-24",
    "fill_day": null,
    "fill_price": null,
@@ -598,11 +647,12 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "149.9671211190016460327431424"
+   "sma": "227.6930556568951673885015318",
+   "trade": null
   },
   {
    "action": null,
-   "close": "182.1027311665598430333903214",
+   "close": "331.217933090302610829930774",
    "day": "2026-02-25",
    "fill_day": null,
    "fill_price": null,
@@ -610,223 +660,297 @@
    "ready": true,
    "reason": null,
    "rsi": "100",
-   "sma": "150.2670553612396493248086287"
-  },
-  {
-   "action": "BUY",
-   "close": "176.6396492315630477423886118",
-   "day": "2026-02-26",
-   "fill_day": "2026-02-27",
-   "fill_price": "171.3404597546161563101169534",
-   "holding_after": true,
-   "ready": true,
-   "reason": "oversold in an uptrend",
-   "rsi": "20.88772845953002610966057504",
-   "sma": "150.5384530349754790485729034"
+   "sma": "228.6038278795227480580555378",
+   "trade": null
   },
   {
    "action": null,
-   "close": "171.3404597546161563101169534",
+   "close": "326.2496640939480716674818124",
+   "day": "2026-02-26",
+   "fill_day": null,
+   "fill_price": null,
+   "holding_after": false,
+   "ready": true,
+   "reason": null,
+   "rsi": "51.11821086261980830670926516",
+   "sma": "229.4867774873972603022589166",
+   "trade": null
+  },
+  {
+   "action": null,
+   "close": "321.3559191325388505924695852",
    "day": "2026-02-27",
    "fill_day": null,
    "fill_price": null,
-   "holding_after": true,
+   "holding_after": false,
    "ready": true,
    "reason": null,
-   "rsi": "10.66115840149256217620895901",
-   "sma": "150.7821311601817303441459246"
+   "rsi": "31.91184353224218097505640662",
+   "sma": "230.342265175614345528630698",
+   "trade": null
   },
   {
-   "action": null,
-   "close": "166.2002459619776716208134448",
+   "action": "BUY",
+   "close": "316.5355803455507678335825414",
    "day": "2026-03-02",
-   "fill_day": null,
-   "fill_price": null,
+   "fill_day": "2026-03-03",
+   "fill_price": "311.7875466403675063160788033",
    "holding_after": true,
    "ready": true,
-   "reason": null,
-   "rsi": "6.68983107784546150492192583",
-   "sma": "150.9988821680776555573004731"
+   "reason": "oversold in an uptrend",
+   "rsi": "21.81840999722102917589106173",
+   "sma": "231.170646002266707905101682",
+   "trade": {
+    "charges": null,
+    "cost": null,
+    "entry_day": "2026-03-03",
+    "entry_price": "311.79",
+    "exit_day": "2026-03-20",
+    "exit_price": "261.00",
+    "gross": "-5078.50",
+    "mark_day": null,
+    "net": null,
+    "qty": 100,
+    "return_pct": null,
+    "slippage": "28.64",
+    "status": "closed"
+   }
   },
   {
    "action": null,
-   "close": "161.2142385831183414721890415",
+   "close": "311.7875466403675063160788033",
    "day": "2026-03-03",
    "fill_day": null,
    "fill_price": null,
    "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "4.60839614291689079671438789",
-   "sma": "151.1894746386354561934220006"
+   "rsi": "15.70309801035645335457262321",
+   "sma": "231.9722694720928524081343596",
+   "trade": null
   },
   {
    "action": null,
-   "close": "156.3778114256247912280233703",
+   "close": "313.0346968269289763413431185",
    "day": "2026-03-04",
    "fill_day": null,
    "fill_price": null,
    "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "3.34608502485784023210626176",
-   "sma": "151.3546540159610734961802208"
+   "rsi": "22.80687199645530659605378471",
+   "sma": "232.7770994357983014891791678",
+   "trade": null
   },
   {
    "action": null,
-   "close": "151.6864770828560474911826692",
+   "close": "314.286835614236692246708491",
    "day": "2026-03-05",
    "fill_day": null,
    "fill_price": null,
    "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "2.51184476299413915462426245",
-   "sma": "151.4951433022132420669474738"
+   "rsi": "30.18997674208489127026184791",
+   "sma": "233.5851487193585723665481554",
+   "trade": null
   },
   {
    "action": null,
-   "close": "156.2370713953417289159181493",
+   "close": "315.543982956693639015695325",
    "day": "2026-03-06",
    "fill_day": null,
    "fill_price": null,
    "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "25.14146414267250603708430911",
-   "sma": "151.6571496738295148215050268"
+   "rsi": "37.67151170363181648263814428",
+   "sma": "234.3964302000530843274266189",
+   "trade": null
   },
   {
    "action": null,
-   "close": "160.9241835372019807833956938",
+   "close": "316.8061588885204135717581063",
    "day": "2026-03-09",
    "fill_day": null,
    "fill_price": null,
    "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "42.3661181392592520900810357",
-   "sma": "151.8413532481843679636199235"
+   "rsi": "45.06074560369684802537706919",
+   "sma": "235.2109568066703743361485962",
+   "trade": null
   },
   {
    "action": null,
-   "close": "165.7519090433180402068975646",
+   "close": "318.0733835240744952260451387",
    "day": "2026-03-10",
    "fill_day": null,
    "fill_price": null,
    "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "55.53794345499179281018226736",
-   "sma": "152.0484546153831390893287254"
-  },
-  {
-   "action": "SELL",
-   "close": "170.7244663146175814131044915",
-   "day": "2026-03-11",
-   "fill_day": "2026-03-12",
-   "fill_price": "175.8462003040561088554976262",
-   "holding_after": false,
-   "ready": true,
-   "reason": "rsi_above_exit",
-   "rsi": "65.64644917484650976045401094",
-   "sma": "152.2791754525823722829179106"
+   "rsi": "52.17617130519224502954848872",
+   "sma": "236.0287415197141335049054616",
+   "trade": null
   },
   {
    "action": null,
-   "close": "175.8462003040561088554976262",
+   "close": "319.3456770581707932069493193",
+   "day": "2026-03-11",
+   "fill_day": null,
+   "fill_price": null,
+   "holding_after": true,
+   "ready": true,
+   "reason": null,
+   "rsi": "58.86265926284448784379505263",
+   "sma": "236.8497973716100677103373542",
+   "trade": null
+  },
+  {
+   "action": null,
+   "close": "320.6230597664034763797771166",
    "day": "2026-03-12",
    "fill_day": null,
    "fill_price": null,
-   "holding_after": false,
+   "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "73.42526646399858952242695721",
-   "sma": "152.5342591567400504042921087"
+   "rsi": "65.00343058278854475612991629",
+   "sma": "237.6741374469135856525909744",
+   "trade": null
   },
   {
    "action": null,
-   "close": "181.121586313177792121162555",
+   "close": "321.9055520054690902852962251",
    "day": "2026-03-13",
    "fill_day": null,
    "fill_price": null,
-   "holding_after": false,
+   "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "79.423898998384238705316605",
-   "sma": "152.8144714963486117371488249"
+   "rsi": "70.52523251516558318120360055",
+   "sma": "238.5017748825183176666136092",
+   "trade": null
   },
   {
    "action": null,
-   "close": "186.5552339025731258847974316",
+   "close": "323.19317421349096664643741",
    "day": "2026-03-16",
    "fill_day": null,
    "fill_price": null,
-   "holding_after": false,
+   "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "84.05723852721340623211029846",
-   "sma": "153.1206012827202350835682172"
+   "rsi": "75.39700552575131554317101626",
+   "sma": "239.3327228678654686086923346",
+   "trade": null
   },
   {
    "action": null,
-   "close": "192.1518909196503196613413545",
+   "close": "324.4859469103449305130231596",
    "day": "2026-03-17",
    "fill_day": null,
    "fill_price": null,
-   "holding_after": false,
+   "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "87.64050436675899584382651403",
-   "sma": "153.4534610614109619143043201"
+   "rsi": "79.62373911839944536637351473",
+   "sma": "240.1669946451540081545393748",
+   "trade": null
   },
   {
    "action": null,
-   "close": "197.9164476472398292511815951",
+   "close": "301.7719306266207853771115384",
    "day": "2026-03-18",
    "fill_day": null,
    "fill_price": null,
-   "holding_after": false,
+   "holding_after": true,
    "ready": true,
    "reason": null,
-   "rsi": "90.41435989519483221720750945",
-   "sma": "153.8138878243878212434544829"
+   "rsi": "16.68175529084902402928252712",
+   "sma": "240.8845437091948742342799846",
+   "trade": null
   },
   {
-   "action": null,
-   "close": "203.853941076657024128717043",
+   "action": "SELL",
+   "close": "280.6478954827573304007137307",
    "day": "2026-03-19",
-   "fill_day": null,
-   "fill_price": null,
+   "fill_day": "2026-03-20",
+   "fill_price": "261.0025427989643172726637696",
    "holding_after": false,
    "ready": true,
-   "reason": null,
-   "rsi": "92.56324732521897332118655234",
-   "sma": "154.2027437435612478673581114"
+   "reason": "strong_sell",
+   "rsi": "8.6931784667809831655647656",
+   "sma": "241.4933073551600540877500255",
+   "trade": {
+    "charges": null,
+    "cost": null,
+    "entry_day": "2026-03-03",
+    "entry_price": "311.79",
+    "exit_day": "2026-03-20",
+    "exit_price": "261.00",
+    "gross": "-5078.50",
+    "mark_day": null,
+    "net": null,
+    "qty": 100,
+    "return_pct": null,
+    "slippage": "28.64",
+    "status": "closed"
+   }
   },
   {
    "action": null,
-   "close": "209.9695593089567348525785543",
+   "close": "261.0025427989643172726637696",
    "day": "2026-03-20",
    "fill_day": null,
    "fill_price": null,
    "holding_after": false,
    "ready": true,
    "reason": null,
-   "rsi": "94.22894148111130125822471832",
-   "sma": "154.6209169263237533278875676"
+   "rsi": "5.58436608781807542897744851",
+   "sma": "242.0006663343804744483856826",
+   "trade": null
+  },
+  {
+   "action": null,
+   "close": "242.7323648030368150635773057",
+   "day": "2026-03-23",
+   "fill_day": null,
+   "fill_price": null,
+   "holding_after": false,
+   "ready": true,
+   "reason": null,
+   "rsi": "3.94452012562308416380232477",
+   "sma": "242.4134838086821596930729967",
+   "trade": null
+  },
+  {
+   "action": null,
+   "close": "225.7410992668242380091268943",
+   "day": "2026-03-24",
+   "fill_day": null,
+   "fill_price": null,
+   "holding_after": false,
+   "ready": true,
+   "reason": null,
+   "rsi": "2.94067077782795027652838249",
+   "sma": "242.7381415779039280571655364",
+   "trade": null
   }
  ],
  "label": "UNVALIDATED",
  "notes": [
   "Decisions only: this is not a backtest and shows no profit or loss.",
   "It reads one stock alone. It ignores the limit on how many stocks are held at once, the choice among stocks that are oversold on the same day, and index membership, so a BUY here is the strategy's signal for this stock, not a promise the whole strategy would have bought it.",
-  "A decision is made after the day's close and filled at the next session's open."
+  "A decision is made after the day's close and filled at the next session's open.",
+  "From 2025-01-01 the decisions are shown after the owner-directed one-time read of the frozen rule (HOLD_STRONG_V1, 2026-11-20): on 2025-26 both strategies did NOT meet the pass rule (net CAGR negative, deeper drawdown than the index). Not confirmatory evidence, not advice."
  ],
  "params": {
+  "cooldown": 20,
   "entry_rsi": 30,
-  "exit_rsi": 60,
   "max_positions": 10,
+  "near_high": 90,
   "trend_sma": 200
  },
  "strategy": "Cautious",

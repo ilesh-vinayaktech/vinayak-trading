@@ -67,6 +67,18 @@ JOBS: tuple[Job, ...] = (
         retry_wait_s=300,
     ),
     Job(
+        "rank-signal-morning",
+        f"{WEEKDAYS} *-*-* 08:57 Asia/Kolkata",
+        (
+            (*_PY, "scripts/ingest_global.py", "yahoo", "--db", "{db}", "--from", "{d7}"),
+            (*_PY, "scripts/build_rank_signal.py", "--db", "{db}"),
+        ),
+        "Before the open: the rank signal for the last session (the frozen rule: a model ranks the liquid stocks by their expected 20-session return against the others, the best not held are bought until 20 are held, a held stock is sold after two closes in a row outside the top 25%), made in the morning because it reads the US close of the same calendar day; it loads the US closes itself, waits when they or the Nifty 500 close are missing, and trains a new year's model on the first morning of the year, which takes minutes",
+        timeout_s=1800,
+        retries=2,
+        retry_wait_s=120,
+    ),
+    Job(
         "platform-boot",
         f"{WEEKDAYS} *-*-* 08:50 Asia/Kolkata",
         ((*_PY, "scripts/platform_boot.py", "--db", "{db}"),),

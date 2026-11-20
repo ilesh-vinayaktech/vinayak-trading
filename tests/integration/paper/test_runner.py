@@ -15,12 +15,12 @@ from algo.paper import orders as paper_orders
 from algo.paper.runner import SandboxConfig, run_day
 from algo.sandbox.host import Limits as SandboxLimits
 from algo.strategies.trend_pullback import TrendPullback, TrendPullbackParams
-from tests.integration.test_trend_pullback_engine import DAYS, UP, falling, sawtooth
+from tests.integration.test_trend_pullback_engine import DAYS, SPREAD, UP, falling, sawtooth
 from tests.support.bt import add_action, put_bars
 from tests.support.portal import add_user
 
 pytestmark = pytest.mark.integration
-PARAMS = {"trend_sma": 200, "entry_rsi": 25, "exit_rsi": 60, "max_positions": 10}
+PARAMS = {"trend_sma": 200, "entry_rsi": 25, "max_positions": 10}
 DAY = DAYS[273]  # the last session of a short fall for the first sawtooth name
 NOW = datetime.combine(DAY, datetime.min.time(), UTC) + timedelta(hours=13)
 
@@ -34,7 +34,7 @@ def env(conn, tmp_path):
     for k in range(20):
         iid = repo.add_instrument(x, f"S{k:02d}")
         repo.add_alias(iid, "nse", f"S{k:02d}", date(2000, 1, 1))
-        put_bars(conn, iid, sawtooth(k) if k < UP else falling())
+        put_bars(conn, iid, sawtooth(k) if k < UP else falling(), spread=SPREAD)
         ids.append(iid)
     put_list(tmp_path, DAY - timedelta(days=5))
     return conn, ids, tmp_path
@@ -88,7 +88,7 @@ def test_oversold_uptrend_names_become_pending_buy_orders_sized_to_their_slot(en
         "SELECT status, strategy_id, strategy_version, detail FROM paper_run WHERE user_id=%s",
         (uid,),
     ).fetchone()
-    assert run[:3] == ("PROPOSED", "trend_pullback", "1")
+    assert run[:3] == ("PROPOSED", "trend_pullback", "2")
     assert run[3]["label"] == "UNVALIDATED" and run[3]["universe"]["listed"] == 20
     eq = conn.execute(
         "SELECT equity, cash FROM paper_equity WHERE user_id=%s AND day=%s", (uid, DAY)
@@ -109,8 +109,10 @@ def test_running_the_same_day_twice_gives_the_same_orders_not_more(env):
 def test_a_new_decision_day_retires_the_orders_nobody_answered(env):
     conn, _, lake = env
     uid = user(conn)
-    first = run_day(conn, uid, day=DAY, now=NOW, lake_root=lake)
-    run_day(conn, uid, day=DAYS[274], now=NOW + timedelta(days=1), lake_root=lake)
+    first = run_day(conn, uid, day=DAYS[271], now=NOW - timedelta(days=2), lake_root=lake)
+    run_day(
+        conn, uid, day=DAY, now=NOW, lake_root=lake
+    )  # another name is oversold two sessions later: a new proposal
     old = conn.execute(
         "SELECT status FROM paper_order WHERE order_id = ANY(%s)", (first.orders,)
     ).fetchall()
@@ -137,7 +139,7 @@ def test_a_holding_that_lost_its_trend_is_proposed_for_sale(env):
     run_day(conn, uid, day=DAY, now=NOW, lake_root=lake)
     sells = [r for r in orders(conn, uid) if r[1] == "SELL"]
     assert len(sells) == 1
-    assert (sells[0][0], sells[0][2], sells[0][4]) == (weak, D(100), "exit: below_trend")
+    assert (sells[0][0], sells[0][2], sells[0][4]) == (weak, D(100), "exit: strong_sell")
 
 
 def test_a_split_on_a_held_name_is_applied_before_the_strategy_decides(env):
@@ -251,7 +253,9 @@ def test_a_member_that_only_starts_trading_after_the_decision_day_is_not_ready_e
 def test_a_held_position_that_cannot_be_traded_today_limits_what_can_be_bought(env):
     conn, _, lake = env
     stale = extra_member(conn, lake, {d: D(200) for d in DAYS[:200]})  # no bar on the decision day
-    uid = user(conn, cash="700000")
+    uid = user(
+        conn, cash="600200"
+    )  # after the 600,000 position, less than one share of the one name to buy
     book.record_fill(
         conn,
         uid,
@@ -270,9 +274,7 @@ def test_a_held_position_that_cannot_be_traded_today_limits_what_can_be_bought(e
     assert all(
         r[0] != stale for r in rows
     )  # it is neither sold nor topped up: there is no price today
-    assert sum(r[2] * r[3] for r in rows) <= D(
-        100_000
-    )  # only the cash left after the 600,000 position
+    assert rows == []  # the 200 left cannot pay for one share
     assert out.detail["skipped_for_cash"]
 
 
@@ -521,7 +523,7 @@ def test_a_holding_within_the_limit_is_left_to_the_strategy_and_a_winner_is_neve
     assert out.detail["stops"] == []
     sells = [r for r in orders(conn, uid) if r[1] == "SELL"]
     assert (
-        len(sells) == 1 and sells[0][4] == "exit: below_trend"
+        len(sells) == 1 and sells[0][4] == "exit: strong_sell"
     )  # the strategy's own exit, not the stop
     uid2 = user(conn, email="bob@example.com")
     hold(conn, uid2, weak, close * D("0.80"))  # up 25%

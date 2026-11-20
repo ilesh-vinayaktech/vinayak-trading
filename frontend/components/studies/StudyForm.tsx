@@ -15,7 +15,7 @@ import { THRESHOLD_LABELS, holdoutFor, holdoutShare, orderSizeWarnings, trialCou
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Could not register the study. Try again.");
 const SEGMENT_LABELS: Record<string, string> = { large: "Large cap (ranks 1-100)", mid: "Mid cap (101-250)", small: "Small cap (251-500)", micro: "Micro cap (501 and beyond)" };
-const PARAM_LABELS: Record<string, string> = { trend_sma: "Uptrend test (days)", entry_rsi: "Buy when 5-day RSI is below", exit_rsi: "Sell when 5-day RSI is above", max_positions: "Most stocks held at once" };
+const PARAM_LABELS: Record<string, string> = { trend_sma: "Uptrend test (days)", entry_rsi: "Buy when 5-day RSI is below", near_high: "Buy only within this % of the 1-year high", cooldown: "No re-buy after a sell signal for (sessions)", max_positions: "Most stocks held at once" };
 
 const OPS: Record<string, string> = { gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=", ne: "≠", between: "between" };
 type Screen = NonNullable<StudySpec["screen"]>;

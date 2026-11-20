@@ -18,6 +18,9 @@ from pydantic import BaseModel, Field
 from algo.api import queries
 from algo.api.paper_routes import _options, _params, _st
 from algo.api.security import CurrentUser, WConn
+from algo.backtest.costs import schedule_store
+from algo.backtest.costs.calculator import compute_charges
+from algo.backtest.costs.schedule import NoScheduleForDate
 from algo.data.reader import IST
 from algo.factory import registry, signal_cache
 from algo.factory import signals as def_signals
@@ -27,10 +30,11 @@ from algo.portal import audit
 from algo.research import fundamentals_book, holdout_lock, score_book, study_jobs
 from algo.research.holdout_lock import HoldoutError
 from algo.research.study import Segment, StudyError
-from algo.strategies import screener_signals
+from algo.strategies import screener_signals, trade_summary
 from algo.strategies.screener import ScreenSpec
-from algo.strategies.signals import replay
+from algo.strategies.signals import replay, ride_replay
 from algo.strategies.trend_pullback import LOOKBACK_DAYS, TrendPullbackParams
+from algo.strategies.trend_ride import TrendRideParams
 from algo.strategy import stage
 
 router = APIRouter(prefix="/api/strategies", tags=["strategies"])
@@ -44,6 +48,9 @@ class ScreenBody(ScreenSpec):
 
 class StrategyBody(BaseModel):
     name: str = Field(max_length=60)
+    strategy_id: Literal["trend_pullback", "trend_ride"] = (
+        "trend_pullback"  # which trend strategy (ignored for a screener)
+    )
     universe: str = Field(max_length=20)
     max_instruments: int | None = Field(default=None, ge=5, le=500)
     timeframe: str = Field(max_length=5)
@@ -64,7 +71,8 @@ def _settings(body: StrategyBody) -> dict[str, Any]:
         return {
             "universe": body.universe,
             "max_instruments": body.max_instruments,
-            "params": _params(body.params),
+            "params": _params(body.params, body.strategy_id),
+            "strategy_id": body.strategy_id,
         }
     spec = ScreenSpec.model_validate(body.screen.model_dump(exclude={"segments"}))
     if (why := spec.problem()) is not None:
@@ -285,7 +293,10 @@ def change(
 ) -> dict[str, bool]:
     mine = _settings(body)
     params = mine["params"]
-    mine.pop("strategy_id", None)  # a strategy's kind never changes
+    kind = mine.pop("strategy_id", None)  # a strategy's kind never changes
+    now_cfg = configs.get(conn, who.session.user_id, config_id)
+    if now_cfg is not None and now_cfg["screen"] is None and kind != now_cfg["strategy_id"]:
+        raise HTTPException(400, "a strategy stays the kind it was created as")
     try:
         configs.update(
             conn, who.session.user_id, config_id, name=body.name, timeframe=body.timeframe, **mine,
@@ -407,8 +418,10 @@ def signals(
         raise HTTPException(422, "range longer than 10 years")
     if queries.instrument(conn, instrument_id) is None:
         raise HTTPException(404, f"no instrument {instrument_id}")
-    end = _research_end(conn, end)
-    if mine["screen"] is not None:
+    if (
+        mine["screen"] is not None
+    ):  # a screener stops at the research end; the two frozen trend strategies are shown to the end asked (see FROZEN_NOTE)
+        end = _research_end(conn, end)
         history = queries.reader_for(conn, instrument_id)[0].issuer_history(
             instrument_id, start - timedelta(days=SCREENER_HISTORY_DAYS), end, adjust="split"
         )
@@ -423,30 +436,123 @@ def signals(
             history.bars, start, end, spec, filings, instrument_id, points
         )
     else:
-        params = TrendPullbackParams(**mine["params"])
         history = queries.reader_for(conn, instrument_id)[0].issuer_history(
             instrument_id, start - timedelta(days=LOOKBACK_DAYS), end, adjust="split"
         )
-        rows = replay(history.bars, params, start, end, holding=holding)
+        if mine["strategy_id"] == "trend_ride":
+            rows = ride_replay(
+                history.bars, TrendRideParams(**mine["params"]), start, end, holding=holding
+            )
+        else:
+            rows = replay(
+                history.bars, TrendPullbackParams(**mine["params"]), start, end, holding=holding
+            )
+    notes = (
+        SCREENER_NOTES
+        if mine["screen"] is not None
+        else BUILTIN_NOTES
+        if mine["strategy_id"] == "trend_ride"
+        else [*NOTES, FROZEN_NOTE]
+    )
+    return _payload(mine["name"], mine["params"], notes, rows, conn)
+
+
+COST_STATUSES = (
+    "verified",
+    "extracted_unverified",
+    "assumed_backfill",
+)  # the same schedule statuses the studies' costs rely on
+
+
+def _charges(conn: Any) -> trade_summary.Cost:
+    """The broker's charges (the stored zerodha DELIVERY schedule in force that day) of one order, or None when no schedule covers the day."""
+    book = schedule_store.load_book(conn, "zerodha", COST_STATUSES)
+
+    def charges(day: date, side: str, qty: Decimal, price: Decimal) -> Decimal | None:
+        try:
+            return compute_charges(book.for_date(day), side, qty, price).total
+        except NoScheduleForDate:
+            return None
+
+    return charges
+
+
+def _payload(
+    name: str, params: dict[str, Any], notes: list[str], rows: list[Any], conn: Any = None
+) -> dict[str, Any]:
+    trades = (
+        trade_summary.summarize(rows, _charges(conn)) if conn is not None else [None] * len(rows)
+    )  # the 100-share round trip shown on hover
     days = [
         {
+            "trade": t,
             "day": r.day.isoformat(), "close": _num(r.close), "sma": _num(r.sma), "rsi": _num(r.rsi), "ready": r.ready,
             "action": r.action, "reason": r.reason, "holding_after": r.holding_after,
             "fill_day": r.fill_day.isoformat() if r.fill_day else None, "fill_price": _num(r.fill_price),
         }
-        for r in rows
+        for r, t in zip(rows, trades, strict=True)
     ]  # fmt: skip
     return {
         "label": "UNVALIDATED",
-        "strategy": mine["name"],
-        "params": mine["params"],
-        "notes": SCREENER_NOTES if mine["screen"] is not None else NOTES,
+        "strategy": name,
+        "params": params,
+        "notes": notes,
         "summary": {
             "buys": sum(r.action == "BUY" for r in rows),
             "sells": sum(r.action == "SELL" for r in rows),
         },
         "days": days,
     }
+
+
+FROZEN_NOTE = "From 2025-01-01 the decisions are shown after the owner-directed one-time read of the frozen rule (HOLD_STRONG_V1, 2026-11-20): on 2025-26 both strategies did NOT meet the pass rule (net CAGR negative, deeper drawdown than the index). Not confirmatory evidence, not advice."
+BUILTIN_NOTES = [
+    "Decisions only: this is not a backtest and shows no profit or loss.",
+    "Buy only a strong stock (in an uptrend, near its one-year high), then hold until a strong sell signal: 3 closes under the 50-day average, or a fall of 4 average daily ranges from the 22-day high. No re-entry for 20 sessions after a sell signal. Days with no action while held are HOLD.",
+    "It reads this stock alone: it cannot apply the 'best 20% of stocks by 126-day return' test or the limit on how many stocks are held, so a BUY here is the rule's signal for this stock, not a promise the whole strategy would have bought it.",
+    "A decision is made after the day's close and filled at the next session's open. Needs a year of history before the first decision.",
+    FROZEN_NOTE,
+]
+BUILTIN = {"trend_pullback": "Trend pullback v2", "trend_ride": "Trend ride v2"}
+
+
+@router.get("/builtin/{strategy_id}/signals")
+def builtin_signals(
+    strategy_id: str,
+    instrument_id: int,
+    start: date,
+    end: date,
+    who: CurrentUser,
+    conn: WConn,
+    holding: bool = False,
+    cooldown: int = 20,
+    near_high: int = 90,
+) -> dict[str, Any]:
+    """One stock's decisions under a built-in strategy with its default settings, except the cooldown (no saved strategy needed)."""
+    if strategy_id not in BUILTIN:
+        raise HTTPException(404, "no such built-in strategy")
+    if cooldown not in (0, 10, 20, 40):
+        raise HTTPException(422, "cooldown must be 0, 10, 20 or 40")
+    if near_high not in (50, 60, 70, 80, 90):
+        raise HTTPException(422, "near_high must be 50, 60, 70, 80 or 90")
+    if end < start:
+        raise HTTPException(422, "end before start")
+    if (end - start).days > MAX_SIGNAL_DAYS:
+        raise HTTPException(422, "range longer than 10 years")
+    if queries.instrument(conn, instrument_id) is None:
+        raise HTTPException(404, f"no instrument {instrument_id}")
+    history = queries.reader_for(conn, instrument_id)[0].issuer_history(
+        instrument_id, start - timedelta(days=LOOKBACK_DAYS), end, adjust="split"
+    )
+    if strategy_id == "trend_ride":
+        ride = TrendRideParams(cooldown=cooldown, near_high=near_high)  # type: ignore[arg-type]
+        rows = ride_replay(history.bars, ride, start, end, holding=holding)
+        shown = ride.model_dump()
+    else:
+        pull = TrendPullbackParams(cooldown=cooldown, near_high=near_high)  # type: ignore[arg-type]
+        rows = replay(history.bars, pull, start, end, holding=holding)
+        shown = pull.model_dump()
+    return _payload(BUILTIN[strategy_id], shown, BUILTIN_NOTES, rows, conn)
 
 
 def _num(d: Decimal | None) -> str | None:

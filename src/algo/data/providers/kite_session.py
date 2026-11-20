@@ -73,6 +73,22 @@ def load_token(path: Path, now: datetime) -> tuple[str, str] | None:
         return None
 
 
+def session_for(
+    db: str, env: dict[str, str], token_file: Path, now: datetime
+) -> tuple[str, str] | None:
+    """(api_key, access_token): the token file while valid, else the portal's connected data feed (stored encrypted in the database); None when neither."""
+    tok = load_token(token_file, now)
+    if tok is not None:
+        return env["ZERODHA_API_KEY"], tok[0]
+    import psycopg  # lazy: the portal imports are not needed when the file is valid
+
+    from algo.portal.crypto import KeyRing
+    from algo.portal.kite_vault import system_feed_credentials
+
+    with psycopg.connect(db) as conn:
+        return system_feed_credentials(conn, KeyRing.from_env(os.environ), now=now)
+
+
 def request_token_from(pasted: str) -> str:
     """The request_token from the pasted redirect URL (or the bare token). A failed login is refused."""
     s = pasted.strip()

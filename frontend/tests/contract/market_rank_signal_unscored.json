@@ -1,0 +1,14 @@
+{
+ "latest": null,
+ "marks": [],
+ "model_version": null,
+ "name": null,
+ "rule": {
+  "confirm": 2,
+  "horizon": 20,
+  "keep_top": 75.0,
+  "max_positions": 20
+ },
+ "scored": false,
+ "symbol": "TCS"
+}

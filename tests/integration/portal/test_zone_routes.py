@@ -1282,3 +1282,78 @@ def test_hold_signal_needs_a_signed_in_user(env):  # noqa: F811
         "/api/market/hold-signal/today",
     ):
         assert anon.get(path).status_code in (401, 403)
+
+
+RANK_V = "rank1-2026"
+
+
+def rank_model(conn):
+    conn.execute(
+        "INSERT INTO rank_signal_model (version, scores_year, train_before, trained_at, n_rows, features, payload, sha256) VALUES (%s, 2026, '2025-11-28', now(), 1, %s, %s, 'x') ON CONFLICT DO NOTHING",
+        (RANK_V, ["a"], b"x"),
+    )
+
+
+def rank_row(conn, day, iid, action, rank, score=0.0, held=False, entry=None, signals=0):
+    conn.execute(
+        "INSERT INTO rank_signal (day, instrument_id, score, rank_pct, action, in_position, entry_day, sell_signals, model_version) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (day, iid, score, rank, action, held, entry, signals, RANK_V),
+    )
+
+
+def test_rank_signal_for_a_stock_is_its_buy_and_sell_days_and_today(env):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    iid, sym = conn.execute(
+        "SELECT instrument_id, symbol FROM instrument WHERE asset_class='equity' ORDER BY instrument_id LIMIT 1"
+    ).fetchone()
+    nothing = c.get("/api/market/rank-signal", params={"symbol": sym}).json()
+    assert nothing["scored"] is False and nothing["latest"] is None and nothing["marks"] == []
+    assert nothing["rule"] == {"max_positions": 20, "keep_top": 75.0, "confirm": 2, "horizon": 20}
+    rank_model(conn)
+    d = [TODAY - timedelta(days=4 - k) for k in range(5)]
+    rank_row(conn, d[0], iid, "BUY", 99.1, 0.12, True, d[0])
+    rank_row(conn, d[1], iid, "HOLD", 80.0, 0.05, True, d[0])
+    rank_row(conn, d[2], iid, "WATCH", None, None, True, d[0], 1)  # out of the universe: no rank
+    rank_row(conn, d[3], iid, "SELL", 30.0, -0.02, False, None, 2)
+    rank_row(conn, d[4], iid, "NONE", 40.0, -0.01)
+    got = c.get("/api/market/rank-signal", params={"symbol": sym.lower()}).json()
+    assert got["scored"] and got["symbol"] == sym and got["model_version"] == RANK_V
+    assert got["marks"] == [
+        {"day": d[0].isoformat(), "action": "BUY", "rank_pct": 99.1},
+        {"day": d[3].isoformat(), "action": "SELL", "rank_pct": 30.0},
+    ]  # only the decisions, oldest first
+    assert got["latest"] == {
+        "day": d[4].isoformat(), "action": "NONE", "rank_pct": 40.0, "score": -0.01, "in_position": False, "entry_day": None, "sell_signals": 0,
+    }  # fmt: skip
+    assert c.get("/api/market/rank-signal", params={"symbol": "NOPE"}).status_code == 404
+
+
+def test_rank_signal_today_lists_buys_sells_watches_and_what_is_held(env):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    empty = c.get("/api/market/rank-signal/today").json()
+    assert empty["day"] is None and empty["buy"] == [] and empty["counts"]["in_position"] == 0
+    a, b, w, h, z = hold_stocks(conn, 5)
+    rank_model(conn)
+    rank_row(conn, TODAY - timedelta(days=1), a, "NONE", 50.0)  # an older day is not today's list
+    rank_row(conn, TODAY, a, "BUY", 98.0, 0.2, True, TODAY)
+    rank_row(conn, TODAY, b, "SELL", 10.0, -0.1, False, None, 2)
+    rank_row(conn, TODAY, w, "WATCH", None, None, True, TODAY - timedelta(days=9), 1)
+    rank_row(conn, TODAY, h, "HOLD", 90.0, 0.1, True, TODAY - timedelta(days=20))
+    rank_row(conn, TODAY, z, "NONE", 60.0, 0.0)
+    conn.execute(
+        "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, source, dataset_version, ingested_at) VALUES (%s, %s::date + time '03:45', 1, 1, 1, 123.5, 1, NULL, 'kite', 1, now())",
+        (a, TODAY),
+    )
+    got = c.get("/api/market/rank-signal/today").json()
+    assert got["day"] == TODAY.isoformat() and got["model_version"] == RANK_V and got["scored"] == 4
+    assert got["counts"] == {"buy": 1, "sell": 1, "watch": 1, "hold": 1, "in_position": 3}
+    assert [x["instrument_id"] for x in got["buy"]] == [a] and got["buy"][0]["close"] == 123.5
+    assert got["sell"][0]["sell_signals"] == 2 and got["sell"][0]["close"] is None
+    assert got["watch"][0]["rank_pct"] is None and got["watch"][0]["score"] is None
+    assert [x["instrument_id"] for x in got["holding"]] == [
+        a,
+        h,
+        w,
+    ]  # best rank first, no rank last

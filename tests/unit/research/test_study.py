@@ -26,8 +26,7 @@ def spec(**over) -> StudySpec:
         "grid": {
             "trend_sma": [100, 200],
             "entry_rsi": [20, 25, 30],
-            "exit_rsi": [60, 65],
-            "max_positions": [10],
+            "max_positions": [5, 10],
         },
         "universe": {"segments": ["large", "mid"]},
         "start": "2019-10-01",
@@ -46,7 +45,7 @@ def test_a_sound_study_passes_and_its_grid_is_every_combination_in_a_fixed_order
     check(s, today=TODAY)
     combos = combinations(s)
     assert len(combos) == 12
-    assert combos[0] == {"entry_rsi": 20, "exit_rsi": 60, "max_positions": 10, "trend_sma": 100}
+    assert combos[0] == {"entry_rsi": 20, "max_positions": 5, "trend_sma": 100}
     assert combos == combinations(spec())  # deterministic
 
 
@@ -95,10 +94,9 @@ def test_a_grid_too_large_is_refused_because_every_combination_counts_against_th
     big = {
         "trend_sma": [100, 200],
         "entry_rsi": [20, 25, 30],
-        "exit_rsi": [55, 60, 65],
         "max_positions": [5, 10, 20],
     }
-    assert 2 * 3 * 3 * 3 <= MAX_TRIALS  # the whole grid of this strategy is allowed ...
+    assert 2 * 3 * 3 <= MAX_TRIALS  # the whole grid of this strategy is allowed ...
     check(spec(grid=big), today=TODAY)
     with pytest.raises(StudyError, match="trials"):
         check(spec(grid=big), today=TODAY, max_trials=10)  # ... a smaller cap refuses it
@@ -134,14 +132,14 @@ def test_slippage_is_a_setting_with_a_realistic_default_and_can_be_changed_or_re
 
 def test_a_minimum_history_shorter_than_the_strategys_longest_lookback_is_refused():
     check(
-        spec(universe={"segments": ["large"], "min_history_sessions": 210}), today=TODAY
-    )  # 200-day average + warm-up
-    with pytest.raises(StudyError, match="210 sessions"):
-        check(spec(universe={"segments": ["large"], "min_history_sessions": 100}), today=TODAY)
+        spec(universe={"segments": ["large"], "min_history_sessions": 252}), today=TODAY
+    )  # the strength rules' 252-session high is the longest lookback
+    with pytest.raises(StudyError, match="252 sessions"):
+        check(spec(universe={"segments": ["large"], "min_history_sessions": 200}), today=TODAY)
     check(
         spec(
             grid={"trend_sma": [100], "entry_rsi": [25]},
-            universe={"segments": ["large"], "min_history_sessions": 110},
+            universe={"segments": ["large"], "min_history_sessions": 252},
         ),
         today=TODAY,
     )
@@ -193,8 +191,8 @@ def test_a_grid_that_leaves_a_parameter_out_uses_its_default_instead_of_crashing
 def test_a_grid_without_the_trend_average_is_refused_with_a_reason_when_the_history_asked_for_is_too_short():
     short = {"segments": ["large", "mid"], "min_history_sessions": 100}
     with pytest.raises(
-        StudyError, match="at least 210 sessions"
-    ):  # the default 200-day average plus warm-up
+        StudyError, match="at least 252 sessions"
+    ):  # the strength rules' one-year high
         check(spec(grid={"max_positions": [10]}, universe=short), today=TODAY)
 
 
@@ -236,11 +234,11 @@ def test_the_per_trade_stop_and_cooldown_are_off_by_default_and_must_be_sensible
 
 def test_a_fixed_setting_must_be_one_of_the_combinations_and_is_off_by_default():
     assert spec().fixed is None
-    ok = spec(fixed={"entry_rsi": 25, "exit_rsi": 60, "max_positions": 10, "trend_sma": 100})
+    ok = spec(fixed={"entry_rsi": 25, "max_positions": 10, "trend_sma": 100})
     check(ok, today=TODAY)  # decided before the study, and inside its grid
     with pytest.raises(StudyError, match="fixed"):
         check(
-            spec(fixed={"entry_rsi": 99, "exit_rsi": 60, "max_positions": 10, "trend_sma": 100}),
+            spec(fixed={"entry_rsi": 99, "max_positions": 10, "trend_sma": 100}),
             today=TODAY,
         )
     with pytest.raises(StudyError, match="fixed"):

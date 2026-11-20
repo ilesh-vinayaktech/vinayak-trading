@@ -12,6 +12,7 @@ from algo.data.providers.kite_session import (
     load_token,
     request_token_from,
     save_token,
+    session_for,
     urllib_http,
 )
 
@@ -151,3 +152,31 @@ def test_a_response_cut_short_mid_body_is_status_0_too():
     short = http.client.IncompleteRead(b"abc", 100)  # not an OSError, so it needs its own handling
     status, body = urllib_http("GET", "https://api.kite.trade/x", {}, opener=Opener(short))
     assert status == 0 and body
+
+
+def test_session_for_uses_the_valid_token_file_and_never_touches_the_database(tmp_path):
+    f = tmp_path / "t.json"
+    now = utc(2026, 11, 10, 3)
+    save_token(f, "tok", "u1", now)
+    assert session_for("postgresql://unreachable", {"ZERODHA_API_KEY": "key"}, f, now) == (
+        "key",
+        "tok",
+    )
+
+
+def test_session_for_falls_back_to_the_portal_feed_when_the_file_is_missing(tmp_path, monkeypatch):
+    import contextlib
+
+    import psycopg
+
+    from algo.portal import crypto, kite_vault
+
+    monkeypatch.setattr(psycopg, "connect", lambda db: contextlib.nullcontext("conn"))
+    monkeypatch.setattr(
+        kite_vault, "system_feed_credentials", lambda conn, ring, now: ("feedkey", "feedtok")
+    )
+    monkeypatch.setattr(crypto.KeyRing, "from_env", classmethod(lambda cls, env: None))
+    assert session_for("db", {}, tmp_path / "none.json", utc(2026, 11, 10)) == (
+        "feedkey",
+        "feedtok",
+    )

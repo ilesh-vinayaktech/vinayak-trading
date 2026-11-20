@@ -33,6 +33,8 @@ import type {
 import { type Cadence, cadenceFits, intradayStart, isIntraday, latestDay } from "@/lib/timeframes";
 
 const HOLD_ID = "hold:v1"; // the built-in hold signal, offered beside the saved strategies
+const RANK_ID = "rank:v1"; // the built-in rank signal (frozen rule), offered the same way
+const BUILTIN_PREFIX = "builtin:"; // built-in rule strategies run with their default settings, no saved strategy needed
 
 type Action = InstrumentDetail["actions"][number];
 
@@ -73,6 +75,8 @@ function Explorer() {
   const raw = useSearchParams().get("id"); // deep link, e.g. from the screener
   const linked = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
   const { can } = useAuth();
+  const [nearHigh, setNearHigh] = useState(90); // percent of its 1-year high a stock must be at or above (built-in strategies)
+  const [cooldown, setCooldown] = useState(20); // sessions a sell signal blocks buying the stock again (built-in strategies)
   const [strategyId, setStrategyId] = useState(HOLD_ID); // the hold signal is drawn unless another strategy (or none) is chosen
   const [picked, setPicked] = useState<Instrument | null>(null);
   const adjust: Adjust = "none"; // the chart shows prices as traded; there is no basis control
@@ -116,6 +120,9 @@ function Explorer() {
   // a strategy is offered on a candle at least as long as its own rebalance period: saved strategies decide daily; a definition decides daily, weekly or monthly
   const offered = [
     { id: HOLD_ID, name: "Hold signal (frozen rule)", cadence: "DAILY" as Cadence },
+    { id: RANK_ID, name: "Rank signal (frozen rule)", cadence: "DAILY" as Cadence },
+    { id: `${BUILTIN_PREFIX}trend_pullback`, name: "Trend pullback v2 (strong stocks, hold until strong sell)", cadence: "DAILY" as Cadence },
+    { id: `${BUILTIN_PREFIX}trend_ride`, name: "Trend ride v2 (strong breakouts, hold until strong sell)", cadence: "DAILY" as Cadence },
     ...strategies.map((s) => ({ id: s.config_id, name: s.name, cadence: "DAILY" as Cadence })),
     ...(defs.data?.definitions ?? []).map((d) => ({
       id: `def:${d.strategy_id}:${d.version}`,
@@ -125,7 +132,7 @@ function Explorer() {
   ].filter((o) => cadenceFits(timeframe, o.cadence));
   const chosen = offered.some((o) => o.id === strategyId) ? strategyId : "";
   const signals = useQuery({
-    queryKey: ["signals", chosen, id, range.start, range.end],
+    queryKey: ["signals", chosen, id, range.start, range.end, cooldown, nearHigh],
     queryFn: () => {
       if (chosen.startsWith("def:")) {
         const [, sid = "", version = "1"] = chosen.split(":");
@@ -133,6 +140,15 @@ function Explorer() {
           instrument_id: id as number,
           start: range.start,
           end: range.end,
+        });
+      }
+      if (chosen.startsWith(BUILTIN_PREFIX)) {
+        return api.builtinSignals(chosen.slice(BUILTIN_PREFIX.length), {
+          instrument_id: id as number,
+          start: range.start,
+          end: range.end,
+          cooldown,
+          near_high: nearHigh,
         });
       }
       return api.strategySignals(chosen, {
@@ -143,13 +159,21 @@ function Explorer() {
       });
     },
     enabled:
-      chosen !== "" && chosen !== HOLD_ID && ready && range.start <= range.end && !isIntraday(timeframe),
+      chosen !== "" && chosen !== HOLD_ID && chosen !== RANK_ID && ready && range.start <= range.end && !isIntraday(timeframe),
   });
   // the hold signal: its BUY and SELL days for the open stock (one request; the chart draws those inside its range)
   const hold = useQuery({
     queryKey: ["market", "hold-signal", detail.data?.symbol],
     queryFn: () => api.marketHoldSignal(detail.data?.symbol ?? ""),
     enabled: chosen === HOLD_ID && !!detail.data?.symbol && !isIntraday(timeframe),
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  // the rank signal: the same, its BUY and SELL days for the open stock
+  const rank = useQuery({
+    queryKey: ["market", "rank-signal", detail.data?.symbol],
+    queryFn: () => api.marketRankSignal(detail.data?.symbol ?? ""),
+    enabled: chosen === RANK_ID && !!detail.data?.symbol && !isIntraday(timeframe),
     staleTime: 10 * 60_000,
     retry: false,
   });
@@ -187,10 +211,20 @@ function Explorer() {
             label: m.action === "BUY" ? "H-BUY" : "H-SELL",
             reason: `Hold signal: rank ${Math.round(m.rank_pct)} of 100 on this day, so the frozen rule ${m.action === "BUY" ? "buys at the next open (rank 90 or more)" : "sells at the next open (rank 20 or less)"}. A lean from past prices, not advice.`,
           }))
-        : (signals.data?.days ?? []).flatMap((d) =>
-            d.action ? [{ day: d.day, action: d.action, reason: d.reason, plain }] : [],
+        : chosen === RANK_ID
+          ? (rank.data?.marks ?? []).map((m) => ({
+              day: m.day,
+              action: m.action,
+              label: m.action === "BUY" ? "R-BUY" : "R-SELL",
+              reason:
+                m.action === "BUY"
+                  ? `Rank signal: rank ${m.rank_pct === null ? "-" : Math.round(m.rank_pct)} of 100 on this day and a slot free among the rule's 20, so the frozen rule buys at the next open. A lean from past prices, not advice.`
+                  : `Rank signal: the second close in a row outside the top 25% (rank ${m.rank_pct === null ? "none, out of the liquid stocks" : Math.round(m.rank_pct)}), so the frozen rule sells at the next open. A lean from past prices, not advice.`,
+            }))
+          : (signals.data?.days ?? []).flatMap((d) =>
+            d.action ? [{ day: d.day, action: d.action, reason: d.reason, plain, trade: d.trade }] : [],
           ),
-    [signals.data, plain, chosen, hold.data],
+    [signals.data, plain, chosen, hold.data, rank.data],
   );
   const buys = marks.filter((m) => m.action === "BUY").length;
   const strategyStatus =
@@ -204,6 +238,14 @@ function Explorer() {
             : !hold.data.scored
               ? "Not scored (outside the rule's stocks)"
               : `${buys} buy, ${marks.length - buys} sell${hold.data.latest ? `; today ${hold.data.latest.action === "NONE" ? "no call" : hold.data.latest.action}, rank ${Math.round(hold.data.latest.rank_pct)}` : ""}`
+        : chosen === RANK_ID
+          ? rank.isError
+            ? "Could not load"
+            : rank.isFetching || !rank.data
+              ? "Loading..."
+              : !rank.data.scored
+                ? "Not scored (never among the liquid stocks)"
+                : `${buys} buy, ${marks.length - buys} sell${rank.data.latest ? `; today ${rank.data.latest.action === "NONE" ? "no call" : rank.data.latest.action}${rank.data.latest.rank_pct === null ? "" : `, rank ${Math.round(rank.data.latest.rank_pct)}`}` : ""}`
         : signals.isError
           ? "Could not run"
           : signals.isFetching || !signals.data
@@ -300,7 +342,28 @@ function Explorer() {
         }}
       />
 
-      {chosen !== "" && chosen !== HOLD_ID && signals.data && !isIntraday(timeframe) ? (
+      {chosen.startsWith(BUILTIN_PREFIX) ? (
+        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+        <label className="flex items-center gap-2">
+          Buy only within this % of the 1-year high
+          <select aria-label="Near high" value={nearHigh} onChange={(e) => setNearHigh(Number(e.target.value))} className="rounded border border-slate-300 px-1 py-0.5">
+            {[50, 60, 70, 80, 90].map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          Cooldown after a sell signal (sessions)
+          <select aria-label="Cooldown" value={cooldown} onChange={(e) => setCooldown(Number(e.target.value))} className="rounded border border-slate-300 px-1 py-0.5">
+            {[0, 10, 20, 40].map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        </div>
+      ) : null}
+
+      {chosen !== "" && chosen !== HOLD_ID && chosen !== RANK_ID && signals.data && !isIntraday(timeframe) ? (
         <DecisionList days={signals.data.days} name={signals.data.strategy} />
       ) : null}
 

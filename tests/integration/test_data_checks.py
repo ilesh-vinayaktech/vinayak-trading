@@ -315,3 +315,38 @@ def test_hold_signal_a_day_behind_is_reported_after_the_evening_jobs_and_never_b
         (iid,),
     )
     assert not any("hold signal" in t for t in texts(db, evening))  # caught up
+
+
+def test_rank_signal_behind_is_reported_after_the_morning_job_and_never_before_it_has_ever_run(db):
+    morning = datetime(2026, 11, 18, 4, 30, tzinfo=UTC)  # 10:00 IST on a Wednesday
+    early = datetime(2026, 11, 18, 3, 0, tzinfo=UTC)  # 08:30 IST: the morning job has not run yet
+    from algo.data.store.instruments import InstrumentRepo
+
+    x = InstrumentRepo(db).add_exchange("XNSE", "IN", "Asia/Kolkata", "INR", "NSE")
+    iid = InstrumentRepo(db).add_instrument(x, "AAA")
+    for d in (date(2026, 11, 16), date(2026, 11, 17), date(2026, 11, 18)):
+        db.execute(
+            "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, source, dataset_version, ingested_at) VALUES (%s, %s::date + time '03:45', 1,1,1,1,1,NULL,'kite',1, now())",
+            (iid, d),
+        )
+    assert not any(
+        "rank signal" in t for t in texts(db, morning)
+    )  # never made: not in use, no alarm
+    db.execute(
+        "INSERT INTO rank_signal_model (version, scores_year, train_before, trained_at, n_rows, features, payload, sha256) VALUES ('rank1-2026', 2026, '2025-11-28', now(), 1, %s, %s, 'x')",
+        (["a"], b"x"),
+    )
+    db.execute(
+        "INSERT INTO rank_signal (day, instrument_id, score, rank_pct, action, in_position, entry_day, sell_signals, model_version) VALUES ('2026-11-16', %s, 0, 50, 'NONE', false, NULL, 0, 'rank1-2026')",
+        (iid,),
+    )
+    late = [t for t in texts(db, morning) if "rank signal" in t]
+    assert (
+        len(late) == 1 and "2026-11-17" in late[0] and "2026-11-16" in late[0]
+    )  # today's own bar is not due until tomorrow
+    assert not any("rank signal" in t for t in texts(db, early))
+    db.execute(
+        "INSERT INTO rank_signal (day, instrument_id, score, rank_pct, action, in_position, entry_day, sell_signals, model_version) VALUES ('2026-11-17', %s, 0, 50, 'NONE', false, NULL, 0, 'rank1-2026')",
+        (iid,),
+    )
+    assert not any("rank signal" in t for t in texts(db, morning))  # caught up

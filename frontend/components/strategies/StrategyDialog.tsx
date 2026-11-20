@@ -13,7 +13,8 @@ import type { Strategies, StrategyConfig } from "@/lib/schemas";
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Could not save. Try again.");
 type Params = Required<StrategyConfig["params"]>;
-export const DEFAULTS: Params = { trend_sma: 200, entry_rsi: 25, exit_rsi: 60, max_positions: 10 };
+type Kind = "trend_pullback" | "trend_ride";
+export const DEFAULTS: Params = { breakout: 20, trend_sma: 200, entry_rsi: 30, near_high: 90, cooldown: 20, max_positions: 10 };
 
 function Choice({ id, label, hint, value, options, onChange }: { id: string; label: string; hint: string; value: number; options: number[]; onChange: (n: number) => void }) {
   return (
@@ -35,11 +36,18 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
   const [universe, setUniverse] = useState(strategy?.universe ?? "nifty200");
   const [cap, setCap] = useState(strategy?.max_instruments ? String(strategy.max_instruments) : "");
   const [timeframe, setTimeframe] = useState(strategy?.timeframe ?? "1D");
+  const [kind, setKind] = useState<Kind>(strategy?.strategy_id === "trend_ride" ? "trend_ride" : "trend_pullback");
   const [params, setParams] = useState<Params>({ ...DEFAULTS, ...strategy?.params });
   const grid = options.params;
+  const ride = options.ride_params ?? { breakout: [20, 55], near_high: grid.near_high, cooldown: grid.cooldown, max_positions: grid.max_positions };
+  const isRide = kind === "trend_ride";
+  // only the settings of the chosen kind are sent: the server refuses another kind's settings
+  const sent: Record<string, number> = isRide
+    ? { breakout: params.breakout, near_high: params.near_high, cooldown: params.cooldown, max_positions: params.max_positions }
+    : { trend_sma: params.trend_sma, entry_rsi: params.entry_rsi, near_high: params.near_high, cooldown: params.cooldown, max_positions: params.max_positions };
   const capNumber = cap.trim() === "" ? null : Number(cap);
   const capBad = capNumber !== null && (!Number.isInteger(capNumber) || capNumber < 5 || capNumber > 500);
-  const body = { name: name.trim(), universe, max_instruments: capNumber, timeframe, params };
+  const body = { name: name.trim(), strategy_id: kind, universe, max_instruments: capNumber, timeframe, params: sent };
   const save = useMutation({
     mutationFn: async () => void (await (strategy ? api.changeStrategy(strategy.config_id, body) : api.createStrategy(body))),
     onSuccess: () => {
@@ -74,6 +82,14 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
             <input id="strategy-name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={inputFull} />
           </Field>
         </SettingsSection>
+        <SettingsSection title="Kind" description="Both buy only strong stocks and hold until a strong sell signal. The kind of a saved strategy cannot be changed.">
+          <Field id="kind" label="Strategy">
+            <select id="kind" value={kind} disabled={!!strategy} onChange={(e) => setKind(e.target.value as Kind)} className={inputFull}>
+              <option value="trend_pullback">Trend pullback v2 (buy a dip in a strong uptrend)</option>
+              <option value="trend_ride">Trend ride v2 (buy a fresh high in a strong uptrend)</option>
+            </select>
+          </Field>
+        </SettingsSection>
         <SettingsSection title="What it trades" description="The index the strategy picks from, and how many of its most liquid stocks to consider.">
           <div className="space-y-4">
             <Field id="universe" label="Index">
@@ -95,12 +111,14 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
             </Field>
           </div>
         </SettingsSection>
-        <SettingsSection title="How it behaves" description="The rules of the pullback strategy: buy a stock that has dipped inside an uptrend, sell it when it recovers.">
+        <SettingsSection title="How it behaves" description="The rules of the pullback strategy: buy a strong stock that has dipped inside an uptrend, and hold it until a strong sell signal (it does not sell just because the dip recovers).">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Choice id="trend" label="Uptrend test (days)" hint="Only buy a stock trading above its average of this many days." value={params.trend_sma} options={grid.trend_sma} onChange={set("trend_sma")} />
-            <Choice id="max" label="Most stocks held at once" hint="Each gets an equal share of the account." value={params.max_positions} options={grid.max_positions} onChange={set("max_positions")} />
-            <Choice id="entry" label="Buy when the 5-day RSI is below" hint="Lower means a deeper dip and fewer trades." value={params.entry_rsi} options={grid.entry_rsi} onChange={set("entry_rsi")} />
-            <Choice id="exit" label="Sell when the 5-day RSI is above" hint="Higher means holding on for more of the recovery." value={params.exit_rsi} options={grid.exit_rsi} onChange={set("exit_rsi")} />
+            {isRide ? <Choice id="breakout" label="Buy a close above the highest close of the last (sessions)" hint="A longer window means rarer, stronger breakouts." value={params.breakout} options={ride.breakout} onChange={set("breakout")} /> : null}
+            {!isRide ? <Choice id="trend" label="Uptrend test (days)" hint="Only buy a stock trading above its average of this many days." value={params.trend_sma} options={grid.trend_sma} onChange={set("trend_sma")} /> : null}
+            <Choice id="max" label="Most stocks held at once" hint="Each gets an equal share of the account." value={params.max_positions} options={isRide ? ride.max_positions : grid.max_positions} onChange={set("max_positions")} />
+            <Choice id="near" label="Only buy a stock within this % of its 1-year high" hint="Lower catches earlier recoveries from a drawdown, with more (and weaker) trades." value={params.near_high} options={isRide ? ride.near_high : grid.near_high} onChange={set("near_high")} />
+            <Choice id="cooldown" label="After a sell signal, do not buy it again for (sessions)" hint="Longer means fewer repeat trades on a stock that just broke down." value={params.cooldown} options={isRide ? ride.cooldown : grid.cooldown} onChange={set("cooldown")} />
+            {!isRide ? <Choice id="entry" label="Buy when the 5-day RSI is below" hint="Lower means a deeper dip and fewer trades." value={params.entry_rsi} options={grid.entry_rsi} onChange={set("entry_rsi")} /> : null}
           </div>
         </SettingsSection>
       </form>

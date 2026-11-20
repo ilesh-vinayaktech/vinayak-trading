@@ -21,8 +21,8 @@ def cfg(**kw):
     return BacktestConfig(**{**base, **kw})
 
 
-def put_bars(conn, iid, prices, vol=10_000_000):
-    """prices: {day: close} or {day: (open, close)}"""
+def put_bars(conn, iid, prices, vol=10_000_000, spread=D(0)):
+    """prices: {day: close} or {day: (open, close)}; `spread` widens each bar: high and low sit that share above and below the open/close range"""
     for d, p in prices.items():
         o, c = p if isinstance(p, tuple) else (p, p)
         conn.execute(
@@ -32,8 +32,8 @@ def put_bars(conn, iid, prices, vol=10_000_000):
                 iid,
                 datetime(d.year, d.month, d.day, 3, 45, tzinfo=UTC),
                 o,
-                max(o, c),
-                min(o, c),
+                max(o, c) * (1 + spread) if spread else max(o, c),
+                min(o, c) * (1 - spread) if spread else min(o, c),
                 c,
                 vol,
                 INGESTED,

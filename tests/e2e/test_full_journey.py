@@ -29,6 +29,10 @@ from tests.support.bt import ZERO
 pytestmark = pytest.mark.e2e
 HEADER = "SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER\n"
 CENT = Decimal("0.01")
+SPREAD_UP, SPREAD_DOWN = (
+    Decimal("1.015"),
+    Decimal("0.985"),
+)  # a 3% high-low range, as real bars have
 
 
 def raw_files() -> dict[date, bytes]:
@@ -39,8 +43,9 @@ def raw_files() -> dict[date, bytes]:
         rows = []
         for sym, path in paths.items():
             p = path[d].quantize(CENT, rounding=ROUND_HALF_EVEN)
+            hi, lo = (path[d] * SPREAD_UP).quantize(CENT), (path[d] * SPREAD_DOWN).quantize(CENT)
             rows.append(
-                f"{sym}, EQ, {d:%d-%b-%Y}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, 10000000, 1.00, 1000, 5000000, 50.00"
+                f"{sym}, EQ, {d:%d-%b-%Y}, {p}, {p}, {hi}, {lo}, {p}, {p}, {p}, 10000000, 1.00, 1000, 5000000, 50.00"
             )
         out[d] = (HEADER + "\n".join(rows) + "\n").encode()
     return out

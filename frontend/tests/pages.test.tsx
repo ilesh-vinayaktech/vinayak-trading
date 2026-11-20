@@ -577,9 +577,10 @@ describe("Data Explorer", () => {
   });
 
   describe("strategy on the chart", () => {
-    const params = { trend_sma: 200, entry_rsi: 30, exit_rsi: 60, max_positions: 10 };
+    const params = { trend_sma: 200, entry_rsi: 30, near_high: 90, cooldown: 20, max_positions: 10 };
     const saved = (id: string, name: string) => ({ config_id: id, name, strategy_id: "trend_pullback", universe: "nifty200", max_instruments: null, timeframe: "1D", params, screen: null, in_use: false, created_at: "2026-11-11T10:00:00+00:00", stage: "RESEARCH" });
     const me = { user: { id: "u1", email: "j@example.com", name: "Jane", role: "TRADER", permissions: ["strategy:own"], mfa_enabled: true, enrolment_required: false, must_change_password: false } };
+    const trade = { qty: 100, status: "closed", entry_day: "2024-06-11", entry_price: "101.05", exit_day: "2024-06-12", exit_price: "104.50", mark_day: null, gross: "345.00", charges: "48.20", slippage: "10.28", cost: "58.48", net: "286.52", return_pct: "2.84" };
     const day = (d: string, over: Record<string, unknown> = {}) => ({ day: d, close: "100", sma: "90", rsi: "20", ready: true, action: null, reason: null, holding_after: false, fill_day: null, fill_price: null, ...over });
     const signals = {
       label: "UNVALIDATED",
@@ -587,7 +588,7 @@ describe("Data Explorer", () => {
       params,
       notes: [],
       summary: { buys: 1, sells: 1 },
-      days: [day("2024-06-10", { action: "BUY", reason: "oversold in an uptrend" }), day("2024-06-11", { action: "SELL", reason: "rsi_above_exit" })],
+      days: [day("2024-06-10", { action: "BUY", reason: "oversold in an uptrend", trade }), day("2024-06-11", { action: "SELL", reason: "rsi_above_exit", trade })],
     };
     const holdSignal = {
       symbol: "XYZ",
@@ -603,9 +604,16 @@ describe("Data Explorer", () => {
       "/api/instruments": [inst],
       "/api/instruments/7": detail,
       "/api/instruments/7/bars": bars,
-      "/api/strategies": { label: "UNVALIDATED", options: { universes: [], timeframes: [], params: { trend_sma: [], entry_rsi: [], exit_rsi: [], max_positions: [] } }, strategies: [saved("c1", "Cautious"), saved("c2", "Bolder")] },
+      "/api/strategies": { label: "UNVALIDATED", options: { universes: [], timeframes: [], params: { trend_sma: [], entry_rsi: [], near_high: [50, 60, 70, 80, 90], cooldown: [0, 10, 20, 40], max_positions: [] } }, strategies: [saved("c1", "Cautious"), saved("c2", "Bolder")] },
       "/api/strategies/c1/signals": signals,
+      "/api/strategies/builtin/trend_ride/signals": { ...signals, strategy: "Trend ride v2" },
       "/api/market/hold-signal": holdSignal,
+      "/api/market/rank-signal": {
+        symbol: "XYZ", name: "Xyz Ltd", scored: true, model_version: "rank1-2024",
+        latest: { day: "2024-06-20", action: "WATCH", rank_pct: 61.2, score: 0.004, in_position: true, entry_day: "2024-06-10", sell_signals: 1 },
+        marks: [{ day: "2024-06-10", action: "BUY", rank_pct: 98.4 }, { day: "2024-06-11", action: "SELL", rank_pct: null }],
+        rule: { max_positions: 20, keep_top: 75, confirm: 2, horizon: 20 },
+      },
     };
     const open = async (urls: string[] = []) => {
       const respond = route(table);
@@ -622,12 +630,36 @@ describe("Data Explorer", () => {
     it("lists the hold signal and the saved strategies in the toolbar and draws the hold signal until another is chosen", async () => {
       await open();
       const pick = await screen.findByLabelText("Strategy");
-      await waitFor(() => expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["No strategy", "Hold signal (frozen rule)", "Cautious", "Bolder"]));
+      await waitFor(() => expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["No strategy", "Hold signal (frozen rule)", "Rank signal (frozen rule)", "Trend pullback v2 (strong stocks, hold until strong sell)", "Trend ride v2 (strong breakouts, hold until strong sell)", "Cautious", "Bolder"]));
       expect(pick).toBeEnabled();
       expect(pick).toHaveValue("hold:v1");
       await waitFor(() => expect(screen.getByTestId("strategy-status")).toHaveTextContent("1 buy, 1 sell; today SELL, rank 12"));
       fireEvent.change(pick, { target: { value: "" } }); // choosing none takes it off
       await waitFor(() => expect(screen.queryByTestId("strategy-status")).not.toBeInTheDocument());
+    });
+
+    it("offers the two built-in strategies and runs the chosen one through its own route, with no saved strategy", async () => {
+      const urls: string[] = [];
+      await open(urls);
+      const pick = await screen.findByLabelText("Strategy");
+      await waitFor(() => expect(within(pick).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toContain("builtin:trend_ride"));
+      fireEvent.change(pick, { target: { value: "builtin:trend_ride" } });
+      await waitFor(() => expect(urls.some((u) => u.includes("/api/strategies/builtin/trend_ride/signals"))).toBe(true));
+      expect(urls.some((u) => u.includes("/api/strategies/c1/signals"))).toBe(false);
+      await waitFor(() => expect(screen.getByTestId("strategy-status")).toHaveTextContent("1 buy, 1 sell"));
+    });
+
+    it("lets the cooldown be changed for a built-in strategy and asks again with it", async () => {
+      const urls: string[] = [];
+      await open(urls);
+      const pick = await screen.findByLabelText("Strategy");
+      expect(screen.queryByLabelText("Cooldown")).not.toBeInTheDocument(); // only for the built-in rule strategies
+      fireEvent.change(pick, { target: { value: "builtin:trend_ride" } });
+      await waitFor(() => expect(urls.some((u) => u.includes("/builtin/trend_ride/signals") && u.includes("cooldown=20"))).toBe(true));
+      fireEvent.change(screen.getByLabelText("Near high"), { target: { value: "70" } });
+      await waitFor(() => expect(urls.some((u) => u.includes("/builtin/trend_ride/signals") && u.includes("near_high=70"))).toBe(true));
+      fireEvent.change(screen.getByLabelText("Cooldown"), { target: { value: "0" } });
+      await waitFor(() => expect(urls.some((u) => u.includes("/builtin/trend_ride/signals") && u.includes("cooldown=0"))).toBe(true));
     });
 
     it("draws the hold signal's buy and sell days with an H- label, explains each on hover, and does not ask for a strategy run", async () => {
@@ -647,6 +679,24 @@ describe("Data Explorer", () => {
       expect(screen.getByTestId("decision-hover")).toHaveTextContent("buys at the next open");
     });
 
+    it("draws the rank signal's buy and sell days with an R- label, explains each on hover, and does not ask for a strategy run", async () => {
+      const urls: string[] = [];
+      await open(urls);
+      const pick = await screen.findByLabelText("Strategy");
+      vi.mocked(createSeriesMarkers).mockClear();
+      fireEvent.change(pick, { target: { value: "rank:v1" } });
+      await waitFor(() => {
+        const drawn = vi.mocked(createSeriesMarkers).mock.calls.at(-1)?.[1] as { text: string; position: string }[];
+        expect(drawn.filter((m) => m.text.startsWith("R-")).map((m) => [m.text, m.position])).toEqual([["R-BUY", "belowBar"], ["R-SELL", "aboveBar"]]);
+      });
+      expect(urls.some((u) => u.includes("/api/market/rank-signal?symbol=XYZ"))).toBe(true);
+      expect(urls.some((u) => u.includes("/api/strategies/") && u.includes("/signals"))).toBe(false);
+      await waitFor(() => expect(screen.getByTestId("strategy-status")).toHaveTextContent("1 buy, 1 sell; today WATCH, rank 61"));
+      const move = () => (globalThis as unknown as { __crosshairMove: (p: { time: string }) => void }).__crosshairMove;
+      act(() => move()({ time: "2024-06-11" }));
+      expect(await screen.findByTestId("decision-hover")).toHaveTextContent("the second close in a row outside the top 25% (rank none, out of the liquid stocks)");
+    });
+
     it("says so when the stock is outside the stocks the hold rule ranks", async () => {
       (table as Record<string, unknown>)["/api/market/hold-signal"] = { ...holdSignal, scored: false, latest: null, marks: [], model_version: null };
       await open();
@@ -658,7 +708,7 @@ describe("Data Explorer", () => {
       const urls: string[] = [];
       await open(urls);
       const pick = await screen.findByLabelText("Strategy");
-      await waitFor(() => expect(within(pick).getAllByRole("option")).toHaveLength(4));
+      await waitFor(() => expect(within(pick).getAllByRole("option")).toHaveLength(7));
       vi.mocked(createSeriesMarkers).mockClear();
       fireEvent.change(pick, { target: { value: "c1" } });
       await waitFor(() => expect(screen.getByTestId("strategy-status")).toHaveTextContent("1 buy, 1 sell"));
@@ -712,7 +762,7 @@ describe("Data Explorer", () => {
         fireEvent.click(within(screen.getByRole("menu", { name: "Timeframes" })).getByRole("menuitemradio", { name }));
       };
       await waitFor(() => expect(names()).toContain("Definition: ALPHA_DAILY_H1")); // daily chart: every strategy
-      expect(names()).toEqual(["No strategy", "Hold signal (frozen rule)", "Cautious", "Bolder", "Definition: ALPHA_DAILY_H1", "Definition: ALPHA_WEEKLY_H5", "Definition: ALPHA_MONTHLY_H20"]);
+      expect(names()).toEqual(["No strategy", "Hold signal (frozen rule)", "Rank signal (frozen rule)", "Trend pullback v2 (strong stocks, hold until strong sell)", "Trend ride v2 (strong breakouts, hold until strong sell)", "Cautious", "Bolder", "Definition: ALPHA_DAILY_H1", "Definition: ALPHA_WEEKLY_H5", "Definition: ALPHA_MONTHLY_H20"]);
       pickTf("1 week");
       await waitFor(() => expect(names()).toEqual(["No strategy", "Definition: ALPHA_WEEKLY_H5", "Definition: ALPHA_MONTHLY_H20"])); // not the daily ones
       expect(screen.getByLabelText("Strategy")).toBeEnabled();
@@ -737,7 +787,7 @@ describe("Data Explorer", () => {
     it("shows why a decision was made when the mouse is over its bar, and nothing on other bars", async () => {
       await open();
       const pick = await screen.findByLabelText("Strategy");
-      await waitFor(() => expect(within(pick).getAllByRole("option")).toHaveLength(4));
+      await waitFor(() => expect(within(pick).getAllByRole("option")).toHaveLength(7));
       fireEvent.change(pick, { target: { value: "c1" } });
       await waitFor(() => expect(screen.getByTestId("strategy-status")).toHaveTextContent("1 buy, 1 sell"));
       const move = () => (globalThis as unknown as { __crosshairMove: (p: { time: string }) => void }).__crosshairMove;
@@ -752,6 +802,8 @@ describe("Data Explorer", () => {
       expect(sell).toHaveLength(1);
       expect(sell[0]).toHaveTextContent("SELL on 2024-06-11");
       expect(sell[0]).toHaveTextContent("rsi_above_exit");
+      expect(within(buy[0]!).getByTestId("trade-summary")).toHaveTextContent("Trade of 100 shares"); // the same round trip on both ends
+      expect(within(sell[0]!).getByTestId("trade-net")).toHaveTextContent("+₹286.52 (+2.84%)");
       act(() => move()({ time: "2024-06-03" })); // not a bar: nothing is shown
       await waitFor(() => expect(screen.queryByTestId("decision-hover")).not.toBeInTheDocument());
     });
@@ -784,7 +836,7 @@ describe("Data Explorer", () => {
       table["/api/strategies/c1/signals"] = undefined as unknown as typeof signals;
       await open();
       const pick = await screen.findByLabelText("Strategy");
-      await waitFor(() => expect(within(pick).getAllByRole("option")).toHaveLength(4));
+      await waitFor(() => expect(within(pick).getAllByRole("option")).toHaveLength(7));
       fireEvent.change(pick, { target: { value: "c1" } });
       await waitFor(() => expect(screen.getByTestId("strategy-status")).toHaveTextContent("Could not run"));
       table["/api/strategies/c1/signals"] = signals;

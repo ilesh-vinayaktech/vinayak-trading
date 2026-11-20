@@ -1,0 +1,22 @@
+{
+ "buy": [],
+ "counts": {
+  "buy": 0,
+  "hold": 0,
+  "in_position": 0,
+  "sell": 0,
+  "watch": 0
+ },
+ "day": null,
+ "holding": [],
+ "model_version": null,
+ "rule": {
+  "confirm": 2,
+  "horizon": 20,
+  "keep_top": 75.0,
+  "max_positions": 20
+ },
+ "scored": 0,
+ "sell": [],
+ "watch": []
+}

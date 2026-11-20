@@ -1,0 +1,58 @@
+{
+ "buy": [
+  {
+   "action": "BUY",
+   "close": 1.0,
+   "entry_day": "2026-11-10",
+   "instrument_id": 1,
+   "name": null,
+   "rank_pct": 99.2,
+   "score": 0.093,
+   "sell_signals": 0,
+   "symbol": "RELIANCE"
+  }
+ ],
+ "counts": {
+  "buy": 1,
+  "hold": 0,
+  "in_position": 1,
+  "sell": 1,
+  "watch": 0
+ },
+ "day": "2026-11-10",
+ "holding": [
+  {
+   "action": "BUY",
+   "close": 1.0,
+   "entry_day": "2026-11-10",
+   "instrument_id": 1,
+   "name": null,
+   "rank_pct": 99.2,
+   "score": 0.093,
+   "sell_signals": 0,
+   "symbol": "RELIANCE"
+  }
+ ],
+ "model_version": "rank1-2026",
+ "rule": {
+  "confirm": 2,
+  "horizon": 20,
+  "keep_top": 75.0,
+  "max_positions": 20
+ },
+ "scored": 2,
+ "sell": [
+  {
+   "action": "SELL",
+   "close": null,
+   "entry_day": null,
+   "instrument_id": 2,
+   "name": null,
+   "rank_pct": 40.5,
+   "score": -0.013,
+   "sell_signals": 2,
+   "symbol": "TCS"
+  }
+ ],
+ "watch": []
+}

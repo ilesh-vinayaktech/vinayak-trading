@@ -32,7 +32,8 @@ const OPTIONS = {
   params: {
     trend_sma: [100, 200],
     entry_rsi: [20, 25, 30],
-    exit_rsi: [55, 60, 65],
+    near_high: [50, 60, 70, 80, 90],
+    cooldown: [0, 10, 20, 40],
     max_positions: [5, 10, 20],
   },
 };
@@ -46,7 +47,7 @@ const ACCOUNT = {
   universe: "nifty200",
   max_instruments: null,
   timeframe: "1D",
-  params: { trend_sma: 200, entry_rsi: 25, exit_rsi: 60, max_positions: 10 },
+  params: { trend_sma: 200, entry_rsi: 25, near_high: 90, cooldown: 20, max_positions: 10 },
   screen: null,
   definition: null,
 };
@@ -247,7 +248,7 @@ const STRATEGY = {
   universe: "nifty100",
   max_instruments: 50,
   timeframe: "1D",
-  params: { trend_sma: 200, entry_rsi: 30, exit_rsi: 60, max_positions: 10 },
+  params: { trend_sma: 200, entry_rsi: 30, near_high: 90, cooldown: 20, max_positions: 10 },
   screen: null,
   in_use: false,
   stage: "RESEARCH",
@@ -471,8 +472,9 @@ describe("starting a paper account", () => {
         timeframe: "1D",
         params: {
           trend_sma: 200,
-          entry_rsi: 25,
-          exit_rsi: 60,
+          entry_rsi: 30,
+          near_high: 90,
+          cooldown: 20,
           max_positions: 10,
         },
       }),

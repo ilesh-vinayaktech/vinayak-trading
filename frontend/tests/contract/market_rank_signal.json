@@ -1,0 +1,33 @@
+{
+ "latest": {
+  "action": "SELL",
+  "day": "2026-11-10",
+  "entry_day": null,
+  "in_position": false,
+  "rank_pct": 40.5,
+  "score": -0.013,
+  "sell_signals": 2
+ },
+ "marks": [
+  {
+   "action": "BUY",
+   "day": "2026-11-05",
+   "rank_pct": 98.4
+  },
+  {
+   "action": "SELL",
+   "day": "2026-11-10",
+   "rank_pct": 40.5
+  }
+ ],
+ "model_version": "rank1-2026",
+ "name": null,
+ "rule": {
+  "confirm": 2,
+  "horizon": 20,
+  "keep_top": 75.0,
+  "max_positions": 20
+ },
+ "scored": true,
+ "symbol": "TCS"
+}

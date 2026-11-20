@@ -18,7 +18,7 @@ const OPTIONS = {
     { key: "1D", label: "Daily", available: true },
     { key: "1h", label: "1 hour", available: false },
   ],
-  params: { trend_sma: [100, 200], entry_rsi: [20, 25, 30], exit_rsi: [55, 60, 65], max_positions: [5, 10, 20] },
+  params: { trend_sma: [100, 200], entry_rsi: [20, 25, 30], near_high: [50, 60, 70, 80, 90], cooldown: [0, 10, 20, 40], max_positions: [5, 10, 20] },
 };
 const S = {
   config_id: "c1",
@@ -27,7 +27,7 @@ const S = {
   universe: "nifty50",
   max_instruments: 20,
   timeframe: "1D",
-  params: { trend_sma: 200, entry_rsi: 30, exit_rsi: 60, max_positions: 10 },
+  params: { trend_sma: 200, entry_rsi: 30, near_high: 90, cooldown: 20, max_positions: 10 },
   screen: null,
   in_use: false,
   stage: "RESEARCH",
@@ -82,7 +82,7 @@ describe("the strategies list", () => {
     expect(await screen.findByText("Unvalidated research")).toBeInTheDocument();
     expect(await screen.findByText("Nifty 50, top 20 stocks")).toBeInTheDocument();
     expect(screen.getByText("Nifty 200, all stocks")).toBeInTheDocument();
-    expect(screen.getAllByText(/Uptrend 200 days · buy RSI < 30 · sell RSI > 60 · up to 10 stocks/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Strong stocks in an uptrend of 200 days · buy a dip \(RSI < 30\) · hold until a strong sell signal · up to 10 stocks/).length).toBeGreaterThan(0);
     expect(screen.getByText("In use")).toBeInTheDocument();
     expect(screen.getByText("Not used")).toBeInTheDocument();
     const used = screen.getByText("Bolder").closest("tr") as HTMLElement;
@@ -116,10 +116,29 @@ describe("creating and changing", () => {
     await waitFor(() =>
       expect(posted()[0]).toMatchObject({
         path: "/api/strategies",
-        body: { name: "Quick", universe: "nifty50", max_instruments: 30, timeframe: "1D", params: { trend_sma: 200, entry_rsi: 20, exit_rsi: 60, max_positions: 10 } },
+        body: { name: "Quick", universe: "nifty50", max_instruments: 30, timeframe: "1D", params: { trend_sma: 200, entry_rsi: 20, near_high: 90, cooldown: 20, max_positions: 10 } },
       }),
     );
     expect(await screen.findByText("Strategy created.")).toBeInTheDocument();
+  });
+
+  it("creates a trend ride strategy with its own settings and none of the pullback's", async () => {
+    backend(ready([], { "POST /api/strategies": { config_id: "new" } }));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "New strategy" }));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Ride" } });
+    fireEvent.change(screen.getByLabelText("Strategy"), { target: { value: "trend_ride" } });
+    expect(screen.queryByLabelText("Buy when the 5-day RSI is below")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Only buy a stock within this % of its 1-year high"), { target: { value: "70" } });
+    fireEvent.change(screen.getByLabelText("After a sell signal, do not buy it again for (sessions)"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create strategy" }));
+    await waitFor(() =>
+      expect(posted()[0]).toMatchObject({
+        path: "/api/strategies",
+        body: { name: "Ride", strategy_id: "trend_ride", params: { breakout: 20, near_high: 70, cooldown: 0, max_positions: 10 } },
+      }),
+    );
+    expect((posted()[0]?.body as { params: Record<string, number> }).params).not.toHaveProperty("trend_sma");
   });
 
   it("needs a name, refuses a nonsense number of stocks, and only offers the daily time frame", async () => {

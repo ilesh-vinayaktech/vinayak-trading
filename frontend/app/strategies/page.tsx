@@ -20,7 +20,9 @@ const rules = (s: StrategyConfig) => {
   const p = s.params;
   return s.screen
     ? `Screener: ${s.screen.screen.conditions.length} condition${s.screen.screen.conditions.length === 1 ? "" : "s"}, ranked by ${s.screen.screen.sort}, up to ${p.max_positions} stocks`
-    : `Uptrend ${p.trend_sma} days · buy RSI < ${p.entry_rsi} · sell RSI > ${p.exit_rsi} · up to ${p.max_positions} stocks`;
+    : s.strategy_id === "trend_ride"
+      ? `Trend ride: strong stocks at a fresh ${p.breakout}-day high · within ${p.near_high}% of the 1-year high · hold until a strong sell signal · ${p.cooldown}-session cooldown · up to ${p.max_positions} stocks`
+      : `Strong stocks in an uptrend of ${p.trend_sma} days · buy a dip (RSI < ${p.entry_rsi}) · hold until a strong sell signal · up to ${p.max_positions} stocks`;
 };
 
 export default function StrategiesPage() {

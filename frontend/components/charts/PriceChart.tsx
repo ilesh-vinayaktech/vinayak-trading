@@ -24,16 +24,17 @@ import { analyze, countsOf, KINDS, type AutoKind } from "@/lib/autoAnalysis";
 import { reachedLeftEdge, viewToRestore, type SavedView } from "@/lib/chartView";
 import { plotNumber } from "@/lib/formatting";
 import { toPoints, type Active } from "@/lib/indicators";
-import type { Bars, IndicatorDef, IndicatorSeries, InstrumentDetail, Timeframe } from "@/lib/schemas";
+import type { Bars, IndicatorDef, IndicatorSeries, InstrumentDetail, SignalDay, Timeframe } from "@/lib/schemas";
 import { IST_OFFSET_S, TIMEFRAME_LABELS, barLabel, barOfDay, barTime, isIntraday } from "@/lib/timeframes";
 import { AutoToolButton, useAutoLines } from "./AutoAnalysis";
 import { MarketContextButton } from "./MarketContext";
 import { RiseScoreButton, useRiseScorePane } from "./RiseScore";
 import { DrawingTools, type ChartHandles, type DrawingApi } from "./DrawingTools";
 import { IndicatorRow } from "./IndicatorLegend";
+import { TradeSummary } from "./TradeSummary";
 
 type Action = InstrumentDetail["actions"][number];
-export type Mark = { day: string; action: "BUY" | "SELL"; reason?: string | null; plain?: { summary: string; buy: string; sell: string }; label?: string };
+export type Mark = { day: string; action: "BUY" | "SELL"; reason?: string | null; trade?: SignalDay["trade"]; plain?: { summary: string; buy: string; sell: string }; label?: string };
 /** The candle still forming, as the server built it for this timeframe from the live feed (`time`: date or UTC epoch seconds). */
 export type LiveView = { candle: { time: number | string; open: string; high: string; low: string; close: string; volume: string }; prevClose: string | null; live: boolean };
 
@@ -408,6 +409,7 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
           ) : null}
           {"\n"}
           {d.reason}
+          {d.trade ? <TradeSummary t={d.trade} /> : null}
         </div>
       ))}
     </div>

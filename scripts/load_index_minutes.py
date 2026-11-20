@@ -14,7 +14,7 @@ from pathlib import Path
 import psycopg
 
 from algo.data.providers.kite import KiteClient, KiteTokenExpired, windows
-from algo.data.providers.kite_session import load_env, load_token, urllib_http
+from algo.data.providers.kite_session import load_env, session_for, urllib_http
 from algo.live.bars import LiveBar
 from algo.live.index_store import index_tokens, save_index_bars
 from algo.live.market_calendar import IST
@@ -29,10 +29,12 @@ a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
 now = datetime.now(UTC)
-env, tok = load_env(a.env), load_token(a.token_file, now)
+tok = session_for(a.db, load_env(a.env), a.token_file, now)
 if tok is None:
-    sys.exit("no valid Kite session: run scripts/kite_token_from_portal.py")
-client = KiteClient(env["ZERODHA_API_KEY"], tok[0], urllib_http, min_interval=0.4, retries=6)
+    sys.exit(
+        "no valid Kite session: connect on the portal (data feed on) or run scripts/kite_token_from_portal.py"
+    )
+client = KiteClient(tok[0], tok[1], urllib_http, min_interval=0.4, retries=6)
 end, start = now.astimezone(IST).date(), now.astimezone(IST).date() - timedelta(days=a.days)
 want = set(a.symbols.split(",")) if a.symbols else None
 total = 0

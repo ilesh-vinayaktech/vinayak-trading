@@ -127,10 +127,17 @@ def test_no_account_yet_shows_the_choices_that_exist(env):
     grid = {
         "trend_sma": [100, 200],
         "entry_rsi": [20, 25, 30],
-        "exit_rsi": [55, 60, 65],
+        "near_high": [50, 60, 70, 80, 90],
+        "cooldown": [0, 10, 20, 40],
         "max_positions": [5, 10, 20],
     }
     assert d["options"]["params"] == grid
+    assert d["options"]["ride_params"] == {
+        "breakout": [20, 55],
+        "near_high": [50, 60, 70, 80, 90],
+        "cooldown": [0, 10, 20, 40],
+        "max_positions": [5, 10, 20],
+    }
 
 
 def test_an_account_is_started_with_the_chosen_settings_once_and_audited(env):
@@ -141,7 +148,7 @@ def test_an_account_is_started_with_the_chosen_settings_once_and_audited(env):
     assert a == {
         "strategy_id": "trend_pullback", "enabled": True, "mode": "PAPER", "initial_cash": "100000",
         "started_on": "2026-11-11", "attention": None, "universe": "nifty100", "max_instruments": 50,
-        "timeframe": "1D", "params": {"trend_sma": 200, "entry_rsi": 30, "exit_rsi": 60, "max_positions": 10},
+        "timeframe": "1D", "params": {"trend_sma": 200, "entry_rsi": 30, "near_high": 90, "cooldown": 20, "max_positions": 10},
         "screen": None, "definition": None,
     }  # fmt: skip
     assert c.post("/api/paper/account", json=CREATE).status_code == 400  # already has one

@@ -46,17 +46,29 @@
       25,
       30
      ],
-     "default": 25,
+     "default": 30,
      "name": "entry_rsi"
     },
     {
      "choices": [
-      55,
+      50,
       60,
-      65
+      70,
+      80,
+      90
      ],
-     "default": 60,
-     "name": "exit_rsi"
+     "default": 90,
+     "name": "near_high"
+    },
+    {
+     "choices": [
+      0,
+      10,
+      20,
+      40
+     ],
+     "default": 20,
+     "name": "cooldown"
     },
     {
      "choices": [
@@ -79,6 +91,49 @@
      ],
      "default": 3,
      "name": "cross_window"
+    },
+    {
+     "choices": [
+      5,
+      10,
+      20
+     ],
+     "default": 10,
+     "name": "max_positions"
+    }
+   ]
+  },
+  {
+   "id": "<id>",
+   "params": [
+    {
+     "choices": [
+      20,
+      55
+     ],
+     "default": 20,
+     "name": "breakout"
+    },
+    {
+     "choices": [
+      50,
+      60,
+      70,
+      80,
+      90
+     ],
+     "default": 90,
+     "name": "near_high"
+    },
+    {
+     "choices": [
+      0,
+      10,
+      20,
+      40
+     ],
+     "default": 20,
+     "name": "cooldown"
     },
     {
      "choices": [

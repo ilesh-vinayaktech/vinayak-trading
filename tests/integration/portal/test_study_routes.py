@@ -68,7 +68,7 @@ def test_the_options_come_from_the_strategy_its_parameters_and_the_data_we_hold(
     assert [p["name"] for p in screener["params"]] == ["max_positions"]
     assert {p["name"]: (p["choices"], p["default"]) for p in pullback["params"]}["entry_rsi"] == (
         [20, 25, 30],
-        25,
+        30,
     )
     assert o["segments"] == ["large", "mid", "small", "micro"] and o["timeframes"] == ["1D"]
     assert o["brokers"] == [{"broker": "zerodha", "product": "DELIVERY"}]

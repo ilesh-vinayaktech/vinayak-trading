@@ -9,6 +9,7 @@ import { NewsPanel } from "@/components/market/NewsPanel";
 import { PositionsPanel } from "@/components/market/PositionsPanel";
 import { RiseOddsPanel } from "@/components/market/RiseOddsPanel";
 import { HoldSignalPanel } from "@/components/market/HoldSignalPanel";
+import { RankSignalPanel } from "@/components/market/RankSignalPanel";
 import { SetupsPanel } from "@/components/market/SetupsPanel";
 import { IndexStrip } from "@/components/market/IndexStrip";
 import { AlertsPanel } from "@/components/market/AlertsPanel";
@@ -69,6 +70,7 @@ export default function OverviewPage() {
           <ForecastPanel />
           <SetupsPanel />
           <HoldSignalPanel />
+          <RankSignalPanel />
           <RiseOddsPanel />
           <PositionsPanel />
           <WatchlistPanel />

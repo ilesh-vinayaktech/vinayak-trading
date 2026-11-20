@@ -57,7 +57,7 @@ def test_a_registered_study_records_its_settings_trials_frozen_data_and_cost_sch
         "SELECT param_ranges, holdout_start, holdout_end FROM experiment WHERE experiment_id=%s",
         (sid,),
     ).fetchone()
-    assert row == ({"entry_rsi": [20, 30], "exit_rsi": [60, 65], "max_positions": [10, 10], "trend_sma": [100, 200]},
+    assert row == ({"entry_rsi": [20, 30], "max_positions": [5, 10], "trend_sma": [100, 200]},
                    date(2024, 5, 1), date(2026, 11, 6))  # fmt: skip
     assert [x["experiment_id"] for x in list_studies(conn)] == [sid]
 

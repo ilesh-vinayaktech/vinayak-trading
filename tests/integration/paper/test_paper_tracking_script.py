@@ -30,7 +30,7 @@ def seed(conn, live, model):
         conn,
         uid,
         strategy_id="trend_pullback",
-        params={"trend_sma": 200, "entry_rsi": 25, "exit_rsi": 60, "max_positions": 10},
+        params={"trend_sma": 200, "entry_rsi": 25, "max_positions": 10},
         initial_cash=D(1_000_000),
         started_on=DAYS[0],
         now=NOW,

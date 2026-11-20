@@ -1,15 +1,17 @@
 # ruff: noqa: E501
-"""Trend-filtered RSI pullback (long-only, daily): buy a Nifty 200 stock that is oversold inside an uptrend, sell when it recovers.
+"""Trend pullback v2 (long-only, daily): buy a STRONG Nifty 200 stock on a dip, hold until a STRONG sell signal, never churn.
+
+v1 sold as soon as RSI(5) recovered (about 6 sessions) and cost ate the profit; v2 follows scripts/study_hold_strong.py: the strength and sell rules live in
+`algo.strategies.hold_strong` (strong = uptrend, within 10% of the 252-session high, 126-session return in the best 20% of the members; sell = 3 closes under EMA50
+or the 4 ATR chandelier; 20 sessions of cooldown after a sell signal). UNVALIDATED beyond the dev-period study.
 
 Pure decision logic like the momentum strategy: membership arrives as plain interval data and prices only through Context.
 Every rule is STATELESS, computed from price history and the current holdings, so a restart (or the paper runner) decides
 the same thing without having to remember entry prices. Rules (fixed, versioned with `version`):
   * universe: point-in-time members on the decision day
-  * READY: a bar today and enough history for the trend average; others are reported, never silently dropped
-  * trend: close above its SMA(trend_sma)
-  * entry: READY, not held, in trend, RSI(5) below entry_rsi; the most oversold first (ties: lower instrument id)
-  * exit (held names): left the universe, or lost the trend (close <= SMA), or RSI(5) above exit_rsi. The trend break is
-    the only protective stop; there is no price stop because entry prices are deliberately not remembered
+  * READY: a bar today and enough history for the trend average and the strength rules; others are reported, never silently dropped
+  * entry: READY, not held, strong (see above), not cooling, close above SMA(trend_sma), RSI(5) below entry_rsi; the strongest first (126-session return; ties: lower instrument id)
+  * exit (held names): left the universe, or a strong sell signal. A held name that is merely weak, or whose RSI recovered, is kept
   * a held name with no bar today is kept (it cannot be traded) and counted as unready
   * sizing: max_positions slots of 1/max_positions each; unfilled slots stay cash
   * over 5% of members unready on a decision day is an explicit DataNotReady, never a quiet skip
@@ -23,6 +25,7 @@ from typing import Any, Literal
 
 from algo.data.reader import AdjBar
 from algo.indicators import catalog, core
+from algo.strategies import hold_strong
 from algo.strategies.nifty200_momentum import DataNotReady, IntervalMembership
 from algo.strategy.base import Requirements, Strategy, StrategyParams, Targets
 from algo.strategy.context import Context
@@ -34,12 +37,20 @@ LOOKBACK_DAYS = (
 WARMUP = 10  # sessions beyond the trend average before RSI and SMA are both settled
 MAX_UNREADY = Decimal("0.05")
 WEIGHT_STEP = Decimal("1e-9")
+NO_BAR_FIRST = Decimal(
+    "-1e9"
+)  # a held name with no bar today is the last to be dropped for the limit
 
 
 class TrendPullbackParams(StrategyParams):
     trend_sma: Literal[100, 200] = 200
-    entry_rsi: Literal[20, 25, 30] = 25
-    exit_rsi: Literal[55, 60, 65] = 60
+    entry_rsi: Literal[20, 25, 30] = 30
+    near_high: Literal[50, 60, 70, 80, 90] = (
+        90  # percent of its 252-session high the close must be at or above
+    )
+    cooldown: Literal[0, 10, 20, 40] = (
+        20  # sessions a strong sell signal blocks buying the stock again
+    )
     max_positions: Literal[5, 10, 20] = 10
 
 
@@ -86,14 +97,17 @@ def decide(
     held = set(ctx.portfolio.positions)
     hist = ctx.data.history(members, LOOKBACK_DAYS)
     ready: dict[int, tuple[Decimal, Decimal, Decimal]] = {}
+    strength: dict[int, hold_strong.Strength] = {}
     not_ready: list[int] = []
     for iid in members:
         bars = hist.get(iid, [])
-        values = _indicators(bars, p.trend_sma) if bars and bars[-1].ts.date() == day else None
-        if values is None:
+        today = bool(bars) and bars[-1].ts.date() == day
+        values = _indicators(bars, p.trend_sma) if today else None
+        strong = hold_strong.read(bars, p.cooldown, Decimal(p.near_high) / 100) if today else None
+        if values is None or strong is None:
             not_ready.append(iid)
         else:
-            ready[iid] = values
+            ready[iid], strength[iid] = values, strong
     if Decimal(len(not_ready)) / Decimal(len(members)) > MAX_UNREADY:
         raise DataNotReady(f"{len(not_ready)} of {len(members)} members unready on {day}")
 
@@ -102,27 +116,24 @@ def decide(
     for iid in sorted(held):
         if iid not in members:
             exits[iid] = "left_universe"
-        elif iid not in ready:
-            keep.append(iid)  # no bar today: it cannot be traded, so it is held as is
+        elif iid in ready and strength[iid].sell:
+            exits[iid] = "strong_sell"
         else:
-            close, sma, rsi = ready[iid]
-            if not close > sma:
-                exits[iid] = "below_trend"
-            elif rsi > p.exit_rsi:
-                exits[iid] = "rsi_above_exit"
-            else:
-                keep.append(iid)
+            keep.append(iid)  # still strong enough, or no bar today (it cannot be traded)
     if len(keep) > p.max_positions:
         # A position still being sold down (orders are split by size or volume) is still held while its slot may already be
-        # in use, so more than max_positions can be held. Keep the most oversold; names with no bar today are kept first,
+        # in use, so more than max_positions can be held. Keep the strongest; names with no bar today are kept first,
         # since they cannot be sold. Without this the targets add up to more than 100% and the run stops.
-        ranked = sorted(keep, key=lambda i: (ready[i][2] if i in ready else Decimal(-1), i))
+        ranked = sorted(keep, key=lambda i: (-strength[i].ret if i in ready else NO_BAR_FIRST, i))
         dropped = set(ranked[p.max_positions :])
         exits.update({i: "over_limit" for i in dropped})
         keep = [i for i in keep if i not in dropped]
+    best = hold_strong.top_rs({i: s.ret for i, s in strength.items()})
     candidates = sorted(
-        ((rsi, iid) for iid, (close, sma, rsi) in ready.items() if iid not in held and close > sma and rsi < p.entry_rsi),
-        key=lambda r: (r[0], r[1]),
+        (-strength[i].ret, i)
+        for i in best
+        if i not in held and strength[i].firm and not strength[i].cooling
+        and ready[i][0] > ready[i][1] and ready[i][2] < p.entry_rsi
     )  # fmt: skip
     entries = [iid for _, iid in candidates[: max(p.max_positions - len(keep), 0)]]
     weight = (Decimal(1) / p.max_positions).quantize(WEIGHT_STEP, ROUND_DOWN)
@@ -134,7 +145,7 @@ def decide(
 
 
 class TrendPullback(Strategy):
-    id, version, Params = "trend_pullback", "1", TrendPullbackParams
+    id, version, Params = "trend_pullback", "2", TrendPullbackParams
 
     def __init__(self, params: TrendPullbackParams, membership: IntervalMembership) -> None:
         super().__init__(params)
@@ -147,7 +158,7 @@ class TrendPullback(Strategy):
         """Sessions of history a stock needs before this strategy can decide on it (the longest lookback plus warm-up)."""
         # a grid may leave a parameter out: the study then runs with its default
         trend = params.get("trend_sma", TrendPullbackParams.model_fields["trend_sma"].default)
-        return int(trend) + WARMUP
+        return max(int(trend) + WARMUP, hold_strong.WARMUP)
 
     def universe(self, ctx: Context) -> list[int]:
         return self.membership.ever()

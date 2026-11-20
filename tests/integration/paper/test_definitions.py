@@ -156,7 +156,7 @@ def test_moving_to_a_saved_strategy_takes_the_definition_off_the_account(env):
     conn, _, uid, _ = env
     holdout(conn, "PASS")
     definitions.start(conn, uid, 1)
-    back = configs.create(conn, uid, name="Trend", universe="nifty100", max_instruments=None, timeframe="1D", params={"trend_sma": 200, "entry_rsi": 25, "exit_rsi": 60, "max_positions": 10}, now=NOW)  # fmt: skip
+    back = configs.create(conn, uid, name="Trend", universe="nifty100", max_instruments=None, timeframe="1D", params={"trend_sma": 200, "entry_rsi": 25, "max_positions": 10}, now=NOW)  # fmt: skip
     configs.use(conn, uid, back)
     acct = book.get_account(conn, uid)
     assert acct["strategy_id"] == "trend_pullback" and acct["definition"] is None

@@ -39,6 +39,9 @@ US_BY = time(
 FORECASTS_BY = time(
     9, 5
 )  # the morning direction forecasts (08:50) and the range forecast (08:55) should exist from here
+RANK_SIGNAL_BY = time(
+    9, 30
+)  # the rank-signal-morning job (08:57) calls the last session before the open; allow it its retries
 RISE_ODDS_BY = time(22, 30)  # the market-zone job (21:45) scores the day's rise odds; allow it time
 FII_BY = time(21, 30)  # NSE's participant open-interest file is polled until 21:20 IST
 
@@ -157,6 +160,23 @@ def problems(
                 Problem(
                     "attention",
                     f"The hold signal is a day behind: the newest Kite bars are {newest_kite[0]} but the newest signals are {made[0]} (the market-zone job's build_hold_signal.py step; a new year's model is trained on the first night of the year, which takes minutes).",
+                )
+            )
+    if (
+        local.weekday() < 5 and local.time() >= RANK_SIGNAL_BY
+    ):  # the rank signal for a session is made the next morning: it should cover every Kite session before today
+        due = conn.execute(
+            "SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM bar_1d WHERE source='kite' AND ts < %s::date - interval '6 hours'",
+            (today,),
+        ).fetchone()
+        made = conn.execute("SELECT max(day) FROM rank_signal").fetchone()
+        if (
+            made and made[0] and due and due[0] and made[0] < due[0]
+        ):  # quiet until it has ever been made
+            out.append(
+                Problem(
+                    "attention",
+                    f"The rank signal is behind: the last session with Kite bars is {due[0]} but the newest signals are {made[0]} (the rank-signal-morning job's build_rank_signal.py step; it waits for the US close and the Nifty 500 close, and a new year's model is trained on the first morning of the year).",
                 )
             )
     if (

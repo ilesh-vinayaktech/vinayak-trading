@@ -41,6 +41,8 @@ import {
   holdSignalSchema,
   holdSignalLatestSchema,
   holdSignalTodaySchema,
+  rankSignalSchema,
+  rankSignalTodaySchema,
   stockScoreSchema,
   marketNewsSchema,
   stockLevelsSchema,
@@ -202,7 +204,7 @@ export async function post(path: string, body: unknown, fetcher: typeof fetch = 
 
 export type { StudySpec } from "@/lib/schemas";
 import type { StudySpec, SwitchAction } from "@/lib/schemas";
-export type StrategyBody = { name: string; universe: string; max_instruments: number | null; timeframe: string; params: Record<string, number>; screen?: { conditions: { field: string; op: string; value?: unknown }[]; match: string; sort: string; descending: boolean; segments: string[] } };
+export type StrategyBody = { name: string; strategy_id?: "trend_pullback" | "trend_ride"; universe: string; max_instruments: number | null; timeframe: string; params: Record<string, number>; screen?: { conditions: { field: string; op: string; value?: unknown }[]; match: string; sort: string; descending: boolean; segments: string[] } };
 
 // the paper account is the default and its requests carry no mode, so they are exactly what they always were
 const modeParam = (mode: Venue): Record<string, string> => (mode === "live" ? { mode } : {});
@@ -262,6 +264,8 @@ export const api = {
   marketHoldSignal: (symbol: string) => get(`/api/market/hold-signal?symbol=${encodeURIComponent(symbol)}`, holdSignalSchema),
   marketHoldLatest: (ids: number[]) => get(`/api/market/hold-signal/latest?ids=${ids.join(",")}`, holdSignalLatestSchema),
   marketHoldToday: (limit = 20) => get(`/api/market/hold-signal/today?limit=${limit}`, holdSignalTodaySchema),
+  marketRankSignal: (symbol: string) => get(`/api/market/rank-signal?symbol=${encodeURIComponent(symbol)}`, rankSignalSchema),
+  marketRankToday: (limit = 20) => get(`/api/market/rank-signal/today?limit=${limit}`, rankSignalTodaySchema),
   liveQuotes: (ids: number[]) => get("/api/live/quotes", liveQuotesSchema, { ids: ids.join(",") }),
   liveIndices: () => get("/api/live/indices", liveIndicesSchema),
   indexMembers: (p: { symbol?: string; industry?: string }) => get("/api/market/index-members", indexMembersSchema, p),
@@ -312,6 +316,7 @@ export const api = {
   startFamily: (b: { name: string; hypothesis: string; justification: string }) => send("POST", "/api/families", b, familyCreatedSchema),
   live: (id: number, timeframe: string, adjust: string) => get(`/api/live/${id}`, liveSchema, { timeframe, adjust }),
   strategySignals: (id: string, p: { instrument_id: number; start: string; end: string; holding: boolean }) => get(`/api/strategies/${encodeURIComponent(id)}/signals`, signalsSchema, { ...p, holding: p.holding ? "true" : "false" }),
+  builtinSignals: (strategyId: string, p: { instrument_id: number; start: string; end: string; cooldown: number; near_high: number }) => get(`/api/strategies/builtin/${encodeURIComponent(strategyId)}/signals`, signalsSchema, p),
   definitionSignals: (strategyId: string, version: number, p: { instrument_id: number; start: string; end: string }) => get(`/api/strategies/definitions/${encodeURIComponent(strategyId)}/${version}/signals`, signalsSchema, p),
   deleteStrategy: (id: string) => send("POST", `/api/strategies/${encodeURIComponent(id)}/delete`, undefined, okSchema),
   myDashboard: () => get("/api/dashboard/me", myDashboardSchema),
