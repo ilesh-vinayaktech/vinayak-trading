@@ -161,7 +161,7 @@ def test_a_feature_with_a_deliberate_look_ahead_fails_the_harness():
 
 
 def test_the_harness_covers_every_registered_feature():
-    assert len(NAMES) == 35 and set(NAMES) == set(registry.DEFINITIONS)
+    assert len(NAMES) == 37 and set(NAMES) == set(registry.DEFINITIONS)
 
 
 @pytest.mark.parametrize("name", NAMES)

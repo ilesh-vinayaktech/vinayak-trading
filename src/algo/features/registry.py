@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any
 
 from algo.data import ratios as ratio_engine
-from algo.features import _shared, fundamental, price, technical
+from algo.features import _shared, fundamental, momentum, price, technical
 from algo.features._shared import Result, SessionBar
 
 VERSION = "1"
@@ -148,7 +148,7 @@ def _build() -> dict[str, FeatureDef]:
         price.atr_pct(14),
         "atr_14d / close[t]",
     )
-    for n in (50, 200):
+    for n in (50, 100, 200):
         out[f"dist_sma_{n}d"] = _def(
             f"dist_sma_{n}d",
             "dist_sma",
@@ -159,6 +159,17 @@ def _build() -> dict[str, FeatureDef]:
             price.dist_sma(n),
             "close[t] / mean(close[t-n+1..t]) - 1",
         )
+    out["ret_252_21d"] = _def(
+        "ret_252_21d",
+        "ret_skip",
+        {"n": 252, "skip": 21},
+        253,
+        "fraction",
+        ["close"],
+        momentum.ret_skip(252, 21),
+        "close[t-21] / close[t-252] - 1 (12-month momentum that skips the latest month)",
+        module=momentum,
+    )
     out["traded_value_20d"] = _def(
         "traded_value_20d",
         "traded_value",

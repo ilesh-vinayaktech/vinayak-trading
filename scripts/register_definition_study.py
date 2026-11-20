@@ -3,6 +3,7 @@
 usage: register_definition_study.py STRATEGY_ID [--version 1] --owner USER_UUID [--family 1] [--start 2020-10-01] [--end 2024-12-31] [--holdout-start 2023-10-01] [--db URL]"""
 
 import argparse
+import math
 import os
 import sys
 from datetime import UTC, date, datetime
@@ -35,5 +36,5 @@ with psycopg.connect(a.db, autocommit=True) as conn:
         holdout_start=a.holdout_start,
     )
     print(
-        f"registered study {study.register(conn, a.owner, s, datetime.now(UTC))}: {s.name}, {len(study.GRID['exit_share']) * len(study.GRID['max_positions'])} trials"
+        f"registered study {study.register(conn, a.owner, s, datetime.now(UTC))}: {s.name}, {math.prod(len(v) for v in s.grid.values())} trials"
     )

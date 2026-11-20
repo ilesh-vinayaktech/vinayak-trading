@@ -9,7 +9,7 @@ from algo.features import fundamental, registry
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_there_are_thirty_five_features_in_three_families_each_with_a_manifest_that_states_its_rules():
+def test_there_are_thirty_seven_features_in_three_families_each_with_a_manifest_that_states_its_rules():
     d = registry.DEFINITIONS
     assert sorted(d) == sorted(
         [
@@ -23,7 +23,9 @@ def test_there_are_thirty_five_features_in_three_families_each_with_a_manifest_t
             "atr_14d",
             "atr_pct_14d",
             "dist_sma_50d",
+            "dist_sma_100d",
             "dist_sma_200d",
+            "ret_252_21d",
             "traded_value_20d",
             "ret_1d",
             "rsi_14d",

@@ -30,17 +30,23 @@ GRID = {
 
 def own_setting(defn: StrategyDef) -> dict[str, int]:
     """The definition's OWN written-down numbers (its position count and the share it sells at), the setting pre-registered for a single-configuration study: read from the definition, never chosen from results."""
-    exit_share = next(int(c.value) for c in defn.exit.conditions() if c.op in PERCENT_OPS)
-    return {"max_positions": defn.position.max_positions, "exit_share": exit_share}
+    own = {"max_positions": defn.position.max_positions}
+    exit_share = next((int(c.value) for c in defn.exit.conditions() if c.op in PERCENT_OPS), None)
+    if (
+        exit_share is not None
+    ):  # a trend exit (a feature compared with a number) has no share to vary
+        own["exit_share"] = exit_share
+    return own
 
 
 def grid_around(own: dict[str, int]) -> dict[str, list[int | float]]:
     """The robustness grid: the definition's own setting and a step either side, so the neighbours can be compared with it."""
-    p, e = own["max_positions"], own["exit_share"]
-    return {
-        "max_positions": [max(5, p - 10), p, p + 10],
-        "exit_share": [max(5, e - 20), e, min(95, e + 20)],
-    }
+    p = own["max_positions"]
+    grid: dict[str, list[int | float]] = {"max_positions": [max(5, p - 10), p, p + 10]}
+    if "exit_share" in own:
+        e = own["exit_share"]
+        grid["exit_share"] = [max(5, e - 20), e, min(95, e + 20)]
+    return grid
 
 
 def spec_for(
@@ -59,13 +65,14 @@ def spec_for(
     """`fixed`: a single-configuration study of the definition's own setting (nothing is chosen from results; the grid around it only checks its neighbours)."""
     defn = registry.get(conn, strategy_id, version)
     own = own_setting(defn) if fixed else None
+    grid = grid_around(own) if own else {k: v for k, v in GRID.items() if k in own_setting(defn)}
     return StudySpec.model_validate(
         {
             "name": f"{strategy_id} v{version} {start.year}-{holdout_start.year - 1} stop{int(STOP * 100)}{' fixed' if fixed else ''}",
             "hypothesis": f"{defn.description} Tested over a counted grid of its own numbers; it must beat buy-and-hold after 2x costs, out of sample.",
             "strategy_id": "dsl",
             "definition": defn.canonical(),
-            "grid": grid_around(own) if own else GRID,
+            "grid": grid,
             "universe": {
                 "segments": ["large", "mid"],
                 "min_history_sessions": max(252, defn.warmup_bars() + 10),

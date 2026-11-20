@@ -112,6 +112,16 @@ Common rules, stated in every manifest:
 - Version history:
   - 1 (2026-11-15): first version.
 
+## dist_sma_100d (version 1)
+
+- Definition: close[t] / mean(close[t-n+1..t]) - 1
+- Formula `dist_sma`, parameters {'n': 100}, inputs close, unit fraction
+- Warm-up: 100 bars (no value before the instrument has them)
+- Availability: the latest availability of every input bar (BarReader visible_after plus its publish lag); never served earlier
+- manifest_sha256: `02b5b9fc3ad83d31bb4640abfeb1d545be882bce2d0c71c2a053ac8d354ec169`
+- Version history:
+  - 1 (2026-11-15): first version.
+
 ## dist_sma_200d (version 1)
 
 - Definition: close[t] / mean(close[t-n+1..t]) - 1
@@ -119,6 +129,16 @@ Common rules, stated in every manifest:
 - Warm-up: 200 bars (no value before the instrument has them)
 - Availability: the latest availability of every input bar (BarReader visible_after plus its publish lag); never served earlier
 - manifest_sha256: `cdb12177d7fdc4eaa0a52724368b402a033f454fbcb48c6b5759403989281564`
+- Version history:
+  - 1 (2026-11-15): first version.
+
+## ret_252_21d (version 1)
+
+- Definition: close[t-21] / close[t-252] - 1 (12-month momentum that skips the latest month)
+- Formula `ret_skip`, parameters {'n': 252, 'skip': 21}, inputs close, unit fraction
+- Warm-up: 253 bars (no value before the instrument has them)
+- Availability: the latest availability of every input bar (BarReader visible_after plus its publish lag); never served earlier
+- manifest_sha256: `b17696e12b76cfbba854cdf57554a7daa39626f3dbcbcafab2e4d1dec2c01d8c`
 - Version history:
   - 1 (2026-11-15): first version.
 
