@@ -8,6 +8,7 @@ import os
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from algo.api.security import CurrentUser, PortalSettings, WConn
 from algo.portal import audit, telegram
@@ -64,5 +65,6 @@ async def webhook(request: Request, conn: WConn) -> dict[str, bool]:
     st: PortalSettings = request.app.state.portal
     update = await request.json()
     if isinstance(update, dict):
-        telegram.process_update(conn, update, send, st.clock.now(), api)
+        # off the event loop: a reply may read the broker account over the network
+        await run_in_threadpool(telegram.process_update, conn, update, send, st.clock.now(), api)
     return {"ok": True}

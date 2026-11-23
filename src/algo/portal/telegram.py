@@ -7,6 +7,7 @@ Alerts (`sweep`) are read from `paper_order` for accounts the user owns and reco
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import shutil
@@ -21,11 +22,15 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from algo.data import global_markets
+from algo.data.providers.kite_session import urllib_http
+from algo.execution.broker import BrokerError
+from algo.execution.kite_account import Account, HoldingRow, KiteAccount, KiteSessionExpired
 from algo.live import market_calendar
 from algo.market import stock_notes
 from algo.market.notes import Note
 from algo.paper import book, orders
-from algo.portal import audit, stock_card, tokens, watchlist
+from algo.portal import audit, kite_vault, stock_card, tokens, watchlist
+from algo.portal.crypto import KeyRing, VaultError
 
 Send = Callable[..., bool]  # (chat id, text, optional inline buttons) -> Telegram accepted it
 RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
@@ -226,6 +231,102 @@ def account_text(conn: psycopg.Connection, key: Any, now: datetime) -> tuple[str
         for i, q in sorted(held.items(), key=lambda kv: names[kv[0]])
     ]
     return head, "\n".join(rows) or "No open positions."
+
+
+kite_http: Callable[..., tuple[int, bytes]] = functools.partial(
+    urllib_http, timeout=15.0
+)  # the bot must not wait a minute on Kite; tests replace it
+
+
+def real_account(
+    conn: psycopg.Connection, user_id: Any, now: datetime
+) -> tuple[Account | None, str]:
+    """(the person's real Zerodha account read just now, or None and a plain sentence saying why not). Read only: nothing here can place an order."""
+    try:
+        creds = kite_vault.user_credentials(
+            conn, KeyRing.from_env(os.environ), user_id=user_id, now=now
+        )
+    except VaultError:
+        return None, "Zerodha: the key vault is not set up on this server."
+    if creds is None:
+        return (
+            None,
+            "Zerodha: not connected (or today's login has ended). Connect on the console's Kite page.",
+        )
+    try:
+        return KiteAccount(creds[0], creds[1], kite_http).read(), ""
+    except KiteSessionExpired:
+        return None, "Zerodha: the session ended. Connect again on the console's Kite page."
+    except BrokerError as e:
+        return None, f"Zerodha did not answer: {e}."
+
+
+def platform_live_quantities(conn: psycopg.Connection, owner: Any) -> dict[str, int]:
+    """Shares by symbol that the platform itself bought on this person's LIVE account (its own fills); the rest of what Zerodha holds was bought by hand."""
+    out: dict[str, int] = {}
+    for key, mode in _owned(conn, owner):
+        if mode != "LIVE":
+            continue
+        held = book.load(conn, key).quantities()
+        names: dict[int, str] = dict(
+            conn.execute(
+                "SELECT instrument_id, symbol FROM instrument WHERE instrument_id = ANY(%s)",
+                (list(held),),
+            ).fetchall()
+        )
+        for i, q in held.items():
+            out[names[i]] = out.get(names[i], 0) + int(q)
+    return out
+
+
+def holding_line(h: HoldingRow, platform_qty: int) -> str:
+    own = min(platform_qty, h.total)
+    who = f"platform {own}, manual {h.total - own}" if own > 0 else "manual"
+    return f"{h.symbol} {h.total} @ {h.average_price:,.2f}, now {h.last_price:,.2f} ({h.pnl:+,.0f}) [{who}]"
+
+
+def zerodha_positions_text(acct: Account, platform: dict[str, int]) -> str:
+    lines = ["Zerodha holdings (everything in the account, read just now):"]
+    lines += [
+        holding_line(h, platform.get(h.symbol, 0))
+        for h in sorted(acct.holdings, key=lambda h: h.symbol)
+    ] or ["No holdings."]
+    today = [p for p in acct.positions if p.quantity != 0 or p.pnl != 0]
+    if today:
+        lines.append("Zerodha positions today:")
+        lines += [
+            f"{p.symbol} {p.product} {p.quantity:+d} @ {p.average_price:,.2f}, now {p.last_price:,.2f} ({p.pnl:+,.0f})"
+            for p in sorted(today, key=lambda p: p.symbol)
+        ]
+    return "\n".join(lines)
+
+
+def zerodha_pnl_text(acct: Account, has_live_ledger: bool) -> str:
+    value = sum((h.last_price * h.total for h in acct.holdings), Decimal(0))
+    held_pnl = sum((h.pnl for h in acct.holdings), Decimal(0))
+    day_pnl = sum((p.pnl for p in acct.positions), Decimal(0))
+    text = (
+        f"Zerodha (the real account, manual shares included): holdings worth Rs {value:,.0f}, unrealised P&L {held_pnl:+,.0f}, "
+        f"today's positions P&L {day_pnl:+,.0f}, cash Rs {acct.cash:,.2f}."
+    )
+    if has_live_ledger:
+        text += " The Live line is the platform's own fills and is already inside the Zerodha figures, so the two are not added."
+    return text
+
+
+def message_chunks(text: str, limit: int = 4000) -> list[str]:
+    """Split a long reply at line ends into pieces Telegram accepts (its limit is 4,096 characters)."""
+    parts: list[str] = []
+    cur: list[str] = []
+    size = 0
+    for line in text.split("\n"):
+        if cur and size + len(line) + 1 > limit:
+            parts.append("\n".join(cur))
+            cur, size = [], 0
+        cur.append(line)
+        size += len(line) + 1
+    parts.append("\n".join(cur))
+    return parts
 
 
 def _owned(conn: psycopg.Connection, user_id: Any) -> list[tuple[Any, str]]:
@@ -686,7 +787,10 @@ def process_update(
             return
         reply = handle(conn, chat["id"], text, now)
         if reply:
-            send(chat["id"], reply)
+            for part in message_chunks(
+                reply
+            ):  # a long answer (many holdings) goes out as several messages
+                send(chat["id"], part)
 
 
 def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> str | None:
@@ -736,9 +840,28 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
     if cmd == "/signals":
         return signals_text(conn)
     if cmd in ("/pnl", "/positions"):
+        # everything the person has: the paper account (simulated), the live account (the platform's own fills) and the real Zerodha
+        # account as it is right now, including shares bought by hand that the platform never touched
+        owned = sorted(_owned(conn, who[0]), key=lambda a: a[1] != "PAPER")
         out = []
-        for key, mode in _owned(conn, who[0]):
+        for key, mode in owned:
             head, rows = account_text(conn, key, now)
-            out.append(f"{mode.title()}: {head if cmd == '/pnl' else rows}")
-        return "\n\n".join(out) or "You have no paper or live account yet."
+            label = (
+                "Paper"
+                if mode == "PAPER"
+                else "Live (the platform's own fills)"
+                if cmd == "/positions"
+                else "Live"
+            )
+            out.append(f"{label}: {head if cmd == '/pnl' else rows}")
+        if not owned:
+            out.append("You have no paper or live account on the platform yet.")
+        acct, why = real_account(conn, who[0], now)
+        if acct is None:
+            out.append(why)
+        elif cmd == "/positions":
+            out.append(zerodha_positions_text(acct, platform_live_quantities(conn, who[0])))
+        else:
+            out.append(zerodha_pnl_text(acct, any(m == "LIVE" for _, m in owned)))
+        return "\n\n".join(out)
     return HELP

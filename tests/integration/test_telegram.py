@@ -644,3 +644,161 @@ def test_a_note_has_an_identity_that_ignores_drifting_numbers_for_levels_but_not
     assert telegram.note_identity(Note("news", "good", "2 headlines", 3)) != telegram.note_identity(
         Note("news", "good", "3 headlines", 3)
     )
+
+
+KITE_DATA = __import__("pathlib").Path(__file__).resolve().parents[1] / "data" / "kite_portfolio"
+CCC_POSITION = {
+    "data": {
+        "day": [],
+        "net": [
+            {
+                "tradingsymbol": "CCC",
+                "exchange": "NSE",
+                "product": "MIS",
+                "quantity": -5,
+                "average_price": 10,
+                "last_price": 9,
+                "pnl": 5,
+            }
+        ],
+    }
+}
+
+
+def kite_answers(monkeypatch, status=200):
+    """Kite's three read-only account answers (recorded shapes, made-up values) with one intraday position added; `status` replaces them all."""
+    import json
+
+    def http(method, url, headers, data=None, **kw):
+        if status != 200:
+            return status, b"{}"
+        name = url.split("kite.trade")[1]
+        if name == "/portfolio/positions":
+            return 200, json.dumps(CCC_POSITION).encode()
+        return 200, (
+            KITE_DATA
+            / {"/portfolio/holdings": "holdings.json", "/user/margins": "margins.json"}[name]
+        ).read_bytes()
+
+    monkeypatch.setattr(telegram, "kite_http", http)
+
+
+def connect_kite(conn, user, monkeypatch):
+    import base64
+    import json
+    from urllib.parse import parse_qs, unquote, urlparse
+
+    from algo.portal import kite_vault
+    from algo.portal.crypto import KeyRing
+
+    monkeypatch.setenv("ALGO_VAULT_KEYS", "v1:" + base64.b64encode(b"k" * 32).decode())
+    monkeypatch.setenv("ALGO_VAULT_CURRENT", "v1")
+    ring = KeyRing.from_env(
+        {
+            "ALGO_VAULT_KEYS": "v1:" + base64.b64encode(b"k" * 32).decode(),
+            "ALGO_VAULT_CURRENT": "v1",
+        }
+    )
+    kite_vault.save_credentials(
+        conn, ring, user_id=user, api_key="abcd1234efgh5678", api_secret="zyxw9876vuts5432", now=NOW
+    )
+    login = kite_vault.begin_connect(conn, ring, user_id=user, now=NOW)
+    state = unquote(parse_qs(urlparse(login).query)["redirect_params"][0]).removeprefix("state=")
+
+    def exchange(*a, **k):
+        return 200, json.dumps(
+            {"status": "success", "data": {"access_token": "TOKEN", "user_id": "AB1234"}}
+        ).encode()
+
+    kite_vault.complete_connect(
+        conn, ring, exchange, user_id=user, request_token="REQ", state=state, now=NOW
+    )
+
+
+def with_live_account(conn, user, iid):
+    book.create_account(
+        conn,
+        user,
+        strategy_id="s",
+        params={},
+        initial_cash=D(100_000),
+        started_on=date(2026, 11, 2),
+        now=NOW,
+        mode="LIVE",
+    )
+    book.record_fill(
+        conn,
+        book.account_key(user, "LIVE"),
+        day=date(2026, 11, 20),
+        side="BUY",
+        iid=iid,
+        qty=D(40),
+        price=D(200),
+        commission=D(0),
+        charges=[],
+        ref="f1",
+        now=NOW,
+        enforce=False,
+    )
+
+
+def test_positions_show_paper_the_platforms_live_fills_and_everything_at_zerodha_manual_shares_too(
+    env, monkeypatch
+):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    with_live_account(conn, a, iid)
+    connect_kite(conn, a, monkeypatch)
+    kite_answers(monkeypatch)
+    out = telegram.handle(conn, 111, "/positions", NOW)
+    assert "Paper: No open positions." in out
+    assert "Live (the platform's own fills): AAA: 40 @ 200.00" in out
+    assert "Zerodha holdings (everything in the account, read just now):" in out
+    assert (
+        "AAA 100 @ 200.50, now 200.50 (+0) [platform 40, manual 60]" in out
+    )  # 40 of the 100 are the platform's; the rest were bought by hand
+    assert "BBB 15 @ 50.25, now 50.25 (+0) [manual]" in out  # settled 10 plus 5 not settled yet
+    assert "Zerodha positions today:" in out and "CCC MIS -5 @ 10.00, now 9.00 (+5)" in out
+
+
+def test_pnl_adds_the_real_account_and_does_not_count_the_platforms_live_fills_twice(
+    env, monkeypatch
+):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    with_live_account(conn, a, iid)
+    connect_kite(conn, a, monkeypatch)
+    kite_answers(monkeypatch)
+    out = telegram.handle(conn, 111, "/pnl", NOW)
+    assert "Paper: Equity 100,000" in out and "Live: Equity 100,000" in out
+    assert (
+        "Zerodha (the real account, manual shares included): holdings worth Rs 20,804, unrealised P&L +0, today's positions P&L +5, cash Rs 1,234.50."
+        in out
+    )
+    assert "already inside the Zerodha figures" in out
+
+
+def test_a_missing_or_ended_zerodha_session_is_said_and_the_platforms_own_books_still_show(
+    env, monkeypatch
+):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    monkeypatch.setenv(
+        "ALGO_VAULT_KEYS", "v1:" + __import__("base64").b64encode(b"k" * 32).decode()
+    )
+    monkeypatch.setenv("ALGO_VAULT_CURRENT", "v1")
+    out = telegram.handle(conn, 111, "/positions", NOW)
+    assert "Paper: No open positions." in out and "Zerodha: not connected" in out
+    connect_kite(conn, a, monkeypatch)
+    kite_answers(monkeypatch, status=403)
+    out = telegram.handle(conn, 111, "/pnl", NOW)
+    assert "Paper: Equity 100,000" in out and "Zerodha: the session ended" in out
+    kite_answers(monkeypatch, status=0)
+    assert "Zerodha did not answer" in telegram.handle(conn, 111, "/positions", NOW)
+
+
+def test_a_long_reply_is_split_into_messages_telegram_accepts():
+    text = "\n".join(f"line {n} " + "x" * 50 for n in range(300))
+    parts = telegram.message_chunks(text)
+    assert len(parts) > 1 and all(len(p) <= 4000 for p in parts)
+    assert "\n".join(parts) == text

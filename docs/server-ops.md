@@ -127,7 +127,8 @@ Connect once from the console (Account, Security, Connect Telegram). Then, in th
 | `/watch RELIANCE TCS` | add one or more stocks (the same watchlist as the console) |
 | `/unwatch RELIANCE` | remove a stock |
 | `/signals` | the latest day's top rise-odds picks (a ranking, not a promise) |
-| `/status`, `/pnl`, `/positions` | orders waiting; profit and loss; open positions |
+| `/pnl`, `/positions` | EVERYTHING you have: the paper account (simulated), the live account (the platform's own fills) and your real Zerodha account read just now, including shares you bought by hand (each holding is tagged `platform` or `manual`). The Live figures are already inside Zerodha's, so they are shown but not added to them. Read only: the bot cannot place an order. If Zerodha is not connected today (the token ends 06:00 IST) it says so and still shows the platform's own books |
+| `/status` | orders waiting for you |
 | `/health` | operator chat only: feed, Kite session, failing jobs, processes, studies, disk, memory |
 | `/stop` | disconnect |
 
