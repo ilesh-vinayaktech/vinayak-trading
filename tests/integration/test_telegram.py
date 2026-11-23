@@ -523,3 +523,124 @@ def test_a_full_watchlist_is_refused_in_the_chat_too(env, monkeypatch):
     link(conn, a, 111)
     monkeypatch.setattr(watchlist, "MAX_WATCHED", 0)
     assert telegram.handle(conn, 111, "/watch AAA", NOW) == "The watchlist holds at most 0 stocks."
+
+
+def headline(conn, n, tone=0.6, at=NOW, symbols="{AAA}"):
+    conn.execute(
+        "INSERT INTO news_item (item_id, source, title, summary, url, published_at, first_seen_at, sentiment, hits, symbols, laya_sentiment)"
+        " VALUES (%s,'src',%s,'','u',%s,%s,%s,1,%s,%s)",
+        (f"n{n}", f"Headline {n}", at, at, tone, symbols, tone),
+    )
+
+
+def watching(conn, user, *symbols):
+    from algo.portal import watchlist
+
+    for s in symbols:
+        watchlist.add(conn, user, s, NOW)
+
+
+def test_the_first_look_at_a_watched_stock_is_silent_and_a_change_after_it_is_told_once(env):
+    conn, (a, _), _ = env
+    link(conn, a, 111)
+    headline(conn, 1)
+    watching(conn, a, "AAA")
+    sent = []
+    send = lambda c, t, m=None: sent.append((c, t)) or True  # noqa: E731
+    assert telegram.sweep_notes(conn, send, NOW) == 0  # the baseline: the notes it already has
+    assert telegram.sweep_notes(conn, send, NOW + timedelta(minutes=5)) == 0  # nothing changed
+    headline(conn, 2, at=NOW + timedelta(minutes=6))
+    assert telegram.sweep_notes(conn, send, NOW + timedelta(minutes=10)) == 1
+    chat, text = sent[0]
+    assert chat == 111 and text.startswith("AAA notes changed:")
+    assert "2 headlines, mostly positive" in text and "Latest: Headline 2" in text
+    assert (
+        "1 headline" not in text
+    )  # the same kind of note moving on is one change, not "new" and "gone"
+    assert telegram.sweep_notes(conn, send, NOW + timedelta(minutes=15)) == 0  # told once
+
+
+def test_a_note_that_goes_away_is_told_and_alerts_are_spaced_out(env):
+    conn, (a, _), _ = env
+    link(conn, a, 111)
+    watching(conn, a, "AAA")
+    sent = []
+    send = lambda c, t, m=None: sent.append(t) or True  # noqa: E731
+    telegram.sweep_notes(conn, send, NOW)  # baseline: no notes
+    headline(conn, 1, tone=0.6, at=NOW + timedelta(minutes=1))
+    assert telegram.sweep_notes(conn, send, NOW + timedelta(minutes=5)) == 1
+    headline(conn, 2, tone=-0.7, at=NOW + timedelta(minutes=6))
+    headline(conn, 3, tone=-0.7, at=NOW + timedelta(minutes=7))
+    assert (
+        telegram.sweep_notes(conn, send, NOW + timedelta(minutes=10)) == 0
+    )  # under 30 minutes since the last alert: held back
+    assert (
+        telegram.sweep_notes(conn, send, NOW + timedelta(minutes=36)) == 1
+    )  # then the whole change goes out as one message
+    assert "3 headlines, mostly negative" in sent[-1]
+    conn.execute("DELETE FROM news_item")
+    assert telegram.sweep_notes(conn, send, NOW + timedelta(minutes=90)) == 1
+    assert "No longer: 3 headlines, mostly negative" in sent[-1]
+
+
+def test_a_failed_send_is_retried_and_leaving_the_watchlist_forgets_what_was_seen(env):
+    from algo.portal import watchlist
+
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    watching(conn, a, "AAA")
+    telegram.sweep_notes(conn, lambda c, t, m=None: True, NOW)
+    headline(conn, 1, at=NOW + timedelta(minutes=1))
+    assert (
+        telegram.sweep_notes(conn, lambda c, t, m=None: False, NOW + timedelta(minutes=5)) == 0
+    )  # Telegram down
+    sent = []
+    assert (
+        telegram.sweep_notes(
+            conn, lambda c, t, m=None: sent.append(t) or True, NOW + timedelta(minutes=10)
+        )
+        == 1
+    )
+    watchlist.remove_symbol(conn, a, "AAA")
+    telegram.sweep_notes(conn, lambda c, t, m=None: True, NOW + timedelta(minutes=15))
+    assert conn.execute("SELECT count(*) FROM telegram_note_seen").fetchone()[0] == 0
+    watching(conn, a, "AAA")
+    headline(conn, 2, at=NOW + timedelta(minutes=16))
+    sent.clear()
+    assert (
+        telegram.sweep_notes(
+            conn, lambda c, t, m=None: sent.append(t) or True, NOW + timedelta(minutes=60)
+        )
+        == 0
+    )  # a fresh baseline, not a flood
+    assert sent == []
+
+
+def test_only_the_owner_of_the_watchlist_hears_about_it(env):
+    conn, (a, b), _ = env
+    link(conn, a, 111)
+    link(conn, b, 222)
+    watching(conn, a, "AAA")
+    telegram.sweep_notes(conn, lambda c, t, m=None: True, NOW)
+    headline(conn, 1, at=NOW + timedelta(minutes=1))
+    sent = []
+    telegram.sweep_notes(
+        conn, lambda c, t, m=None: sent.append(c) or True, NOW + timedelta(minutes=5)
+    )
+    assert sent == [111]
+
+
+def test_a_note_has_an_identity_that_ignores_drifting_numbers_for_levels_but_not_for_events():
+    from algo.market.notes import Note
+
+    rsi72, rsi73 = (
+        Note("overbought", "warn", "Overbought (RSI 72)", 5),
+        Note("overbought", "warn", "Overbought (RSI 73)", 5),
+    )
+    assert telegram.note_identity(rsi72) == telegram.note_identity(rsi73)
+    assert telegram.note_identity(rsi72) != telegram.note_identity(
+        Note("overbought", "bad", "x", 5)
+    )
+    assert telegram.note_identity(Note("news", "good", "2 headlines", 3)) != telegram.note_identity(
+        Note("news", "good", "3 headlines", 3)
+    )

@@ -132,7 +132,10 @@ Connect once from the console (Account, Security, Connect Telegram). Then, in th
 | `/stop` | disconnect |
 
 Approving from the chat runs the same risk checks and order path as the console and is audited; a real-money (LIVE) order is never decided from a chat.
-The bot also sends a morning brief (08:58 IST on trading days) and an after-close summary. If it goes quiet: `journalctl --user -u algo-bot -n 20`.
+The bot also sends a morning brief (08:58 IST on trading days) and an after-close summary, and **tells you when the Notes of a stock on your watchlist change**
+(checked every 5 minutes): one message per stock listing the new notes and the ones that went away. A stock's first look is silent (adding a stock never floods the
+chat), a stock is not alerted more than once in 30 minutes (changes pile up into one message), and a drifting number such as the RSI is not a change, but a new
+headline, deal, insider filing or corporate action is. If it goes quiet: `journalctl --user -u algo-bot -n 20`.
 
 ## 9. The server around the app
 

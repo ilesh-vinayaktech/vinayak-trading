@@ -18,9 +18,12 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from algo.data import global_markets
 from algo.live import market_calendar
+from algo.market import stock_notes
+from algo.market.notes import Note
 from algo.paper import book, orders
 from algo.portal import audit, stock_card, tokens, watchlist
 
@@ -322,6 +325,83 @@ def _evening_extras(conn: psycopg.Connection, key: Any, day: Any, now: datetime)
     if q and q[1] and q[2].astimezone(market_calendar.IST).date() == day:
         out += f" Nifty 50: {q[0]:,.2f} ({q[0] / q[1] - 1:+.1%})."
     return out
+
+
+EVENT_NOTES = {
+    "news",
+    "action",
+    "deal",
+    "insider",
+}  # notes that ARE an event: a new headline, deal or filing is a change in itself
+NOTE_ALERT_GAP = timedelta(
+    minutes=30
+)  # a stock is not alerted more often than this: notes that flap around a level arrive as one message
+NOTE_MARK = {"good": "▲", "bad": "▼", "warn": "⚠", "info": "•"}
+
+
+def note_identity(n: Note) -> str:
+    """What makes two notes 'the same': a level note (support, breakout, RSI, range) by its kind and tone, so a drifting number is not a change;
+    an event note (headlines, deals, insider filings, corporate actions) also by its text, so one more headline is."""
+    return f"{n.kind}|{n.tone}" + (f"|{n.text}" if n.kind in EVENT_NOTES else "")
+
+
+def sweep_notes(conn: psycopg.Connection, send: Send, now: datetime) -> int:
+    """Tell each linked chat when the Notes of a stock on that user's watchlist change. The first look at a stock only records its notes
+    (adding a stock never floods the chat); after that one message per stock lists what is new and what is gone, no more often than
+    NOTE_ALERT_GAP, and only once Telegram has accepted it (a failed send is tried again)."""
+    pairs = conn.execute(
+        "SELECT l.chat_id, w.instrument_id, i.symbol FROM telegram_link l JOIN watchlist w ON w.user_id = l.user_id JOIN instrument i ON i.instrument_id = w.instrument_id"
+    ).fetchall()
+    conn.execute(
+        "DELETE FROM telegram_note_seen s WHERE NOT EXISTS (SELECT 1 FROM telegram_link l JOIN watchlist w ON w.user_id = l.user_id"
+        " WHERE l.chat_id = s.chat_id AND w.instrument_id = s.instrument_id)"
+    )
+    ids = sorted({iid for _, iid, _ in pairs})
+    notes: dict[int, list[Note]] = {}
+    for k in range(0, len(ids), stock_notes.MAX_IDS):
+        notes.update(stock_notes.notes_for(conn, ids[k : k + stock_notes.MAX_IDS], now))
+    sent = 0
+    for chat, iid, symbol in pairs:
+        current = {note_identity(n): n for n in sorted(notes.get(iid, []), key=lambda n: n.rank)}
+        row = conn.execute(
+            "SELECT seen, alerted_at FROM telegram_note_seen WHERE chat_id=%s AND instrument_id=%s",
+            (chat, iid),
+        ).fetchone()
+        texts = {k: n.text for k, n in current.items()}
+        if row is None:
+            conn.execute(
+                "INSERT INTO telegram_note_seen (chat_id, instrument_id, seen, checked_at) VALUES (%s,%s,%s,%s)",
+                (chat, iid, Jsonb(texts), now),
+            )
+            continue
+        seen, alerted = row
+        added = [n for k, n in current.items() if k not in seen]
+        added_kinds = {n.kind for n in added}
+        gone = [
+            t for k, t in seen.items() if k not in current and k.split("|")[0] not in added_kinds
+        ]
+        if not added and not gone:
+            conn.execute(
+                "UPDATE telegram_note_seen SET checked_at=%s WHERE chat_id=%s AND instrument_id=%s",
+                (now, chat, iid),
+            )
+            continue
+        if alerted is not None and now - alerted < NOTE_ALERT_GAP:
+            continue
+        lines = [f"{symbol} notes changed:"]
+        for n in added:
+            lines.append(
+                f"{NOTE_MARK.get(n.tone, '•')} {n.text}"
+                + (f" - {n.detail[:140]}" if n.detail else "")
+            )
+        lines.extend(f"No longer: {t}" for t in gone)
+        if send(chat, "\n".join(lines)):
+            conn.execute(
+                "UPDATE telegram_note_seen SET seen=%s, alerted_at=%s, checked_at=%s WHERE chat_id=%s AND instrument_id=%s",
+                (Jsonb(texts), now, now, chat, iid),
+            )
+            sent += 1
+    return sent
 
 
 def make_api(token: str) -> Callable[[str, dict[str, Any], int], dict[str, Any]]:

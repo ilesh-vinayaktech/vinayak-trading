@@ -16,6 +16,7 @@ from algo.live import heartbeat
 from algo.portal import telegram
 
 SWEEP_EVERY = 30.0
+NOTES_EVERY = 300.0  # a watched stock's notes are worked out from the bars and tables: every 5 minutes is plenty
 
 
 def main() -> int:
@@ -36,7 +37,7 @@ def main() -> int:
         "setMyCommands", {"commands": list(telegram.COMMANDS_MENU)}, 20
     )  # the "Menu" button next to the message box
     hooked = False
-    offset, last_sweep = 0, 0.0
+    offset, last_sweep, last_notes = 0, 0.0, 0.0
     with psycopg.connect(db, autocommit=True) as conn:
         while True:
             if (
@@ -85,6 +86,9 @@ def main() -> int:
                 telegram.sweep_alerts(conn, send, now)
                 telegram.daily_summary(conn, send, now)
                 telegram.morning_brief(conn, send, now)
+                if time.monotonic() - last_notes >= NOTES_EVERY:
+                    last_notes = time.monotonic()
+                    telegram.sweep_notes(conn, send, now)
                 heartbeat.beat(
                     conn,
                     "telegram_bot",
