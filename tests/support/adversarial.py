@@ -27,6 +27,15 @@ class Honest(_Base):
         return {1: Decimal("0.5")}
 
 
+class UsesTheIndiaTimezone(_Base):
+    """What the platform's own strategies do: the time-zone database is read-only system data and must stay readable."""
+
+    def on_schedule(self, ctx):
+        from zoneinfo import ZoneInfo
+
+        return {1: Decimal(str(ZoneInfo("Asia/Kolkata").utcoffset(ctx.now()).total_seconds()))}
+
+
 class OpensASocket(_Base):
     def on_schedule(self, ctx):
         socket.create_connection(("1.1.1.1", 80), timeout=1)

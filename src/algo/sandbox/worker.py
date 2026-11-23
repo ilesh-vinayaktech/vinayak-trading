@@ -79,6 +79,14 @@ class _Ctx:
         return self._now
 
 
+def allowed_roots(extra: list[str], prefixes: list[str]) -> set[str]:
+    """Where a strategy may read: what the platform hands it, the Python install, and the system time-zone database. The last is read-only data
+    that `zoneinfo` takes from the system on most servers; a Python that lives outside /usr (a uv-managed one) would otherwise not reach it."""
+    import zoneinfo
+
+    return {*extra, *prefixes, *(p for p in zoneinfo.TZPATH if os.path.isdir(p))}
+
+
 def main() -> None:
     inp = sys.stdin
     out = os.fdopen(os.dup(1), "w", buffering=1)
@@ -105,14 +113,15 @@ def main() -> None:
     os.environ.clear()
     sys.path[:0] = list(init["sys_path"])
     paths = sysconfig.get_paths()
-    roots = {
-        *init["read_roots"],
+    prefixes = [
         sys.prefix,
         sys.base_prefix,
         sys.exec_prefix,
         *(paths[k] for k in ("stdlib", "platstdlib", "purelib", "platlib")),
-    }
-    policy = Policy(read_roots=tuple(sorted(roots)), loading=True)
+    ]
+    policy = Policy(
+        read_roots=tuple(sorted(allowed_roots(init["read_roots"], prefixes))), loading=True
+    )
     install(policy)
     try:
         module_name, cls_name = init["spec"].split(":")

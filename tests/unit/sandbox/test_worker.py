@@ -41,6 +41,12 @@ def test_an_honest_strategy_gets_its_targets_and_a_print_cannot_break_the_protoc
     s.stop()
 
 
+def test_a_strategy_can_read_the_time_zone_database_wherever_the_system_keeps_it():
+    # on a server whose Python takes its zones from /usr/share/zoneinfo this used to halt the strategy ("outside the allowed paths")
+    assert run(adversarial("UsesTheIndiaTimezone")) == {1: D("19800")}
+    assert_platform_healthy()
+
+
 @pytest.mark.parametrize(
     ("name", "text"),
     [
@@ -144,3 +150,23 @@ def test_a_strategy_that_cannot_be_loaded_is_reported_not_hung():
         sandbox("tests.support.adversarial:NoSuchClass").start()
     with pytest.raises(StrategyFailed, match="cannot load"):
         sandbox("no_such_module:X").start()
+
+
+def test_the_workers_read_roots_always_include_the_time_zone_database_but_nothing_else_of_the_system():
+    import zoneinfo
+
+    from algo.sandbox import guards
+    from algo.sandbox.worker import allowed_roots
+
+    zones = [p for p in zoneinfo.TZPATH if os.path.isdir(p)]
+    assert zones, "this machine keeps no system time-zone database"
+    # a Python that lives outside /usr (a uv-managed one): its own prefix is the only Python root
+    policy = guards.Policy(
+        read_roots=tuple(sorted(allowed_roots(["/app/src"], ["/home/x/.local/py"]))), loading=False
+    )
+    assert guards.decide("open", (f"{zones[0]}/Asia/Kolkata", "r", 0), policy) is None
+    assert "outside the allowed paths" in guards.decide("open", ("/etc/passwd", "r", 0), policy)
+    assert guards.decide("open", ("/app/src/algo/x.py", "r", 0), policy) is None
+    assert "may not write" in guards.decide(
+        "open", (f"{zones[0]}/Asia/Kolkata", "w", 0), policy
+    )  # read-only, always
