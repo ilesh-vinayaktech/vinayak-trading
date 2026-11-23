@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
 import ScreenerPage from "@/app/screener/page";
 
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), search: "" }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, push: nav.push }),
   usePathname: () => "/screener",
-  useSearchParams: () => new URLSearchParams(""),
+  useSearchParams: () => new URLSearchParams(nav.search),
 }));
+const DIP = { conditions: [{ field: "pe", op: "between", value: ["1", "20"] }, { field: "rsi_14", op: "lte", value: "40" }], match: "all", sort: "rsi_14", descending: false, preset: "value-oversold" };
 
 const META = {
   fields: [
@@ -82,6 +84,9 @@ const calls: { path: string; body: unknown }[] = [];
 beforeEach(() => {
   document.cookie = "csrf=tok";
   calls.length = 0;
+  nav.push.mockClear();
+  nav.replace.mockClear();
+  nav.search = "";
   vi.stubGlobal(
     "fetch",
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -130,31 +135,45 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("screener", () => {
-  it("runs a ready-made screen and shows its conditions, and the matching stocks with the fields screened on", async () => {
+  it("opens the results of a ready-made screen on their own page, not beneath the builder", async () => {
     render(
       <Providers>
         <ScreenerPage />
       </Providers>,
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Value on a dip/ }),
+    fireEvent.click(await screen.findByRole("button", { name: /Value on a dip/ }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
+    const href = nav.push.mock.calls[0]?.[0] as string;
+    expect(href.startsWith("/screener/results?screen=")).toBe(true);
+    expect(JSON.parse(new URL(href, "http://x").searchParams.get("screen") as string)).toEqual(DIP);
+    expect(calls.some((c) => c.path === "/api/screener/run")).toBe(false); // the builder runs nothing: the results page does
+    expect(screen.queryByText("Tata Consultancy")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Upper value")).toHaveValue("20"); // the conditions stay in the builder
+  });
+
+  it("opens the results of your own conditions with Run screen", async () => {
+    render(
+      <Providers>
+        <ScreenerPage />
+      </Providers>,
     );
-    expect(await screen.findByText("Tata Consultancy")).toBeInTheDocument();
-    expect(screen.getByText("₹3,500")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /RSI \(14\)/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Upper value")).toHaveValue("20");
-    const run = calls.find((c) => c.path === "/api/screener/run");
-    expect(run?.body).toMatchObject({
-      match: "all",
-      sort: "rsi_14",
-      descending: false,
-      conditions: [
-        { field: "pe", op: "between", value: ["1", "20"] },
-        { field: "rsi_14", op: "lte", value: "40" },
-      ],
-    });
+    await screen.findByRole("button", { name: /Value picks/ });
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run screen" }));
+    const href = nav.push.mock.calls[0]?.[0] as string;
+    expect(JSON.parse(new URL(href, "http://x").searchParams.get("screen") as string)).toMatchObject({ match: "all", conditions: [{ field: "pe" }] });
+  });
+
+  it("comes back from the results with the screen that was run, ready to edit, and its ready-made screen marked", async () => {
+    nav.search = `screen=${encodeURIComponent(JSON.stringify(DIP))}`;
+    render(
+      <Providers>
+        <ScreenerPage />
+      </Providers>,
+    );
+    expect(await screen.findByLabelText("Upper value")).toHaveValue("20");
+    expect(await screen.findByRole("button", { name: /Value on a dip/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Run screen" })).toBeEnabled();
   });
 
   it("offers P/E against the sector as a screen condition but says it cannot back a study or a saved strategy", async () => {
@@ -189,18 +208,16 @@ describe("screener", () => {
   });
 
   it("saves a screen as a strategy with its name, number of stocks and market-cap classes, filed ratios included", async () => {
+    nav.search = `screen=${encodeURIComponent(JSON.stringify(DIP))}`; // the screen that was just run, brought back to the builder
     render(
       <Providers>
         <ScreenerPage />
       </Providers>,
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Value on a dip/ }),
-    );
-    await screen.findByText("Tata Consultancy");
-    expect(
-      screen.getByRole("button", { name: "Save as a strategy" }),
-    ).toBeEnabled(); // filed ratios (P/E) can be saved too
+    await screen.findByLabelText("Upper value");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save as a strategy" })).toBeEnabled(),
+    ); // filed ratios (P/E) can be saved too
     fireEvent.click(
       screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement,
     );

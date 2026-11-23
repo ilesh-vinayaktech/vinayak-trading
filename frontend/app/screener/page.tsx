@@ -1,20 +1,15 @@
 "use client";
 
-import { PriceCell, useLiveQuotes } from "@/components/market/LivePrice";
-import { RISE_HEADER, RISE_HELP, RiseCell, useRiseOdds } from "@/components/market/RiseCell";
-import { HOLD_HEADER, HOLD_HELP, HoldCell, useHoldSignal } from "@/components/market/HoldCell";
-import { NOTE_LIMIT, NoteChips, useNotes } from "@/components/market/NoteChips";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SaveScreenDialog } from "@/components/strategies/SaveScreenDialog";
-import { Alert } from "@/components/ui/Alert";
-import { EmptyState, Skeleton } from "@/components/ui/DataTable";
+import { Skeleton } from "@/components/ui/DataTable";
 import { Panel, Tabs } from "@/components/ui/Layout";
 import { buttonClass, inputClass } from "@/components/ui/styles";
-import { ApiError, api } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
+import { decodeScreen, resultsHref } from "@/lib/screener";
 import type { ScreenerCondition, ScreenerMeta } from "@/lib/schemas";
 
 type Cat = "all" | ScreenerMeta["presets"][number]["category"];
@@ -28,23 +23,6 @@ const OPS: Record<string, string> = {
   ne: "≠",
   between: "between",
 };
-const UNIT: Record<string, string> = {
-  pct: "%",
-  x: "",
-  days: " d",
-  crore: " Cr",
-  inr: "₹",
-  text: "",
-};
-const BASE_COLS = ["price", "chg_1d", "score"];
-
-const fmt = (v: string | number | boolean | null | undefined, unit: string) => {
-  if (v === null || v === undefined) return "–";
-  const n = Number(v);
-  if (unit === "text" || Number.isNaN(n)) return String(v);
-  const s = n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  return unit === "inr" ? `₹${s}` : `${s}${UNIT[unit] ?? ""}`;
-};
 const toCond = (c: ScreenerCondition): Cond => {
   const [lo, hi] = Array.isArray(c.value)
     ? (c.value as unknown[]).map(String)
@@ -57,34 +35,26 @@ const toApi = (c: Cond): ScreenerCondition => ({
   value: c.op === "between" ? [c.lo, c.hi] : c.lo,
 });
 
-export default function ScreenerPage() {
+function Builder() {
   const meta = useQuery({
     queryKey: ["screener-meta"],
     queryFn: api.screenerMeta,
     staleTime: Infinity,
   });
   const router = useRouter();
+  const back = decodeScreen(useSearchParams().get("screen")); // coming back from the results page to edit the screen that was run
   const [cat, setCat] = useState<Cat>("all");
-  const [conds, setConds] = useState<Cond[]>([]);
-  const [match, setMatch] = useState<"all" | "any">("all");
-  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
-  const [active, setActive] = useState<string | null>(null);
+  const [conds, setConds] = useState<Cond[]>(() => (back?.conditions ?? []).map(toCond));
+  const [match, setMatch] = useState<"all" | "any">(back?.match ?? "all");
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(back?.sort ? { key: back.sort, desc: back.descending ?? true } : null);
+  const [active, setActive] = useState<string | null>(back?.preset ?? null);
   const [saving, setSaving] = useState(false);
-  const run = useMutation({ mutationFn: api.runScreener });
-  const quotes = useLiveQuotes((run.data?.rows ?? []).map((r) => Number(r.instrument_id)));
-  const rise = useRiseOdds((run.data?.rows ?? []).map((r) => Number(r.instrument_id)));
-  const hold = useHoldSignal((run.data?.rows ?? []).map((r) => Number(r.instrument_id)));
-  const notes = useNotes((run.data?.rows ?? []).map((r) => Number(r.instrument_id)));
 
   const fields = useMemo(() => meta.data?.fields ?? [], [meta.data]);
   const byKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
-  const go = (cs: Cond[], m: "all" | "any", s: typeof sort) =>
-    run.mutate({
-      conditions: cs.map(toApi),
-      match: m,
-      sort: s?.key,
-      descending: s?.desc,
-    });
+  // running a screen opens its results on their own page; the screen travels in the address
+  const go = (cs: Cond[], m: "all" | "any", s: typeof sort, preset?: string) =>
+    router.push(resultsHref({ conditions: cs.map(toApi), match: m, sort: s?.key, descending: s?.desc, preset }));
 
   const pick = (p: ScreenerMeta["presets"][number]) => {
     const cs = p.conditions.map(toCond),
@@ -93,24 +63,11 @@ export default function ScreenerPage() {
     setConds(cs);
     setMatch("all");
     setSort(s);
-    go(cs, "all", s);
-  };
-  const sortBy = (key: string) => {
-    const s = { key, desc: sort?.key === key ? !sort.desc : true };
-    setSort(s);
-    go(conds, match, s);
+    go(cs, "all", s, p.id);
   };
   const edit = (i: number, patch: Partial<Cond>) =>
     setConds(conds.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
-  const cols = useMemo(() => {
-    const keys = [
-      ...BASE_COLS,
-      ...conds.map((c) => c.field),
-      ...(sort ? [sort.key] : []),
-    ];
-    return [...new Set(keys)].filter((k) => byKey.has(k));
-  }, [conds, sort, byKey]);
   const used = [...conds.map((c) => c.field), ...(sort ? [sort.key] : [])];
   const canBacktest =
     conds.length > 0 &&
@@ -133,13 +90,6 @@ export default function ScreenerPage() {
   const presets = (meta.data?.presets ?? []).filter(
     (p) => cat === "all" || p.category === cat,
   );
-  const err =
-    run.error instanceof ApiError
-      ? run.error.message
-      : run.error
-        ? "Could not run the screen."
-        : null;
-
   return (
     <>
       <PageHeader
@@ -301,10 +251,10 @@ export default function ScreenerPage() {
               <button
                 type="button"
                 className={buttonClass("primary")}
-                disabled={!conds.length || run.isPending}
-                onClick={() => go(conds, match, sort)}
+                disabled={!conds.length}
+                onClick={() => go(conds, match, sort, active ?? undefined)}
               >
-                {run.isPending ? "Running…" : "Run screen"}
+                Run screen
               </button>
               <button
                 type="button"
@@ -330,119 +280,15 @@ export default function ScreenerPage() {
             ) : null}
           </div>
         </Panel>
-
-        {run.isPending ? (
-          <Panel>
-            <div
-              className="flex items-center gap-3 p-5 text-sm text-ink-soft"
-              role="status"
-            >
-              <span
-                className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-brand"
-                aria-hidden
-              />
-              Running screen across all listed stocks…
-            </div>
-            <Skeleton className="mx-5 mb-5 h-40" />
-          </Panel>
-        ) : null}
-
-        {err ? <Alert tone="error">{err}</Alert> : null}
-        {run.data && !run.isPending ? (
-          <Panel
-            title={`${run.data.total} stock${run.data.total === 1 ? "" : "s"} match${run.data.rows.length < run.data.total ? ` (showing ${run.data.rows.length})` : ""}`}
-          >
-            {run.data.rows.length === 0 ? (
-              <EmptyState title="Nothing matches">
-                Loosen a condition. A stock with no figure for a field never
-                matches a condition on it.
-              </EmptyState>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <caption className="sr-only">Screen results</caption>
-                  <thead>
-                    <tr className="border-b border-line text-xs uppercase tracking-wide text-ink-soft">
-                      <th scope="col" className="px-5 py-2 font-medium">
-                        Stock
-                      </th>
-                      <th scope="col" className="px-5 py-2 text-right font-medium">
-                        Price
-                      </th>
-                      <th scope="col" className="px-5 py-2 text-right font-medium" title={RISE_HELP}>
-                        {RISE_HEADER}
-                      </th>
-                      <th scope="col" className="px-5 py-2 text-right font-medium" title={HOLD_HELP}>
-                        {HOLD_HEADER}
-                      </th>
-                      <th scope="col" className="px-5 py-2 font-medium" title={`Notes are worked out for the first ${NOTE_LIMIT} stocks of a result`}>
-                        Notes
-                      </th>
-                      {cols.map((k) => (
-                        <th
-                          key={k}
-                          scope="col"
-                          className="px-5 py-2 text-right font-medium"
-                          aria-sort={
-                            sort?.key === k
-                              ? sort.desc
-                                ? "descending"
-                                : "ascending"
-                              : undefined
-                          }
-                        >
-                          <button
-                            type="button"
-                            onClick={() => sortBy(k)}
-                            className="uppercase hover:text-ink"
-                          >
-                            {byKey.get(k)?.label}
-                            {sort?.key === k ? (sort.desc ? " ↓" : " ↑") : ""}
-                          </button>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {run.data.rows.map((r) => (
-                      <tr
-                        key={String(r.instrument_id)}
-                        className="hover:bg-slate-50"
-                      >
-                        <td className="px-5 py-2">
-                          <Link
-                            href={`/data/instruments?id=${r.instrument_id}`}
-                            className="font-medium text-brand hover:underline"
-                          >
-                            {r.symbol}
-                          </Link>
-                          <span className="block max-w-56 truncate text-xs text-ink-soft">
-                            {r.name}
-                          </span>
-                        </td>
-                        <PriceCell quote={quotes[String(r.instrument_id)]} />
-                        <RiseCell odds={rise[String(r.instrument_id)]} />
-                        <HoldCell signal={hold[String(r.instrument_id)]} />
-                        <td className="px-5 py-2">
-                          <NoteChips notes={notes[String(r.instrument_id)]} max={2} />
-                        </td>
-                        {cols.map((k) => (
-                          <td
-                            key={k}
-                            className="px-5 py-2 text-right tabular-nums"
-                          >
-                            {fmt(r[k], byKey.get(k)?.unit ?? "x")}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-        ) : null}
       </div>
     </>
+  );
+}
+
+export default function ScreenerPage() {
+  return (
+    <Suspense fallback={null}>
+      <Builder />
+    </Suspense>
   );
 }
