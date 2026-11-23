@@ -3,7 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { JournalPanel } from "@/components/paper/JournalPanel";
 import { OrdersPanel } from "@/components/paper/OrdersPanel";
+import { PortfolioRiskPanel } from "@/components/paper/PortfolioRiskPanel";
 import { Overview } from "@/components/paper/Overview";
 import { LiveStatusPanel } from "@/components/paper/LiveStatusPanel";
 import { SettingsForm } from "@/components/paper/SettingsForm";
@@ -14,7 +16,7 @@ import { api } from "@/lib/api/client";
 import type { PaperRun } from "@/lib/schemas";
 import { VenueContext, useVenue, type Venue } from "@/lib/venue";
 
-type Key = "overview" | "orders" | "decisions" | "settings";
+type Key = "overview" | "orders" | "decisions" | "review" | "settings";
 const TONE: Record<PaperRun["status"], "good" | "warn" | "bad" | "neutral"> = { PROPOSED: "good", NO_CHANGE: "neutral", SKIPPED: "warn", ERROR: "bad" };
 const LABEL: Record<PaperRun["status"], string> = { PROPOSED: "Orders proposed", NO_CHANGE: "No change", SKIPPED: "Skipped", ERROR: "Could not decide" };
 
@@ -46,6 +48,7 @@ export default function PaperPage() {
     { key: "overview", label: "Overview" },
     { key: "orders", label: "Orders", count: summary.data?.pending_orders || undefined },
     { key: "decisions", label: "Decisions" },
+    { key: "review", label: "Review" },
     { key: "settings", label: "Settings" },
   ];
   return (
@@ -86,6 +89,7 @@ export default function PaperPage() {
           {tab === "overview" ? <Overview /> : null}
           {tab === "orders" ? <OrdersPanel /> : null}
           {tab === "decisions" ? <Decisions /> : null}
+          {tab === "review" ? <><PortfolioRiskPanel /><JournalPanel /></> : null}
           {tab === "settings" ? <SettingsForm key={mode} data={d} /> : null}
         </>
       ) : null}

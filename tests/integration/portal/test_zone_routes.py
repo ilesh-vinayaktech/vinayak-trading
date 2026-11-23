@@ -1436,3 +1436,33 @@ def test_rise_tilt_for_a_stock_is_its_buy_and_sell_days_and_today(env):  # noqa:
         "rank_pct": 70.0,
     }
     assert c.get("/api/market/rise-tilt", params={"symbol": "NOPE"}).status_code == 404
+
+
+def test_risk_card_sizes_the_trade_and_prices_its_cost(env):  # noqa: F811
+    from tests.integration.conftest import bar
+
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    iid = conn.execute(
+        "SELECT min(instrument_id) FROM instrument WHERE asset_class='equity' AND instrument_id NOT IN (SELECT instrument_id FROM bar_1d)"
+    ).fetchone()[0]
+    sym = conn.execute("SELECT symbol FROM instrument WHERE instrument_id=%s", (iid,)).fetchone()[0]
+    for k in range(60):
+        bar(conn, iid, TODAY - timedelta(days=59 - k), 100 + (k % 5), 100000, 50000)
+    got = c.get("/api/market/risk-card", params={"symbol": sym, "risk": 1000}).json()
+    assert got["enough_history"] and got["atr"] > 0 and got["qty"] > 0
+    assert got["qty"] * got["stop_distance"] <= 1000 and got["limited_by"] in ("risk", "liquidity")
+    assert (
+        got["round_trip_pct"] is None and got["cost_words"] is None
+    )  # no cost schedule in this database: size is shown, cost is unknown
+    from pathlib import Path
+
+    from algo.backtest.costs.schedule_store import import_files
+
+    import_files(
+        conn, Path(__file__).resolve().parents[3] / "config/cost_schedules", now=clock.now()
+    )
+    got = c.get("/api/market/risk-card", params={"symbol": sym, "risk": 1000}).json()
+    assert got["round_trip_pct"] > 0 and got["cost_words"]
+    assert c.get("/api/market/risk-card", params={"symbol": sym, "risk": 0}).status_code == 422
+    assert c.get("/api/market/risk-card", params={"symbol": "NOPE"}).status_code == 404

@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -15,6 +16,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from algo.api.security import CurrentUser, PortalSettings, WConn
+from algo.backtest.costs.policy import Liquidity
+from algo.backtest.costs.schedule import NoScheduleForDate
 from algo.data import global_markets, news_laya
 from algo.data import index_members as index_members_data
 from algo.data import sectors as sectors_data
@@ -36,10 +39,12 @@ from algo.market import (
     rise_effect,
     rise_odds,
     rise_tilt,
+    risk_card,
     sectors,
     stock_notes,
     volatility,
 )
+from algo.paper.jobs import cost_policy
 from algo.portal import watchlist
 
 router = APIRouter(prefix="/api/market", tags=["market"])
@@ -482,6 +487,73 @@ def levels_view(symbol: str, request: Request, who: CurrentUser, conn: WConn) ->
     return {
         "symbol": sym, "name": name, "as_of": days[-1].isoformat(), "enough_history": True, "since_split": cut.isoformat() if cut else None,
         **out, "series": [{"day": d.isoformat(), "close": c} for d, c in zip(days[shown], close[shown], strict=True)],
+    }  # fmt: skip
+
+
+@router.get("/risk-card")
+def risk_card_view(
+    symbol: str, request: Request, who: CurrentUser, conn: WConn, risk: int = 1000
+) -> dict[str, Any]:
+    """How far one stock normally moves, its worst dip, its liquidity, the shares that `risk` rupees buys with a 2 ATR stop, and the round-trip cost of that trade."""
+    sym = symbol.strip().upper()
+    if not 1 <= risk <= 10_000_000:
+        raise HTTPException(422, "risk must be between 1 and 10,000,000 rupees")
+    row = conn.execute(
+        "SELECT instrument_id, name FROM instrument WHERE asset_class='equity' AND symbol=%s AND delisted_on IS NULL", (sym,)
+    ).fetchone()  # fmt: skip
+    if row is None:
+        raise HTTPException(404, f"no listed stock {sym}")
+    iid, name = row
+    split = conn.execute(
+        "SELECT max(ex_date) FROM corporate_action WHERE instrument_id=%s AND kind IN ('split','bonus') AND status='ok' AND ex_date <= current_date", (iid,)
+    ).fetchone()  # fmt: skip
+    cut = split[0] if split else None
+    bars = conn.execute(
+        "SELECT (ts AT TIME ZONE 'Asia/Kolkata')::date, high::float8, low::float8, close::float8, volume::float8 FROM ("
+        " SELECT DISTINCT ON (ts) * FROM bar_1d WHERE instrument_id=%s AND source='nse' ORDER BY ts, dataset_version DESC) x"
+        " WHERE (ts AT TIME ZONE 'Asia/Kolkata')::date >= coalesce(%s::date, '1900-01-01') ORDER BY ts DESC LIMIT 300", (iid, cut)
+    ).fetchall()[::-1]  # fmt: skip
+    if not bars:
+        raise HTTPException(404, f"no daily bars for {sym}")
+    base = {"symbol": sym, "name": name, "as_of": bars[-1][0].isoformat(), "risk": risk}
+    p = risk_card.profile(
+        [b[1] for b in bars],
+        [b[2] for b in bars],
+        [b[3] for b in bars],
+        [b[3] * b[4] for b in bars],
+    )
+    if p is None:
+        return {**base, "enough_history": False, "bars": len(bars)}
+    price, adv = Decimal(str(p["price"])), Decimal(str(p["adv_value"]))
+    sz = risk_card.size(Decimal(risk), price, Decimal(str(p["stop_distance"])), adv_value=adv)
+    qty = int(sz["qty"])  # type: ignore[call-overload]
+    ref = max(
+        Decimal(qty) * price, Decimal(20_000)
+    )  # the cost of a trade this size, or of Rs 20,000 where the risk buys nothing
+    cqty = (ref / price).to_integral_value()
+    day = bars[-1][0]
+    rt = share = None
+    try:
+        pol = cost_policy(conn)
+        charges = (
+            pol.charges(day, "BUY", cqty, price).total + pol.charges(day, "SELL", cqty, price).total
+        )
+        _, bps = pol.fill(
+            "BUY",
+            price,
+            cqty,
+            Liquidity(volume=max(adv / price, Decimal(1)), range_bps=Decimal(0), adv_value=adv),
+        )  # one side's slippage at a day's average volume
+        rt = float(100 * charges / (cqty * price) + 2 * bps / 100)
+        share = risk_card.cost_vs_move(rt, p["atr_pct"])
+    except (
+        NoScheduleForDate
+    ):  # no cost schedule covers the day: show size and risk, say the cost is unknown
+        pass
+    return {
+        **base, "enough_history": True, **p, "qty": qty, "value": float(sz["value"]),  # type: ignore[arg-type]
+        "limited_by": sz["limited_by"], "cost_basis_value": float(cqty * price), "round_trip_pct": rt,
+        "cost_vs_atr": share, "cost_words": None if share is None else risk_card.cost_words(share),
     }  # fmt: skip
 
 

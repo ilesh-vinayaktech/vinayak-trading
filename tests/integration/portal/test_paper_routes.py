@@ -448,3 +448,89 @@ def test_an_order_past_its_answer_by_time_reads_as_expired_even_if_the_job_has_n
     assert (
         c.get("/api/paper/summary").json()["pending_orders"] == 1
     )  # only the live one needs an answer
+
+
+def filled(conn, uid, iid, side, qty, price, day, reason, lines, decision_day=None):
+    conn.execute(
+        "INSERT INTO paper_order (user_id, decision_day, instrument_id, side, qty, ref_price, reason, status, created_at, not_before, expires_at, fill_day, fill_price, fill_charges, filled_at)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,'FILLED',%s,%s,%s,%s,%s,%s,%s)",
+        (uid, decision_day or day, iid, side, qty, price, reason, START, START, START + timedelta(hours=20), day, price, Jsonb({"lines": lines}), START),
+    )  # fmt: skip
+
+
+def test_the_journal_pairs_fills_into_closed_trades_with_their_reasons_and_total_charges(env):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    assert c.get("/api/paper/journal").json()["summary"]["trades"] == 0
+    filled(
+        conn,
+        uid,
+        ids["AAA"],
+        "BUY",
+        10,
+        100,
+        TODAY - timedelta(days=10),
+        "entry: breakout",
+        [["COMMISSION", "5"], ["STT", "5"]],
+    )
+    filled(
+        conn,
+        uid,
+        ids["AAA"],
+        "SELL",
+        10,
+        110,
+        TODAY,
+        "exit: stop",
+        [["COMMISSION", "5"], ["STT", "5"]],
+    )
+    filled(conn, uid, ids["BBB"], "BUY", 5, 50, TODAY, "entry: still held", [])
+    j = c.get("/api/paper/journal").json()
+    assert (
+        j["summary"]["trades"] == 1
+        and j["summary"]["net_pnl"] == "80"
+        and j["summary"]["win_rate_pct"] == 100.0
+    )
+    t = j["trades"][0]
+    assert (t["symbol"], t["days"], t["entry_reason"], t["exit_reason"], t["pnl"]) == (
+        "AAA",
+        10,
+        "entry: breakout",
+        "exit: stop",
+        "80",
+    )
+    assert t["return_pct"] == pytest.approx(8.0) and t["entry_odds_pct"] is None
+    other, c2 = trader(conn, app, clock, "bob@example.com")
+    accounts(conn, other)
+    assert (
+        c2.get("/api/paper/journal").json()["trades"] == []
+    )  # nobody sees another person's trades
+
+
+def test_the_risk_view_weighs_the_book_with_cash_and_says_when_history_is_too_short(env):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    book.record_fill(
+        conn,
+        uid,
+        day=TODAY,
+        side="BUY",
+        iid=ids["AAA"],
+        qty=D(100),
+        price=D("200"),
+        commission=D(0),
+        charges=[],
+        ref="r1",
+        now=START,
+    )
+    r = c.get("/api/paper/risk").json()
+    assert r["top"]["symbol"] == "AAA" and r["top"]["pct"] == pytest.approx(
+        100 * 21000 / 101000
+    )  # cash 80,000 after paying 20,000, shares now worth 21,000
+    assert r["cash_pct"] == pytest.approx(100 * 80000 / 101000) and r[
+        "effective_names"
+    ] == pytest.approx(1.0)
+    assert r["beta"] is None and r["volatility_pct"] is None  # two bars are not enough to say
+    assert r["sectors"][0]["sector"] == "Unclassified"

@@ -14,6 +14,7 @@ import {
 import { FundamentalsPanel } from "@/components/fundamentals/FundamentalsPanel";
 import { SmartMoneyPanel } from "@/components/market/SmartMoneyPanel";
 import { LevelsPanel } from "@/components/market/LevelsPanel";
+import { RiskCardPanel } from "@/components/market/RiskCardPanel";
 import { StockNotesPanel } from "@/components/market/StockNotesPanel";
 import { ScorePanel } from "@/components/market/ScorePanel";
 import { RiseEffectPanel } from "@/components/market/RiseEffectPanel";
@@ -523,6 +524,7 @@ function Explorer() {
 
       {detail.data ? <RiseEffectPanel key={`re-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
 
+      {detail.data ? <RiskCardPanel key={`rc-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
       {detail.data ? <LevelsPanel key={`lv-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
 
       {detail.data ? <SmartMoneyPanel key={`sm-${detail.data.id}`} instrumentId={detail.data.id} /> : null}

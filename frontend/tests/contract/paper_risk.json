@@ -1,0 +1,21 @@
+{
+ "avg_correlation": null,
+ "beta": null,
+ "cash_pct": 71.13383796029709,
+ "days": 0,
+ "effective_names": 1.0,
+ "equity": "1004636.5",
+ "equity_drawdown_pct": 0.0,
+ "missing_history": [],
+ "sectors": [
+  {
+   "pct": 28.86616203970292,
+   "sector": "Unclassified"
+  }
+ ],
+ "top": {
+  "pct": 28.86616203970292,
+  "symbol": "RELIANCE"
+ },
+ "volatility_pct": null
+}

@@ -1,0 +1,22 @@
+{
+ "adv_value": 112875.0,
+ "as_of": "2026-11-11",
+ "atr": 1.2735714285714284,
+ "atr_pct": 1.1952805523898906,
+ "cost_basis_value": 20031.4,
+ "cost_vs_atr": 1.818471865971887,
+ "cost_words": "cost is heavy: a large part of a normal day's move is eaten before any gain",
+ "enough_history": true,
+ "limited_by": "liquidity",
+ "max_drawdown_pct": -9.090909090909093,
+ "name": null,
+ "price": 106.55,
+ "qty": 52,
+ "risk": 1000,
+ "round_trip_pct": 2.1735840564643523,
+ "stop_distance": 2.5471428571428567,
+ "stop_price": 104.00285714285714,
+ "symbol": "TCS",
+ "value": 5540.6,
+ "worst_day_pct": -1.4761904761904754
+}

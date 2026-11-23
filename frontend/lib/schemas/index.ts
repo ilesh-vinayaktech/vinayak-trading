@@ -1016,6 +1016,29 @@ export const stockLevelsSchema = z.object({
   series: z.array(z.object({ day: z.string(), close: z.number() })).optional(),
 });
 export type StockLevels = z.infer<typeof stockLevelsSchema>;
+export const riskCardSchema = z.object({
+  symbol: z.string(),
+  name: z.string().nullable(),
+  as_of: z.string(),
+  risk: z.number(),
+  enough_history: z.boolean(),
+  price: z.number().optional(),
+  atr: z.number().optional(),
+  atr_pct: z.number().optional(),
+  stop_distance: z.number().optional(),
+  stop_price: z.number().optional(),
+  max_drawdown_pct: z.number().optional(),
+  worst_day_pct: z.number().optional(),
+  adv_value: z.number().optional(),
+  qty: z.number().optional(),
+  value: z.number().optional(),
+  limited_by: z.string().optional(),
+  cost_basis_value: z.number().optional(),
+  round_trip_pct: z.number().nullable().optional(), // null: no cost schedule covers the day
+  cost_vs_atr: z.number().nullable().optional(),
+  cost_words: z.string().nullable().optional(),
+});
+export type RiskCard = z.infer<typeof riskCardSchema>;
 export const liveStatusSchema = z.object({
   account: z.boolean(),
   open: z.boolean(), // the gate is open: live can run
@@ -1029,6 +1052,28 @@ export const paperRunsSchema = z.object({
   runs: z.array(z.object({ decision_day: z.string(), status: z.enum(["PROPOSED", "NO_CHANGE", "SKIPPED", "ERROR"]), reason: z.string().nullable(), orders: z.number(), universe: z.string().nullable(), strategy_version: z.string(), created_at: z.string() })),
 });
 export type PaperAccount = z.infer<typeof paperAccountSchema>;
+export const portfolioRiskSchema = z.object({
+  equity: z.string(),
+  cash_pct: z.number().nullable(),
+  top: z.object({ symbol: z.string(), pct: z.number() }).nullable(),
+  effective_names: z.number().nullable(),
+  sectors: z.array(z.object({ sector: z.string(), pct: z.number() })),
+  missing_history: z.array(z.string()),
+  volatility_pct: z.number().nullable(),
+  beta: z.number().nullable(),
+  avg_correlation: z.number().nullable(),
+  days: z.number(),
+  equity_drawdown_pct: z.number().nullable(),
+});
+export type PortfolioRisk = z.infer<typeof portfolioRiskSchema>;
+export const journalSchema = z.object({
+  summary: z.object({ trades: z.number(), wins: z.number(), win_rate_pct: z.number().nullable(), avg_return_pct: z.number().nullable(), avg_days: z.number().nullable(), net_pnl: z.string() }),
+  trades: z.array(z.object({
+    symbol: z.string(), qty: z.string(), entry_day: z.string(), exit_day: z.string(), entry_price: z.string(), exit_price: z.string(),
+    entry_reason: z.string(), exit_reason: z.string(), entry_odds_pct: z.number().nullable(), pnl: z.string(), return_pct: z.number(), days: z.number(),
+  })),
+});
+export type Journal = z.infer<typeof journalSchema>;
 export type PaperSummary = z.infer<typeof paperSummarySchema>;
 export type PaperOrder = z.infer<typeof paperOrderSchema>;
 export type PaperRun = z.infer<typeof paperRunsSchema>["runs"][number];
