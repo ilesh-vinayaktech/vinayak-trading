@@ -29,6 +29,12 @@ describe("portfolio risk and journal", () => {
     expect(screen.getByText(/No price history for NEW/)).toBeInTheDocument();
     expect(screen.getByText("0.62")).toBeInTheDocument();
   });
+  it("an unclassified share is described as stocks outside the sector lists, not as a sector", async () => {
+    backend({ ...RISK, sectors: [{ sector: "Unclassified", pct: 100 }] });
+    wrap(<PortfolioRiskPanel />);
+    expect(await screen.findByText(/100% of the account is in stocks that are not in any sector list we hold/)).toBeInTheDocument();
+    expect(screen.queryByText(/Unclassified is/)).toBeNull();
+  });
   it("risk panel says so when everything is cash", async () => {
     backend({ ...RISK, top: null, effective_names: null, sectors: [] });
     wrap(<PortfolioRiskPanel />);

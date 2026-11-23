@@ -52,7 +52,7 @@ export function PortfolioRiskPanel() {
       <div className="border-t border-line p-3 text-sm">
         <h3 className="mb-1 text-xs font-semibold text-ink-soft">Sectors (share of the account)</h3>
         <ul className="space-y-1">{d.sectors.map((s) => <li key={s.sector} className="flex items-center gap-2"><span className="w-48 truncate">{s.sector}</span><span aria-hidden="true" className="h-2 rounded-sm bg-brand" style={{ width: `${Math.min(100, s.pct)}%`, maxWidth: "50%" }} /><span className="tabular-nums text-ink-soft">{s.pct.toFixed(1)}%</span></li>)}</ul>
-        {heavy ? <p className="mt-2 text-ink-soft">{heavy.sector} is {heavy.pct.toFixed(0)}% of the account: one bad week there moves everything.</p> : null}
+        {heavy ? <p className="mt-2 text-ink-soft">{heavy.sector === "Unclassified" ? `${heavy.pct.toFixed(0)}% of the account is in stocks that are not in any sector list we hold` : `${heavy.sector} is ${heavy.pct.toFixed(0)}% of the account`}: one bad week there moves everything.</p> : null}
         {d.missing_history.length ? <p className="mt-2 text-ink-faint">No price history for {d.missing_history.join(", ")}: left out of volatility, beta and correlation.</p> : null}
       </div>
       <p className="border-t border-line px-3 py-2 text-xs text-ink-faint">From the last year of daily closes (based on {d.days} common days); shares weighted as they are today, cash earns nothing. A beta of 1 moves with the market, 0.5 half as much. Days with a move above 40% are left out as probable splits. This shows how the book is built, not where prices go.</p>
