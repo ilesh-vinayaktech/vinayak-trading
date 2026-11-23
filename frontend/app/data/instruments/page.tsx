@@ -525,7 +525,7 @@ function Explorer() {
       {detail.data ? <RiseEffectPanel key={`re-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
 
       {detail.data ? <RiskCardPanel key={`rc-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
-      {detail.data ? <LevelsPanel key={`lv-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
+      {detail.data ? <LevelsPanel key={`lv-${detail.data.symbol}`} symbol={detail.data.symbol} instrumentId={id ?? undefined} /> : null}
 
       {detail.data ? <SmartMoneyPanel key={`sm-${detail.data.id}`} instrumentId={detail.data.id} /> : null}
 

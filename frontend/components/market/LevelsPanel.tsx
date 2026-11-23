@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/DataTable";
+import { Pct, useLiveQuotes } from "@/components/market/LivePrice";
 import { Panel, StatusPill } from "@/components/ui/Layout";
 import { ApiError, api } from "@/lib/api/client";
 import type { StockLevels as Levels } from "@/lib/schemas";
@@ -23,7 +24,7 @@ const N = 20; // price bands in the ladder
  * A price ladder, highest price at the top: one row per price band with the volume traded there (last 120 days), and the current price,
  * the nearest resistances and supports tagged on the row they fall in. Nothing is drawn on a time axis, so no label can sit on another.
  */
-function Ladder({ d }: { d: Required<Pick<Levels, "series" | "supports" | "resistances" | "profile">> & Levels }) {
+function Ladder({ d, isLive }: { d: Required<Pick<Levels, "series" | "supports" | "resistances" | "profile">> & Levels; isLive: boolean }) {
   const price = d.price ?? d.series[d.series.length - 1]?.close ?? 0;
   const levels = [...d.resistances.slice(0, 3).map((l) => ({ ...l, kind: "Resistance" as const })), ...d.supports.slice(0, 3).map((l) => ({ ...l, kind: "Support" as const }))];
   const bins = d.profile?.bins ?? [];
@@ -47,7 +48,7 @@ function Ladder({ d }: { d: Required<Pick<Levels, "series" | "supports" | "resis
           <div className="flex min-h-6 items-center gap-2">
             <span aria-hidden="true" className="relative h-3 w-[40%] shrink-0 rounded-sm bg-slate-100"><span className={`absolute inset-y-0 left-0 rounded-sm ${r.poc ? "bg-brand" : r.value ? "bg-slate-400" : "bg-slate-300"}`} style={{ width: `${(r.vol / maxVol) * 100}%` }} /></span>
             <span className="flex flex-wrap gap-1">
-              {r.now ? <span className="rounded bg-blue-600 px-1.5 py-0.5 font-medium text-white">Price now {money(price)}</span> : null}
+              {r.now ? <span className="rounded bg-blue-600 px-1.5 py-0.5 font-medium text-white">{isLive ? "Price now" : "Last close"} {money(price)}</span> : null}
               {r.poc ? <span className="rounded bg-brand/10 px-1.5 py-0.5 font-medium text-brand">Most traded</span> : null}
               {r.tags.map((l) => <span key={l.price} className={`rounded px-1.5 py-0.5 font-medium ${l.kind === "Resistance" ? "bg-red-100 text-red-800" : "bg-emerald-100 text-emerald-800"}`}>{l.kind} {money(l.price)} · {l.distance_pct > 0 ? "+" : ""}{l.distance_pct.toFixed(1)}% · touched {l.touches}×</span>)}
             </span>
@@ -120,19 +121,29 @@ function Histogram({ r }: { r: NonNullable<Levels["returns"]> }) {
   );
 }
 
-/** Support, resistance, breakout status and the two histograms for one stock. */
-export function LevelsPanel({ symbol }: { symbol: string }) {
+/** The same levels measured from `price` (a live price) instead of the last close: each distance is recomputed and a level the price has crossed moves to the other side (a broken resistance is now support). */
+export function withPrice(d: Levels, price: number): Levels {
+  const all = [...(d.supports ?? []), ...(d.resistances ?? [])].map((l) => ({ ...l, distance_pct: 100 * (l.price / price - 1) }));
+  return { ...d, price, supports: all.filter((l) => l.price <= price).sort((a, b) => b.price - a.price), resistances: all.filter((l) => l.price > price).sort((a, b) => a.price - b.price) };
+}
+
+/** Support, resistance, breakout status and the two histograms for one stock. With the instrument's id the price marker and the distances use the live price; the state (breakout, breakdown) is judged on closes and stays as of the last close. */
+export function LevelsPanel({ symbol, instrumentId }: { symbol: string; instrumentId?: number }) {
   const q = useQuery({
     queryKey: ["market", "levels", symbol],
     queryFn: () => api.marketLevels(symbol),
     retry: false,
   });
+  const quote = useLiveQuotes(instrumentId ? [instrumentId] : [])[String(instrumentId)];
   if (q.isLoading) return <div role="status" aria-label="Loading the levels"><Skeleton className="h-40 w-full" /></div>;
   if (q.isError) return q.error instanceof ApiError && q.error.status === 404 ? null : <Alert tone="error" title="Could not load the levels">Try again in a moment.</Alert>;
   const d = q.data;
   if (!d) return null;
   if (!d.enough_history || !d.series || !d.supports || !d.resistances || !d.status) return <Alert tone="info" title="Not enough history for levels">{d.symbol} has too few bars since its last split or bonus.</Alert>;
   const st = d.status;
+  const livePrice = quote?.source === "live" && Number(quote.ltp) > 0 ? Number(quote.ltp) : null; // a "close" quote is just the last close again
+  const now = livePrice === null ? d : withPrice(d, livePrice);
+  const shown = { ...now, supports: now.supports ?? [], resistances: now.resistances ?? [], profile: now.profile ?? null };
   return (
     <Panel title="Support, resistance and volume by price">
       <div className="flex flex-wrap items-center gap-3 px-3 pt-2 text-sm">
@@ -140,12 +151,13 @@ export function LevelsPanel({ symbol }: { symbol: string }) {
         {st.level !== null && <span className="text-ink-soft">level {money(st.level)}</span>}
         {st.volume_ratio !== null && <span className="text-ink-soft">volume {st.volume_ratio.toFixed(1)}× its norm</span>}
         {st.delivery_vs_avg !== null && <span className="text-ink-soft">delivery {st.delivery_vs_avg.toFixed(1)}× its norm</span>}
-        <span className="text-xs text-ink-faint">as of {d.as_of}</span>
+        <span className="text-xs text-ink-faint">{livePrice === null ? `as of ${d.as_of}` : `state as of the close of ${d.as_of}`}</span>
+        {livePrice !== null ? <span className="text-sm" title={`Live price, as of ${quote?.as_of}`}>Live {money(livePrice)} <span className="text-xs"><Pct v={quote?.change_pct} /></span></span> : null}
       </div>
       <div className="grid gap-6 p-3 lg:grid-cols-[3fr_2fr]">
-        <Ladder d={{ ...d, series: d.series, supports: d.supports, resistances: d.resistances, profile: d.profile ?? null }} />
+        <Ladder d={{ ...shown, series: d.series }} isLive={livePrice !== null} />
         <div className="space-y-5">
-          <div><h3 className="mb-2 text-xs font-semibold text-ink-soft">In plain words</h3><Summary d={{ ...d, supports: d.supports, resistances: d.resistances, profile: d.profile ?? null }} /></div>
+          <div><h3 className="mb-2 text-xs font-semibold text-ink-soft">In plain words</h3><Summary d={shown} /></div>
           <div>
             <h3 className="mb-1 text-xs font-semibold text-ink-soft">Daily returns, last year</h3>
             {d.returns ? <><Histogram r={d.returns} /><p className="mt-1 text-xs text-ink-soft">Last move {d.returns.last.toFixed(1)}%, bigger than {Math.round(d.returns.last_percentile)}% of days. Range {d.returns.worst.toFixed(1)}% to +{d.returns.best.toFixed(1)}%.</p></> : <p className="text-xs text-ink-faint">Not enough days</p>}
