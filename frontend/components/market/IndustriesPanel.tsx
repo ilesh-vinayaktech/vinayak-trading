@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/DataTable";
 import { Panel, Tabs } from "@/components/ui/Layout";
 import { api } from "@/lib/api/client";
 import type { Industries } from "@/lib/schemas";
+import { RotationView } from "@/components/market/RotationView";
 import { overall, summarise, toRows, tone, type Col, type Row } from "@/components/market/industryFundamentals";
 import { useState } from "react";
 
@@ -71,7 +72,7 @@ function Fundamentals({ groups }: { groups: Group[] }) {
 
 /** Breadth inside each industry group of the Nifty 500: how many of its stocks are in an uptrend, and which names score best. */
 export function IndustriesPanel() {
-  const [view, setView] = useState<"trend" | "fundamentals">("trend");
+  const [view, setView] = useState<"trend" | "fundamentals" | "rotation">("trend");
   const q = useQuery({ queryKey: ["market", "industries"], queryFn: api.marketIndustries, refetchInterval: 10 * 60_000 });
   if (q.isError) return <Alert tone="error" title="Could not load the industries">Try again in a moment.</Alert>;
   if (q.isLoading || !q.data) return <div role="status" aria-label="Loading the industries"><Skeleton className="h-40 w-full" /></div>;
@@ -80,8 +81,8 @@ export function IndustriesPanel() {
   return (
     <Panel title="Inside each industry">
       <p className="px-3 pt-2 text-xs text-ink-soft">Nifty 500 stocks grouped by NSE industry, as of {d.as_of}. A strong sector index with a weak share of stocks above their averages is one or two big names carrying it.</p>
-      <div className="px-3 pt-2"><Tabs tabs={[{ key: "trend", label: "Trend and breadth" }, { key: "fundamentals", label: "Fundamentals and flows" }]} value={view} onChange={setView} label="Industry view" /></div>
-      {view === "fundamentals" ? <Fundamentals groups={d.industries} /> : (
+      <div className="px-3 pt-2"><Tabs tabs={[{ key: "trend", label: "Trend and breadth" }, { key: "fundamentals", label: "Fundamentals and flows" }, { key: "rotation", label: "Rotation over 5 years" }]} value={view} onChange={setView} label="Industry view" /></div>
+      {view === "rotation" ? <RotationView /> : view === "fundamentals" ? <Fundamentals groups={d.industries} /> : (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
           <caption className="sr-only">Industry breadth, best average score first</caption>

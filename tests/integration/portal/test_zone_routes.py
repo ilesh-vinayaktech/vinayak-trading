@@ -516,7 +516,10 @@ def test_industries_count_breadth_inside_each_group_and_skip_stocks_with_no_sect
     got = c.get("/api/market/industries").json()
     (it,) = got["industries"]
     assert got["as_of"] == "2026-11-11" and it["name"] == "IT" and it["stocks"] == 2
-    assert it["fundamentals"]["pe"] == {"median": None, "n": 0}  # neither stock has a P/E; two would be too few for a median anyway
+    assert it["fundamentals"]["pe"] == {
+        "median": None,
+        "n": 0,
+    }  # neither stock has a P/E; two would be too few for a median anyway
     assert it["fundamentals"]["insider_buying"] == {"stocks": 0, "buys": 0}
     assert (
         it["above_50"] == 50.0
@@ -1468,3 +1471,49 @@ def test_risk_card_sizes_the_trade_and_prices_its_cost(env):  # noqa: F811
     assert got["round_trip_pct"] > 0 and got["cost_words"]
     assert c.get("/api/market/risk-card", params={"symbol": sym, "risk": 0}).status_code == 422
     assert c.get("/api/market/risk-card", params={"symbol": "NOPE"}).status_code == 404
+
+
+def test_rotation_ranks_industries_by_strength_against_the_market_from_adjusted_bars(env):  # noqa: F811
+    from algo.data.store.instruments import InstrumentRepo
+
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    assert c.get("/api/market/rotation").json() == {
+        "as_of": None,
+        "industries": [],
+        "skipped": [],
+        "summary": None,
+    }  # no sectors yet
+    xid = conn.execute("SELECT min(exchange_id) FROM exchange").fetchone()[0]
+    repo = InstrumentRepo(conn)
+    # two industries of five stocks each: "Strong" grows 0.3% a session, "Weak" shrinks 0.1%; 400 sessions of Kite bars
+    for industry, drift in (("Strong", 0.003), ("Weak", -0.001)):
+        for k in range(5):
+            iid = repo.add_instrument(xid, f"{industry[:1]}{k}")
+            conn.execute(
+                "INSERT INTO instrument_sector (instrument_id, sector, effective_from, source_sha256, ingested_at) VALUES (%s,%s,%s,'x',now())",
+                (iid, industry, date(2026, 1, 1)),
+            )
+            conn.execute(
+                "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, source, dataset_version, ingested_at)"
+                " SELECT %s, d::date + time '03:45', p, p, p, p, 2000000, 'EQ', 'kite', 1, now() FROM ("
+                "  SELECT d, 100 * exp(%s * (row_number() OVER (ORDER BY d))) AS p FROM generate_series(%s::date - 560, %s::date, '1 day') d WHERE extract(isodow FROM d) < 6) x",
+                (iid, drift, TODAY, TODAY),
+            )
+    got = c.get("/api/market/rotation").json()
+    assert got["as_of"] == "2026-11-11" and [g["name"] for g in got["industries"]] == [
+        "Strong",
+        "Weak",
+    ]
+    strong, weak = got["industries"]
+    assert (
+        strong["rs"]["m6"] > 0 > weak["rs"]["m6"] and strong["rank"] == 1 and strong["stocks"] == 5
+    )
+    assert strong["phase"] in ("Leading", "Weakening") and weak["phase"] in ("Improving", "Lagging")
+    assert (
+        strong["quarters"][-1]["partial"] is True and strong["years"][-1]["partial"] is True
+    )  # the fixture is too short for a finished year (unit tests cover those)
+    assert "Leading" in got["summary"] and "does not predict" in got["summary"]
+    assert (
+        c.get("/api/market/rotation").json() == got
+    )  # the second read comes from the cache, unchanged

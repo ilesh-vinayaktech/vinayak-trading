@@ -841,6 +841,27 @@ export const industriesSchema = z.object({
   })), // best average score first
 });
 export type Industries = z.infer<typeof industriesSchema>;
+const rotationPeriod = z.object({ partial: z.boolean(), excess: z.number().nullable() }); // percentage points against the market's median stock
+export const rotationSchema = z.object({
+  as_of: z.string().nullable(),
+  summary: z.string().nullable(),
+  skipped: z.array(z.object({ name: z.string(), stocks: z.number() })),
+  industries: z.array(z.object({
+    name: z.string(),
+    stocks: z.number(),
+    rank: z.number(),
+    rank_before: z.number().nullable(), // rank 63 sessions ago
+    rs: z.object({ m1: z.number().nullable(), m3: z.number().nullable(), m6: z.number().nullable(), m12: z.number().nullable() }),
+    trend: z.number(),
+    phase: z.enum(["Leading", "Weakening", "Improving", "Lagging"]),
+    above_200: z.number().nullable(),
+    quarters: z.array(rotationPeriod.extend({ quarter: z.string() })),
+    years: z.array(rotationPeriod.extend({ year: z.string() })),
+    ahead_years: z.number(),
+    counted_years: z.number(),
+  })),
+});
+export type Rotation = z.infer<typeof rotationSchema>;
 export const stockScoreSchema = z.object({
   symbol: z.string(),
   name: z.string().nullable(),

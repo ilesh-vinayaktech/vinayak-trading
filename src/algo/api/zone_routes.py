@@ -10,8 +10,9 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from statistics import median
-from typing import Any
+from typing import Any, cast
 
+import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -29,6 +30,7 @@ from algo.market import (
     hold_signal,
     index_chart,
     industry_stats,
+    industry_trend,
     levels,
     live_zone,
     momentum_signal,
@@ -1182,6 +1184,54 @@ def industries_view(request: Request, who: CurrentUser, conn: WConn) -> dict[str
         })  # fmt: skip
     out.sort(key=lambda g: -float(g["avg_score"]) if isinstance(g["avg_score"], float) else 1.0)
     return {"as_of": max((r["as_of"] for _, r in rows), default=None), "industries": out}
+
+
+ROTATION_FROM = date(
+    2019, 6, 1
+)  # a little over six years: five full calendar years of history plus the lookback behind the first of them
+
+
+def _rotation_panel(conn: Any, ids: list[int]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Kite (split-adjusted) closes and traded values, days x stocks, of the given stocks. A stock's history before its last unexplained one-day jump (over 4x or under a quarter) is dropped:
+    Kite's adjustment of a few schemes of arrangement is wrong (same guard as the hold signal)."""
+    rows = conn.execute(
+        "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, close::float8, volume::float8 FROM bar_1d"
+        " WHERE source='kite' AND instrument_id = ANY(%s) AND ts >= %s::date ORDER BY instrument_id, ts, dataset_version DESC", (ids, ROTATION_FROM)
+    ).fetchall()  # fmt: skip
+    df = pd.DataFrame(rows, columns=["iid", "d", "c", "v"])
+    df["d"] = pd.to_datetime(df["d"])
+    close = df.pivot(index="d", columns="iid", values="c").sort_index()
+    vol = df.pivot(index="d", columns="iid", values="v").reindex(close.index)
+    jump = (close / close.shift(1)).pipe(lambda r: (r > 4) | (r < 0.25))
+    for c in close.columns[jump.any()]:
+        close.loc[: jump.index[jump[c]][-1], c] = float("nan")
+    return close, close * vol
+
+
+@router.get("/rotation")
+def rotation_view(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """Which industries are ahead of the market and which lag, over five years: relative strength over 1, 3, 6 and 12 months, a phase (leading, weakening, improving, lagging), the history by quarter
+    and year, and a plain-words summary. From split-adjusted closes of the stocks that have an industry; worked out once per bar day and kept on the app."""
+    now = _st(request).clock.now()
+    day = now.astimezone(IST).date()
+    latest = conn.execute(
+        "SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM bar_1d WHERE source='kite'"
+    ).fetchone()
+    cache = request.app.state.__dict__.setdefault("rotation_cache", {})
+    key = (None if latest is None else latest[0], day)
+    if (
+        cache.get("key") == key
+    ):  # ponytail: no lock, two first requests may both compute; harmless, same answer
+        return cast("dict[str, Any]", cache["value"])
+    sector_of = sectors_data.sectors_on(conn, day)
+    empty: dict[str, Any] = {"as_of": None, "industries": [], "skipped": [], "summary": None}
+    if not sector_of:
+        return empty
+    close, traded = _rotation_panel(conn, list(sector_of))
+    out = industry_trend.analyse(close, traded, sector_of)
+    value = empty if out is None else {**out, "summary": industry_trend.summarise(out)}
+    cache.update(key=key, value=value)
+    return value
 
 
 NOTES_TTL = timedelta(seconds=60)
