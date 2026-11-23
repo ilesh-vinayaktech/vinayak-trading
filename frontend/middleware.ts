@@ -7,12 +7,10 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (isPublicPath(pathname) || req.cookies.has("session") || req.cookies.has("__Host-session")) return NextResponse.next();
   // behind the reverse proxy Next would build the redirect from its own bind address (localhost:3000): use the proxy's host and scheme
-  const url = req.nextUrl.clone();
   const host = req.headers.get("host");
-  if (host) {
-    url.host = host;
-    url.protocol = req.headers.get("x-forwarded-proto") ?? url.protocol;
-  }
+  const url = host
+    ? new URL(`${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${host}`)
+    : req.nextUrl.clone();
   url.pathname = "/login";
   url.search = `?next=${encodeURIComponent(pathname + search)}`;
   return NextResponse.redirect(url);
