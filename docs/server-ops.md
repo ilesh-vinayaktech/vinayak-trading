@@ -58,6 +58,17 @@ Code travels with `deploy_server.sh`. **Data does not**: the server's database a
 copy a development dump over it (that would replace the server's newer rows). If you ever need to, the procedure is `docs/deploy-prod.md` section 7
 (restore with `timescaledb_pre_restore()` / `post_restore()`); take a server dump first (`uv run python scripts/run_job.py db-backup`).
 
+**Backups and disk.** The server disk is 150 GB and shared with other apps; the database volume is about 25 GB, the lake 12 GB and the swap 8 GB. A
+dump is about 6 GB, so `.env` on the server sets `ALGO_BACKUP_KEEP_DAYS=1`: the nightly `db-backup` (23:00 IST) keeps only the two newest dumps
+(the job default is 14 days; the variable overrides it). Keep a copy OFF the server by pulling it from the development machine when you want one
+(there is deliberately no timer on the development machine):
+
+```bash
+rsync -a --ignore-existing hyperhr:/home/algo/Work/trading/data/backups/ data/backups-prod/
+```
+
+Watch the disk: `ssh hyperhr 'df -h /'` (the `disk-check` job alerts at 90%, and `/health` in Telegram shows it).
+
 Copy one-off raw files from the development lake (add-only, never overwrites):
 `rsync -a --ignore-existing --chown=algo:algo data/lake/ hyperhr:/home/algo/Work/trading/data/lake/`
 
@@ -98,7 +109,26 @@ Paper trading timers (`paper-run`, `paper-orders`, `paper-reconcile`) are enable
 - **Login redirects to localhost:3000**: `middleware.ts` builds the redirect from the proxy's `Host` and `X-Forwarded-Proto`; nginx must keep sending both.
 - **Out of memory**: swap is `/swapfile` (8 GB, `swapon --show`). Check `free -h`; the study worker and a frontend build are the big users.
 
-## 8. The server around the app
+## 8. The Telegram bot (what you can type)
+
+Connect once from the console (Account, Security, Connect Telegram). Then, in the chat (the buttons under the message box send the same commands):
+
+| Command | What it does |
+|---|---|
+| `/orders` | each order waiting for you, with **Approve / Reject** buttons, then a count and today's fills |
+| `/quote RELIANCE` | one decision card: price, returns, trend, activity, value, quality, growth, holders, swing score, rise odds, hold signal, coming events, news |
+| `/watch` | your watchlist with today's move and the move since you added each stock |
+| `/watch RELIANCE TCS` | add one or more stocks (the same watchlist as the console) |
+| `/unwatch RELIANCE` | remove a stock |
+| `/signals` | the latest day's top rise-odds picks (a ranking, not a promise) |
+| `/status`, `/pnl`, `/positions` | orders waiting; profit and loss; open positions |
+| `/health` | operator chat only: feed, Kite session, failing jobs, processes, studies, disk, memory |
+| `/stop` | disconnect |
+
+Approving from the chat runs the same risk checks and order path as the console and is audited; a real-money (LIVE) order is never decided from a chat.
+The bot also sends a morning brief (08:58 IST on trading days) and an after-close summary. If it goes quiet: `journalctl --user -u algo-bot -n 20`.
+
+## 9. The server around the app
 
 - The box is shared: nginx also serves other sites, a host PostgreSQL listens on 5432, Kafka and imgproxy run in docker. Do not touch those; the app
   only uses ports 3000, 8000 and 5433 on loopback and one nginx site file.
