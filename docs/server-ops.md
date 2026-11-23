@@ -101,6 +101,12 @@ Paper trading timers (`paper-run`, `paper-orders`, `paper-reconcile`) are enable
 
 - **Every job failed with "No such file or directory: 'uv'"**: the job unit had no `~/.local/bin` on PATH. Fixed in `src/algo/jobs/registry.py` and
   covered by a test; if it ever returns, rerun `uv run python scripts/install_job_timers.py && systemctl --user daemon-reload`.
+- **"N headlines have waited over 30 min for the Laya model" (`live-data-check`)**: the headline scorer is not set up on the server. One-time setup, as `algo`:
+  `cd ~/Work/trading/tools/laya && npm install`, then once by hand `echo '[{"id":"a","text":"Nifty hits a record high"}]' | node score.mjs` (downloads the 1.6 GB model
+  into `~/.cache/receptron-laya`, needs about 2 GB of memory, a few minutes), then `systemctl --user start algo-job@news-feed.service` to score the waiting headlines.
+  Done on 2026-11-23. `rsync` does not carry `node_modules` or the model, so a rebuilt server needs this again.
+- **"GIFT Nifty's 08:45 reading is not in" (`live-data-check`)**: the `ingest_global` job had not run that morning (for example the server was not up yet at 08:45).
+  It reads the real 08:45 minute candle from Kite, so it can be filled afterwards: `uv run python scripts/ingest_global.py gift` (needs the day's Kite connection; safe to repeat).
 - **Feed not running mid-day** (for example after a server reboot or a late start): `systemctl --user start algo-feed`, then fill today's holes
   from Kite: `uv run python scripts/backfill_live_bars_today.py` (about 15 minutes) and `uv run python scripts/load_index_minutes.py --days 0`.
   Both are safe to repeat and never overwrite a complete minute.
