@@ -11,6 +11,7 @@ import type { LiveQuote, PaperSummary } from "@/lib/schemas";
 import { PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
 import { HOLD_HEADER, HoldText, useHoldSignal } from "@/components/market/HoldCell";
+import { ManualHoldingsPanel } from "@/components/paper/ManualHoldingsPanel";
 import { useVenue } from "@/lib/venue";
 
 const sign = (s: string) => (s.startsWith("-") ? "bad" : /^0(\.0+)?$/.test(s) ? undefined : "good");
@@ -77,6 +78,7 @@ export function Overview({ showPositions = true }: { showPositions?: boolean }) 
               <DataTable caption="Positions" columns={columns(quotes, rise, hold)} rows={d.positions} rowKey={(p) => String(p.instrument_id)} empty={<EmptyState icon="chart" title="No positions yet">Positions appear once an approved order fills.</EmptyState>} />
             </Panel>
           ) : null}
+          {mode === "live" ? <ManualHoldingsPanel /> : null}
         </>
       ) : null}
     </div>

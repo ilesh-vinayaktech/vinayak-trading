@@ -47,6 +47,25 @@ describe("IndustriesPanel", () => {
     expect(screen.getByText("3 of 25")).toBeInTheDocument();
     expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(2); // Realty: no P/E or ROE median
     expect(screen.getByText(/no edge in ranking stocks on fundamentals/)).toBeInTheDocument();
+    expect(screen.getByTestId("industry-summary")).toHaveTextContent(/too few industries/i); // two industries are not enough to colour or rank
+    expect(screen.getAllByText(/^Mixed \(0\)$/)).toHaveLength(2); // and every row stays neutral
+  });
+
+  it("colours the better third green and the worse third red, flips P/E, and writes the summary", async () => {
+    const mk = (name: string, i: number) => ({
+      ...DATA.industries[0]!, name,
+      fundamentals: { ...DATA.industries[0]!.fundamentals, pe: { median: 40 - i * 5, n: 20 }, roe: { median: 5 + i * 5, n: 20 }, profit_growth_ttm: { median: i * 4, n: 20 }, revenue_growth_ttm: { median: i * 2, n: 20 }, delivery_vs_avg: { median: 1 + i * 0.1, n: 20 }, fii_change: { median: i - 3, n: 20 }, dii_change: { median: i - 3, n: 20 } },
+    });
+    backend({ as_of: "2026-11-17", industries: ["Aa", "Bb", "Cc", "Dd", "Ee", "Ff"].map(mk) });
+    mount();
+    fireEvent.click(await screen.findByRole("tab", { name: "Fundamentals and flows" }));
+    const best = (await screen.findByRole("rowheader", { name: "Ff" })).closest("tr") as HTMLElement;
+    const worst = screen.getByRole("rowheader", { name: "Aa" }).closest("tr") as HTMLElement;
+    expect(best.querySelectorAll("td.bg-emerald-100").length).toBeGreaterThanOrEqual(6); // cheap P/E (index 5 has the lowest P/E) and high everything else
+    expect(worst.querySelectorAll("td.bg-red-100").length).toBeGreaterThanOrEqual(6);
+    expect(best).toHaveTextContent("Mostly green");
+    expect(worst).toHaveTextContent("Mostly red");
+    expect(screen.getByTestId("industry-summary")).toHaveTextContent(/Strongest: .*Weakest: .*Cheapest on P\/E: Ff/);
   });
 
   it("says so when there is no data, and when loading fails", async () => {

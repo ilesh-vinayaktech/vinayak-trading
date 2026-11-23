@@ -300,6 +300,17 @@ describe("the live account on the same page", () => {
     await waitFor(() => expect(calls.some((c) => c.path === "/api/paper/account" && c.query === "?mode=live")).toBe(true));
     await waitFor(() => expect(calls.some((c) => c.path === "/api/paper/summary" && c.query === "?mode=live")).toBe(true));
   });
+  it("shows the shares bought by hand in the Kite app on the live Overview only, never on paper", async () => {
+    const kite = { state: "ok", message: null, read_at: "2026-11-23T10:00:00Z", kite_user_id: "AB1234", cash: "18", holdings: [{ symbol: "TANLA", instrument_id: 7, quantity: "100", unsettled: "0", average_price: "100", last_price: "120", value: "12000", pnl: "2000", platform_qty: "0", outside_qty: "100" }], positions: [], totals: { holdings_value: "12000", holdings_pnl: "2000" } };
+    backend(ready({}, { "GET /api/paper/live-status": LIVE_STATUS, "GET /api/kite/account": kite }));
+    mount();
+    await screen.findByRole("heading", { name: "Trading (paper)" });
+    expect(screen.queryByText("Shares you bought yourself (outside the platform)")).toBeNull();
+    expect(calls.some((c) => c.path === "/api/kite/account")).toBe(false); // paper never asks Kite
+    fireEvent.click(await liveTab());
+    expect(await screen.findByText("Shares you bought yourself (outside the platform)")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Open TANLA" })).toBeInTheDocument();
+  });
   it("says why live cannot run and whether the live process is alive", async () => {
     backend(ready({ mode: "LIVE" }, { "GET /api/paper/live-status": LIVE_STATUS }));
     mount();

@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/DataTable";
 import { Panel, Tabs } from "@/components/ui/Layout";
 import { api } from "@/lib/api/client";
 import type { Industries } from "@/lib/schemas";
+import { overall, summarise, toRows, tone, type Col, type Row } from "@/components/market/industryFundamentals";
 import { useState } from "react";
 
 const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v)}%`);
@@ -20,14 +21,19 @@ const signed = (m: { median: number | null; n: number }, d = 1, unit = "") => (m
 
 /** The money-and-business view of each group: value, quality, growth, delivery and who is buying. Medians over the stocks that have the figure; a dash where fewer than 5 do. */
 function Fundamentals({ groups }: { groups: Group[] }) {
+  const rows = toRows(groups);
+  const cell = (r: Row, c: Col) => (tone(r, c, rows) === "good" ? "bg-emerald-100 text-emerald-900" : tone(r, c, rows) === "bad" ? "bg-red-100 text-red-900" : "");
+  const PILL = { "Mostly green": "bg-emerald-200 text-emerald-900", Mixed: "bg-slate-100 text-ink-soft", "Mostly red": "bg-red-200 text-red-900" } as const;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[820px] text-left text-sm">
+      <p className="px-3 pt-2 text-sm" data-testid="industry-summary">{summarise(rows)}</p>
+      <p className="px-3 pb-1 text-xs text-ink-soft"><span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">Green</span> is in the better third of industries for that column, <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-900">red</span> the worse third (for P/E lower is better). Overall counts greens minus reds.</p>
+      <table className="w-full min-w-[900px] text-left text-sm">
         <caption className="sr-only">Industry fundamentals and flows, best average score first</caption>
         <thead className="border-b border-line text-xs text-ink-soft">
           <tr>
             <th scope="col" className="px-3 py-2">Industry</th>
-            <th scope="col" className="px-2 text-right" title="Median price to earnings">P/E</th>
+            <th scope="col" className="px-2 text-right" title="Median price to earnings. Lower is cheaper.">P/E</th>
             <th scope="col" className="px-2 text-right" title="Median return on equity">ROE</th>
             <th scope="col" className="px-2 text-right" title="Median profit growth, trailing twelve months">Profit growth</th>
             <th scope="col" className="px-2 text-right" title="Median revenue growth, trailing twelve months">Revenue growth</th>
@@ -35,25 +41,30 @@ function Fundamentals({ groups }: { groups: Group[] }) {
             <th scope="col" className="px-2 text-right" title="Median change in the foreign institutions' holding, last quarter, in points">FII change</th>
             <th scope="col" className="px-2 text-right" title="Median change in the domestic institutions' holding, last quarter, in points">DII change</th>
             <th scope="col" className="px-2 text-right" title="Stocks where insiders bought in the last 90 days">Insider buying</th>
+            <th scope="col" className="px-2">Overall</th>
           </tr>
         </thead>
         <tbody>
-          {groups.map((g) => (
-            <tr key={g.name} className="border-b border-line last:border-0">
-              <th scope="row" className="px-3 py-1.5 font-medium">{g.name}</th>
-              <td className="px-2 text-right tabular-nums">{med(g.fundamentals.pe, 1)}</td>
-              <td className="px-2 text-right tabular-nums">{med(g.fundamentals.roe, 1, "%")}</td>
-              <td className="px-2 text-right tabular-nums">{signed(g.fundamentals.profit_growth_ttm, 0, "%")}</td>
-              <td className="px-2 text-right tabular-nums">{signed(g.fundamentals.revenue_growth_ttm, 0, "%")}</td>
-              <td className="px-2 text-right tabular-nums">{med(g.fundamentals.delivery_vs_avg, 2, "×")}</td>
-              <td className="px-2 text-right tabular-nums">{signed(g.fundamentals.fii_change, 2)}</td>
-              <td className="px-2 text-right tabular-nums">{signed(g.fundamentals.dii_change, 2)}</td>
-              <td className="px-2 text-right tabular-nums" title={`${g.fundamentals.insider_buying.buys} buys`}>{g.fundamentals.insider_buying.stocks} of {g.stocks}</td>
-            </tr>
-          ))}
+          {groups.map((g, i) => {
+            const r = rows[i] as Row, o = overall(r, rows);
+            return (
+              <tr key={g.name} className="border-b border-line last:border-0">
+                <th scope="row" className="px-3 py-1.5 font-medium">{g.name}</th>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "pe")}`}>{med(g.fundamentals.pe, 1)}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "roe")}`}>{med(g.fundamentals.roe, 1, "%")}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "profit")}`}>{signed(g.fundamentals.profit_growth_ttm, 0, "%")}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "revenue")}`}>{signed(g.fundamentals.revenue_growth_ttm, 0, "%")}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "delivery")}`}>{med(g.fundamentals.delivery_vs_avg, 2, "×")}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "fii")}`}>{signed(g.fundamentals.fii_change, 2)}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "dii")}`}>{signed(g.fundamentals.dii_change, 2)}</td>
+                <td className={`px-2 text-right tabular-nums ${cell(r, "buys")}`} title={`${g.fundamentals.insider_buying.buys} buys`}>{g.fundamentals.insider_buying.stocks} of {g.stocks}</td>
+                <td className="px-2"><span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${PILL[o.label]}`}>{o.label} ({o.score > 0 ? "+" : ""}{o.score})</span></td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
-      <p className="px-3 py-2 text-xs text-ink-faint">Medians over the stocks that have the figure; a dash means fewer than 5 do. These describe the industry today. Our own tests found no edge in ranking stocks on fundamentals, so read them as context for a decision, not as a signal.</p>
+      <p className="px-3 py-2 text-xs text-ink-faint">Medians over the stocks that have the figure; a dash means fewer than 5 do. Colours compare industries with each other today, they do not say a sector will rise: our own tests found no edge in ranking stocks on fundamentals, so read them as context for a decision, not as a signal.</p>
     </div>
   );
 }
