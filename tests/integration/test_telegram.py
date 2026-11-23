@@ -385,3 +385,29 @@ def test_signals_lists_the_latest_days_top_rise_odds_and_says_when_there_are_non
     )
     out = telegram.handle(conn, 111, "/signals", NOW)
     assert "20 Nov" in out and "1. AAA 62%" in out and "not a promise" in out
+
+
+def test_health_is_for_the_operator_chat_only_and_reports_feed_kite_jobs_and_disk(env, monkeypatch):
+    conn, (a, b), _ = env
+    link(conn, a, 111)
+    link(conn, b, 222)
+    monkeypatch.setenv("ALGO_TELEGRAM_CHAT", "111")
+    assert "operator" in telegram.handle(conn, 222, "/health", NOW)
+    conn.execute(
+        "INSERT INTO feed_status (feed_id, state, detail, subscribed, last_tick_at, last_bar_at, ticks_total, bars_total, bad_frames, late_ticks, updated_at)"
+        " VALUES (1,'CONNECTED','ok',2601,%s,%s,10,5,0,0,%s)",
+        (NOW - timedelta(seconds=30), NOW - timedelta(seconds=70), NOW),
+    )
+    conn.execute(
+        "INSERT INTO job_run (job, started_at, finished_at, status, attempts, detail) VALUES ('news-feed', %s, %s, 'failed', 3, 'boom')",
+        (NOW - timedelta(hours=1), NOW - timedelta(hours=1)),
+    )
+    conn.execute(
+        "INSERT INTO job_run (job, started_at, finished_at, status, attempts, detail) VALUES ('old-job', %s, %s, 'failed', 3, 'x')",
+        (NOW - timedelta(days=3), NOW - timedelta(days=3)),
+    )
+    out = telegram.handle(conn, 111, "/health", NOW)
+    assert "Feed: CONNECTED, 2601 instruments, last tick 30 s ago, last bar 1 min ago" in out
+    assert "Kite: not connected" in out
+    assert "Jobs: 1 failed in the last 24 h (news-feed)" in out  # the 3-day-old failure is not news
+    assert "Disk:" in out and "free" in out

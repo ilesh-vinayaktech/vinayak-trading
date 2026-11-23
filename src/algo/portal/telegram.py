@@ -8,6 +8,8 @@ Alerts (`sweep`) are read from `paper_order` for accounts the user owns and reco
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -344,6 +346,81 @@ def send_orders(
     send(chat, f"{waiting}. Filled today: {filled[0] if filled else 0}.")
 
 
+def _ago(now: datetime, t: datetime | None) -> str:
+    if t is None:
+        return "never"
+    secs = int((now - t).total_seconds())
+    return (
+        f"{secs} s ago"
+        if secs < 60
+        else f"{secs // 60} min ago"
+        if secs < 3600
+        else f"{secs // 3600} h ago"
+    )
+
+
+def health_text(conn: psycopg.Connection, now: datetime) -> str:
+    """The operator's one-screen view: live feed, Kite session, jobs whose latest run failed, processes, studies, disk and memory."""
+    ist = market_calendar.IST
+    out = []
+    f = conn.execute(
+        "SELECT state, subscribed, last_tick_at, last_bar_at FROM feed_status WHERE feed_id=1"
+    ).fetchone()
+    out.append(
+        "Feed: no status yet."
+        if f is None
+        else f"Feed: {f[0]}, {f[1]} instruments, last tick {_ago(now, f[2])}, last bar {_ago(now, f[3])}."
+    )
+    k = conn.execute(
+        "SELECT token_expires_at FROM portal_kite_connection WHERE is_system AND access_token_enc IS NOT NULL"
+    ).fetchone()
+    if k is None:
+        out.append("Kite: not connected. Connect on the console's Kite page.")
+    elif k[0] <= now:
+        out.append("Kite: token expired. Connect again on the console's Kite page.")
+    else:
+        out.append(f"Kite: connected until {k[0].astimezone(ist):%d %b %H:%M} IST.")
+    failed = [
+        r[0]
+        for r in conn.execute(
+            "SELECT job FROM (SELECT DISTINCT ON (job) job, status FROM job_run WHERE started_at > %s ORDER BY job, started_at DESC) x"
+            " WHERE status='failed' ORDER BY job",
+            (now - timedelta(hours=24),),
+        ).fetchall()
+    ]
+    out.append(
+        f"Jobs: {len(failed)} failed in the last 24 h ({', '.join(failed)})"
+        if failed
+        else "Jobs: none failed in the last 24 h."
+    )
+    procs = conn.execute(
+        "SELECT process, state, beat_at FROM process_heartbeat ORDER BY process"
+    ).fetchall()
+    if procs:
+        out.append(
+            "Processes: " + ", ".join(f"{p} {st} ({_ago(now, at)})" for p, st, at in procs) + "."
+        )
+    studies: dict[str, int] = dict(
+        conn.execute(
+            "SELECT status, count(*) FROM study_run WHERE status IN ('RUNNING','QUEUED') GROUP BY status"
+        ).fetchall()
+    )
+    out.append(f"Studies: {studies.get('RUNNING', 0)} running, {studies.get('QUEUED', 0)} queued.")
+    du = shutil.disk_usage(".")
+    out.append(f"Disk: {du.free / 1e9:,.0f} GB free of {du.total / 1e9:,.0f} GB.")
+    try:
+        mem = {
+            ln.split(":")[0]: int(ln.split()[1])
+            for ln in open("/proc/meminfo").read().splitlines()  # noqa: SIM115
+        }
+        out.append(
+            f"Memory: {mem['MemAvailable'] / 1e6:.1f} GB available, swap {(mem['SwapTotal'] - mem['SwapFree']) / 1e6:.1f} GB used."
+        )
+    except (OSError, KeyError, ValueError):  # not Linux: leave memory out
+        pass
+    return "\n".join(out)
+
+
 def decide(conn: psycopg.Connection, chat_id: int, data: str, now: datetime) -> str:
     """A tap on Approve or Reject: the same `orders` path (risk checks, paper OMS) and audit as the portal; the reply says what happened.
     Only the account's owner can decide, and a real-money (LIVE) order is never decided from a chat."""
@@ -452,6 +529,10 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
             (who[0],),
         ).fetchone()
         return f"Connected as {who[1]}. Orders waiting for your approval: {n[0] if n else 0}."
+    if cmd == "/health":
+        if os.environ.get("ALGO_TELEGRAM_CHAT") != str(chat_id):
+            return "This command is for the operator only."
+        return health_text(conn, now)
     if cmd == "/quote":
         return (
             quote_text(conn, arg.strip().split(" ")[0])
