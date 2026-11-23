@@ -94,9 +94,11 @@ JOBS: tuple[Job, ...] = (
     ),
     Job(
         "paper-run",
-        f"{WEEKDAYS} *-*-* 21:30 Asia/Kolkata",
+        f"{WEEKDAYS} *-*-* 22:30 Asia/Kolkata",
         ((*_PY, "scripts/run_paper.py", "--db", "{db}", "--sandbox"),),
-        "The evening decision for every enabled paper account on the newest session, each strategy in its sandboxed worker (after the data jobs and checks; a run that cannot decide, or errors, alerts; a strategy that breaks a rule is halted and paused); proposals wait for the owner's approval",
+        "The evening decision for every enabled paper account on the newest session, each strategy in its sandboxed worker (after the data jobs and checks, and after market-zone (21:45), which builds the rise-odds, rise-tilt, hold and momentum signals some strategies decide on; a slow market-zone is waited for: three more tries, 15 minutes apart, and a day already decided is never decided twice; a run that cannot decide, or errors, alerts; a strategy that breaks a rule is halted and paused); proposals wait for the owner's approval",
+        retries=3,
+        retry_wait_s=900,
     ),
     Job(
         "paper-orders",

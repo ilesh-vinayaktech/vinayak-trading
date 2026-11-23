@@ -68,3 +68,23 @@ def test_the_nightly_dump_keeps_14_days_unless_the_server_says_fewer():
         today="2026-11-23", db="x"
     )  # the runner formats every argument: the shell's ${...} must survive that
     assert "-mtime +${ALGO_BACKUP_KEEP_DAYS:-14} -delete" in cmd and "-mtime +14" not in cmd
+
+
+def _clock_minutes(calendar):
+    import re
+
+    h, m = re.search(r"(\d\d):(\d\d) Asia/Kolkata", calendar).groups()
+    return int(h) * 60 + int(m)
+
+
+def test_the_evening_paper_decision_waits_for_the_signals_it_decides_on():
+    """2026-11-23: paper-run ran at 21:30 and market-zone, which builds the rise-odds, rise-tilt, hold and momentum signals some strategies decide on, at 21:45. The rise-tilt account therefore errored
+    ('no rise odds scores') every night and the whole job alerted."""
+    by = {j.name: j for j in JOBS}
+    assert (
+        _clock_minutes(by["paper-run"].calendar) >= _clock_minutes(by["market-zone"].calendar) + 30
+    )
+    assert (
+        by["paper-run"].retries >= 2
+    )  # a slow market-zone (a model retrain takes minutes) must not become an alert: the run waits and tries again
+    assert by["paper-run"].retry_wait_s >= 600
