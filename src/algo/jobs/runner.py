@@ -13,8 +13,9 @@ import json
 import os
 import subprocess
 import time
+import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -86,24 +87,66 @@ def _feed_ok(session_ok: Callable[[datetime], bool] | None, now: datetime) -> bo
         return False
 
 
-def telegram_alert(env: Mapping[str, str]) -> Alert:
-    """Telegram if ALGO_TELEGRAM_TOKEN and ALGO_TELEGRAM_CHAT are set; otherwise the text goes to stderr (journal)."""
-    token, chat = env.get("ALGO_TELEGRAM_TOKEN"), env.get("ALGO_TELEGRAM_CHAT")
+def _operator_chats(env: Mapping[str, str]) -> list[str]:
+    """Every active admin's linked chat (from the database) plus the hand-set ALGO_TELEGRAM_CHAT. An alert about the database being down must still go out, so with no answer from it the hand-set chat is all there is."""
+    url = env.get("ALGO_DB_URL")
+    if url:
+        try:
+            import psycopg
+
+            from algo.portal import telegram
+
+            with psycopg.connect(
+                url, connect_timeout=5, options="-c default_transaction_read_only=on"
+            ) as conn:
+                return [str(c) for c in telegram.operator_chats(conn, env)]
+        except Exception:  # noqa: BLE001  any failure here must not stop the alert
+            pass
+    chat, own_id = (
+        env.get("ALGO_TELEGRAM_CHAT", ""),
+        env.get("ALGO_TELEGRAM_TOKEN", "").split(":")[0],
+    )
+    return [chat] if chat and chat != own_id else []
+
+
+def telegram_alert(
+    env: Mapping[str, str], *, chats: Callable[[], Sequence[int | str]] | None = None
+) -> Alert:
+    """Telegram to every active admin who linked their chat (and to ALGO_TELEGRAM_CHAT if set) when ALGO_TELEGRAM_TOKEN is set; otherwise, or with nobody to tell, the text goes to stdout (journal).
+    A chat Telegram refuses is reported with Telegram's own reason and does not stop the others. `chats` replaces the lookup (tests)."""
+    token = env.get("ALGO_TELEGRAM_TOKEN")
 
     def send(text: str) -> None:
-        if not (token and chat):
+        who = (
+            [str(c) for c in chats()]
+            if chats is not None
+            else _operator_chats(env)
+            if token
+            else []
+        )
+        if not (token and who):
             print(f"ALERT: {text}", flush=True)
             return
-        body = json.dumps({"chat_id": chat, "text": text}).encode()
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            body,
-            {"Content-Type": "application/json"},
-        )
-        try:
-            urllib.request.urlopen(req, timeout=20).read()  # noqa: S310 (fixed https URL)
-        except OSError as e:  # an alert that cannot be sent must not hide the job result
-            print(f"ALERT (telegram failed: {e}): {text}", flush=True)
+        refused = []
+        for chat in who:
+            body = json.dumps({"chat_id": chat, "text": text}).encode()
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                body,
+                {"Content-Type": "application/json"},
+            )
+            try:
+                urllib.request.urlopen(req, timeout=20).read()  # noqa: S310 (fixed https URL)
+            except urllib.error.HTTPError as e:
+                try:
+                    why = json.loads(e.read() or b"{}").get("description") or str(e)
+                except ValueError:
+                    why = str(e)
+                refused.append(f"chat {chat}: {why}")
+            except OSError as e:  # an alert that cannot be sent must not hide the job result
+                refused.append(f"chat {chat}: {e}")
+        if refused:
+            print(f"ALERT (telegram failed: {'; '.join(refused)}): {text}", flush=True)
 
     return send
 

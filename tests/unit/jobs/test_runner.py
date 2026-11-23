@@ -198,3 +198,78 @@ def test_a_feed_check_that_breaks_counts_as_no_session_not_as_a_crash(tmp_path):
     job = Job("k", "x", (("a.py",),), "d", needs_kite=True)
     rc, alerts, _, _ = go(job, [], tmp_path, session_ok=broken)
     assert rc == EX_SKIP and "no valid Kite session" in alerts[0]
+
+
+def test_the_alert_reaches_every_recipient_and_one_refusal_does_not_stop_the_others(
+    monkeypatch, capsys
+):
+    import io
+    import json
+    import urllib.error
+
+    from algo.jobs import runner
+
+    sent = []
+
+    def fake(req, timeout):
+        chat = json.loads(req.data)["chat_id"]
+        if chat == "2":
+            raise urllib.error.HTTPError(
+                req.full_url,
+                403,
+                "Forbidden",
+                {},
+                io.BytesIO(
+                    b'{"ok":false,"description":"Forbidden: the bot can\'t send messages to the bot"}'
+                ),
+            )
+        sent.append(chat)
+
+        class R:
+            def read(self):
+                return b""
+
+        return R()
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", fake)
+    runner.telegram_alert({"ALGO_TELEGRAM_TOKEN": "t"}, chats=lambda: [1, 2, 3])("job x failed")
+    assert sent == ["1", "3"]  # the refused one did not stop the third
+    out = capsys.readouterr().out
+    assert (
+        "telegram failed" in out
+        and "chat 2" in out
+        and "the bot can't send messages to the bot" in out
+    )  # Telegram's own reason, not just '403'
+    assert "job x failed" in out  # and the alert text still reaches the journal
+
+
+def test_with_no_recipient_or_no_token_the_alert_goes_to_the_journal(capsys):
+    from algo.jobs import runner
+
+    runner.telegram_alert({"ALGO_TELEGRAM_TOKEN": "t"}, chats=lambda: [])("nobody")
+    runner.telegram_alert({}, chats=lambda: [1])("no token")
+    out = capsys.readouterr().out
+    assert "ALERT: nobody" in out and "ALERT: no token" in out
+
+
+def test_when_the_database_cannot_be_asked_the_hand_set_chat_is_used(monkeypatch):
+    from algo.jobs import runner
+
+    seen = []
+
+    class R:
+        def read(self):
+            return b""
+
+    monkeypatch.setattr(
+        runner.urllib.request, "urlopen", lambda req, timeout: seen.append(req.data) or R()
+    )
+    env = {
+        "ALGO_TELEGRAM_TOKEN": "t",
+        "ALGO_TELEGRAM_CHAT": "c",
+        "ALGO_DB_URL": "postgresql://nobody@127.0.0.1:1/none",
+    }
+    runner.telegram_alert(env)(
+        "db down"
+    )  # an alert about the database being down must still go out
+    assert b'"chat_id": "c"' in seen[0]

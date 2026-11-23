@@ -802,3 +802,74 @@ def test_a_long_reply_is_split_into_messages_telegram_accepts():
     parts = telegram.message_chunks(text)
     assert len(parts) > 1 and all(len(p) <= 4000 for p in parts)
     assert "\n".join(parts) == text
+
+
+def test_the_operator_chats_are_the_linked_chats_of_every_active_admin_without_any_setting(
+    env, monkeypatch
+):
+    conn, (trader, _), _ = env
+    clock = SimClock(NOW)
+    boss = add_user(conn, clock, "ADMIN", "boss@example.com")
+    second = add_user(conn, clock, "ADMIN", "second@example.com")
+    gone = add_user(conn, clock, "ADMIN", "gone@example.com")
+    add_user(conn, clock, "ADMIN", "unlinked@example.com")
+    link(conn, trader, 111)  # a trader's chat is never an operator chat
+    link(conn, boss, 900)
+    link(conn, second, 901)
+    link(conn, gone, 902)
+    conn.execute("UPDATE portal_user SET status='SUSPENDED' WHERE user_id=%s", (gone,))
+    monkeypatch.delenv("ALGO_TELEGRAM_CHAT", raising=False)
+    assert telegram.operator_chats(conn) == [
+        900,
+        901,
+    ]  # an admin who left, or never linked, is not there
+    assert telegram.is_operator(conn, 900) and telegram.is_operator(conn, 901)
+    assert not telegram.is_operator(conn, 111) and not telegram.is_operator(conn, 902)
+
+
+def test_a_chat_set_by_hand_is_an_extra_but_the_bots_own_id_never_is(env, monkeypatch):
+    """2026-11-23: ALGO_TELEGRAM_CHAT held the bot's own id (the number at the front of its token) and every job alert was refused."""
+    conn, (trader, _), _ = env
+    boss = add_user(conn, SimClock(NOW), "ADMIN", "boss@example.com")
+    link(conn, boss, 900)
+    monkeypatch.setenv("ALGO_TELEGRAM_TOKEN", "777000:AAEXAMPLE")
+    monkeypatch.setenv("ALGO_TELEGRAM_CHAT", "555")
+    assert telegram.operator_chats(conn) == [900, 555]
+    monkeypatch.setenv("ALGO_TELEGRAM_CHAT", "900")
+    assert telegram.operator_chats(conn) == [900]  # the same chat twice is one
+    monkeypatch.setenv("ALGO_TELEGRAM_CHAT", "777000")
+    assert telegram.operator_chats(conn) == [900]  # the bot itself is not a person
+    monkeypatch.setenv("ALGO_TELEGRAM_CHAT", "not-a-number")
+    assert telegram.operator_chats(conn) == [900]
+
+
+def test_health_works_for_a_linked_admin_and_not_for_anyone_else_with_no_setting(env, monkeypatch):
+    conn, (trader, _), _ = env
+    boss = add_user(conn, SimClock(NOW), "ADMIN", "boss@example.com")
+    link(conn, boss, 900)
+    link(conn, trader, 111)
+    monkeypatch.delenv("ALGO_TELEGRAM_CHAT", raising=False)
+    assert "operator" in telegram.handle(conn, 111, "/health", NOW)
+    assert "operator" not in telegram.handle(conn, 900, "/health", NOW)
+
+
+def test_the_job_alert_goes_to_each_admin_found_in_the_database(env, monkeypatch, pg_url):
+    from algo.jobs import runner
+
+    conn, _, _ = env
+    boss = add_user(conn, SimClock(NOW), "ADMIN", "boss@example.com")
+    second = add_user(conn, SimClock(NOW), "ADMIN", "second@example.com")
+    link(conn, boss, 900)
+    link(conn, second, 901)
+    monkeypatch.delenv("ALGO_TELEGRAM_CHAT", raising=False)
+    seen = []
+
+    class R:
+        def read(self):
+            return b""
+
+    monkeypatch.setattr(
+        runner.urllib.request, "urlopen", lambda req, timeout: seen.append(req.data) or R()
+    )
+    runner.telegram_alert({"ALGO_TELEGRAM_TOKEN": "t", "ALGO_DB_URL": pg_url})("job failed")
+    assert sorted(__import__("json").loads(d)["chat_id"] for d in seen) == ["900", "901"]

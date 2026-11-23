@@ -12,7 +12,7 @@ import json
 import os
 import shutil
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -107,6 +107,25 @@ def linked_user(conn: psycopg.Connection, chat_id: int) -> tuple[UUID, str] | No
         (chat_id,),
     ).fetchone()
     return None if row is None else (UUID(str(row[0])), str(row[1]))
+
+
+def operator_chats(conn: psycopg.Connection, env: Mapping[str, str] | None = None) -> list[int]:
+    """Where operator alerts go and who may use /health: the linked chat of every ACTIVE admin (a new admin is one automatically, a suspended one stops), plus ALGO_TELEGRAM_CHAT if it is set
+    to a real chat. That setting once held the bot's own id (the number at the front of its token), which Telegram refuses, so that value is ignored."""
+    env = os.environ if env is None else env
+    rows = conn.execute(
+        "SELECT t.chat_id FROM telegram_link t JOIN portal_user u USING (user_id) WHERE u.role='ADMIN' AND u.status='ACTIVE' ORDER BY u.created_at, t.chat_id"
+    ).fetchall()
+    chats = [int(r[0]) for r in rows]
+    extra = env.get("ALGO_TELEGRAM_CHAT", "").strip()
+    own_id = env.get("ALGO_TELEGRAM_TOKEN", "").split(":")[0]
+    if extra.lstrip("-").isdigit() and extra != own_id and int(extra) not in chats:
+        chats.append(int(extra))
+    return chats
+
+
+def is_operator(conn: psycopg.Connection, chat_id: int) -> bool:
+    return int(chat_id) in operator_chats(conn)
 
 
 def is_linked(conn: psycopg.Connection, user_id: UUID) -> bool:
@@ -397,6 +416,7 @@ def morning_brief(conn: psycopg.Connection, send: Send, now: datetime) -> int:
         else "GIFT Nifty 08:45 reading is not in yet."
     )
     sent = 0
+    operators = set(operator_chats(conn))
     for user_id, chat in conn.execute("SELECT user_id, chat_id FROM telegram_link").fetchall():
         waiting = conn.execute(
             "SELECT count(*) FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id WHERE a.owner_user_id=%s AND o.status='PENDING' AND o.expires_at > %s",
@@ -406,7 +426,7 @@ def morning_brief(conn: psycopg.Connection, send: Send, now: datetime) -> int:
             *head,
             f"Orders waiting for you: {waiting[0] if waiting else 0}. Tap /orders to decide.",
         ]
-        if os.environ.get("ALGO_TELEGRAM_CHAT") == str(chat):
+        if int(chat) in operators:
             lines.append(_kite_line(conn, now))
         sent += _once(conn, send, chat, f"brief:{chat}:{day}", "\n".join(lines), now)
     return sent
@@ -817,7 +837,7 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
         ).fetchone()
         return f"Connected as {who[1]}. Orders waiting for your approval: {n[0] if n else 0}."
     if cmd == "/health":
-        if os.environ.get("ALGO_TELEGRAM_CHAT") != str(chat_id):
+        if not is_operator(conn, chat_id):
             return "This command is for the operator only."
         return health_text(conn, now)
     if cmd == "/watch":
