@@ -12,7 +12,7 @@ import gzip
 import hashlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,20 @@ from algo.data.providers.kite import Candle, KiteInstrument, windows
 from algo.data.quality.checks import validity
 
 IST = ZoneInfo("Asia/Kolkata")
+CANDLE_FINAL_AFTER = time(
+    16, 0
+)  # IST: the session closes at 15:30; today's daily candle is whole (still provisional until the morning revise) from here on
+
+
+def load_end(now: datetime) -> date:
+    """The last day a daily-candle load may read: today from 16:00 IST, else yesterday. A load that starts earlier (the 09:05 revise runs for 20 minutes, across the 09:15 open) would store
+    today's unfinished candle, the evening load never overwrites a stored candle, and the day would stay wrong until the next morning's revise."""
+    if now.tzinfo is None:
+        raise ValueError("load_end needs a timezone-aware time")
+    local = now.astimezone(IST)
+    return local.date() if local.time() >= CANDLE_FINAL_AFTER else local.date() - timedelta(days=1)
+
+
 SOURCE = "kite"
 
 

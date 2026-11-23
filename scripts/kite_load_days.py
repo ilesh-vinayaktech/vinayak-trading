@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from algo.data.kite_ingest import day_work, load_days
+from algo.data.kite_ingest import day_work, load_days, load_end
 from algo.data.lake import LocalLake
 from algo.data.providers.kite import KiteClient, KiteTokenExpired
 from algo.data.providers.kite_session import load_env, load_token, urllib_http
@@ -56,7 +56,7 @@ if tok is None:
         "no valid Kite session: connect on the portal (data feed on) or run scripts/kite_login.py"
     )
 client = KiteClient(env["ZERODHA_API_KEY"], tok[0], urllib_http, min_interval=a.interval, retries=6)
-end = a.end or now.astimezone(IST).date()
+end = a.end or load_end(now)  # not today before 16:00 IST: the candle is unfinished (see load_end)
 lake = LocalLake(a.lake)
 with psycopg.connect(a.db, autocommit=True) as conn:
     work = day_work(conn)
