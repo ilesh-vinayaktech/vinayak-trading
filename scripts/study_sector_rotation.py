@@ -132,13 +132,27 @@ def verdict(r: dict[str, object]) -> tuple[bool, list[str]]:
     return all(checks.values()), [f"{'ok  ' if v else 'FAIL'} {k}" for k, v in checks.items()]
 
 
-def build_months(p, sector_of: dict[int, str], look: int) -> list[Month]:  # type: ignore[no-untyped-def]
+def build_months(  # type: ignore[no-untyped-def]
+    p,
+    sector_of: dict[int, str],
+    look: int,
+    *,
+    allowed=None,
+    first=None,
+    last=None,
+) -> list[Month]:
+    """`allowed(day)` (optional): the instrument ids that may be in the study on that signal day (point-in-time membership); `first` / `last` bound the signal days. The defaults are the original study."""
     C = p.close.to_numpy().astype("float64")
     cols = [int(c) for c in p.close.columns]
     turnover = (p.close * p.volume).rolling(20).median().to_numpy()
     idx = np.array(p.close.index, dtype="datetime64[D]")
     ind = [sector_of.get(c) for c in cols]
-    rows = [int(t) for t in month_rows(idx) if idx[t] >= FIRST_SIGNAL]
+    rows = [
+        int(t)
+        for t in month_rows(idx)
+        if idx[t] >= (first if first is not None else FIRST_SIGNAL)
+        and (last is None or idx[t] <= last)
+    ]
     out = []
     for n, t in enumerate(rows[:-1]):
         e, x = t + 1, rows[n + 1] + 1
@@ -147,9 +161,11 @@ def build_months(p, sector_of: dict[int, str], look: int) -> list[Month]:  # typ
         sig: dict[str, list[float]] = {}
         mem: dict[str, list[int]] = {}
         fwd: dict[int, float] = {}
+        ok_ids = allowed(idx[t]) if allowed is not None else None
         for j, g in enumerate(ind):
             if (
                 g is None
+                or (ok_ids is not None and cols[j] not in ok_ids)
                 or not (turnover[t, j] >= MIN_TURNOVER)
                 or not np.isfinite(C[t, j])
                 or not np.isfinite(C[t - look, j])
