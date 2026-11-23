@@ -1,5 +1,6 @@
 "use client";
 
+import { IndexStrip } from "@/components/market/IndexStrip";
 import { PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
 import { HOLD_HEADER, HoldText, useHoldSignal } from "@/components/market/HoldCell";
@@ -68,10 +69,10 @@ function Active() {
   type R = NonNullable<typeof q.data>["rows"][number];
   const cols: Column<R>[] = [
     { key: "s", header: "Stock", cell: (r) => Sym({ id: r.id, symbol: r.symbol }) },
-    { key: "live", header: "Live price", className: "text-right", hideBelow: "sm", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
+    { key: "live", header: "Live price", className: "text-right", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
     { key: "rise", header: RISE_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <RiseText odds={r.id ? rise[String(r.id)] : undefined} /> },
     { key: "hold", header: HOLD_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <HoldText signal={r.id ? hold[String(r.id)] : undefined} /> },
-    { key: "c", header: "Close", cell: (r) => inr(r.close) },
+    { key: "c", header: "Close", hideBelow: "sm", cell: (r) => inr(r.close) },
     { key: "v", header: "Volume", cell: (r) => inr(r.volume, 0) },
     { key: "t", header: "Traded value", cell: (r) => cr(r.traded_value / 1e7) },
   ];
@@ -100,10 +101,10 @@ function Delivery() {
   type R = NonNullable<typeof q.data>["rows"][number];
   const cols: Column<R>[] = [
     { key: "s", header: "Stock", cell: (r) => Sym({ id: r.id, symbol: r.symbol }) },
-    { key: "live", header: "Live price", className: "text-right", hideBelow: "sm", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
+    { key: "live", header: "Live price", className: "text-right", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
     { key: "rise", header: RISE_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <RiseText odds={r.id ? rise[String(r.id)] : undefined} /> },
     { key: "hold", header: HOLD_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <HoldText signal={r.id ? hold[String(r.id)] : undefined} /> },
-    { key: "c", header: "Close", cell: (r) => inr(r.close) },
+    { key: "c", header: "Close", hideBelow: "sm", cell: (r) => inr(r.close) },
     { key: "v", header: "Volume", hideBelow: "sm", cell: (r) => inr(r.volume, 0) },
     { key: "d", header: "Delivered", hideBelow: "sm", cell: (r) => inr(r.delivery_qty, 0) },
     { key: "p", header: "Delivery %", cell: (r) => <span className="font-medium tabular-nums">{pct(r.delivery_pct)}</span> },
@@ -135,7 +136,7 @@ function Deals() {
   const cols: Column<R>[] = [
     { key: "d", header: "Date", cell: (r) => r.date },
     { key: "s", header: "Stock", cell: (r) => Sym({ id: r.id, symbol: r.symbol }) },
-    { key: "live", header: "Live price", className: "text-right", hideBelow: "sm", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
+    { key: "live", header: "Live price", className: "text-right", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
     { key: "rise", header: RISE_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <RiseText odds={r.id ? rise[String(r.id)] : undefined} /> },
     { key: "hold", header: HOLD_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <HoldText signal={r.id ? hold[String(r.id)] : undefined} /> },
     { key: "k", header: "Kind", hideBelow: "sm", cell: (r) => r.kind },
@@ -155,7 +156,17 @@ function Deals() {
           ))}
         </select>
       </div>
-      <DataTable<R> caption="Bulk and block deals" columns={cols} rows={q.data?.rows} loading={q.isLoading} rowKey={(r) => `${r.date}${r.kind}${r.symbol}${r.client}${r.side}${r.quantity}${r.price}`} empty="No deals stored for this window." />
+      <DataTable<R> caption="Bulk and block deals" card={(r) => (
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-base">{Sym({ id: r.id, symbol: r.symbol })}<span className={`text-sm font-semibold ${r.side === "BUY" ? "text-emerald-700" : "text-red-700"}`}>{r.side}</span></span>
+            <PriceText quote={r.id ? quotes[String(r.id)] : undefined} />
+          </div>
+          <p className="text-sm">{r.client}</p>
+          <p className="text-xs text-ink-soft">{r.date} · {r.kind} · {inr(r.quantity, 0)} shares at {inr(r.price)} · {cr(r.value_cr)}</p>
+          <div className="flex flex-wrap gap-x-4 text-xs"><RiseText odds={r.id ? rise[String(r.id)] : undefined} /><HoldText signal={r.id ? hold[String(r.id)] : undefined} /></div>
+        </div>
+      )} columns={cols} rows={q.data?.rows} loading={q.isLoading} rowKey={(r) => `${r.date}${r.kind}${r.symbol}${r.client}${r.side}${r.quantity}${r.price}`} empty="No deals stored for this window." />
     </>
   );
 }
@@ -171,7 +182,7 @@ function Insider() {
   const cols: Column<R>[] = [
     { key: "at", header: "Filed", cell: (r) => day(r.broadcast_at) },
     { key: "s", header: "Stock", cell: (r) => Sym({ id: r.id, symbol: r.symbol }) },
-    { key: "live", header: "Live price", className: "text-right", hideBelow: "sm", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
+    { key: "live", header: "Live price", className: "text-right", cell: (r) => <PriceText quote={r.id ? quotes[String(r.id)] : undefined} /> },
     { key: "rise", header: RISE_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <RiseText odds={r.id ? rise[String(r.id)] : undefined} /> },
     { key: "hold", header: HOLD_HEADER, className: "text-right", hideBelow: "sm", cell: (r) => <HoldText signal={r.id ? hold[String(r.id)] : undefined} /> },
     { key: "p", header: "Person", cell: (r) => <span>{r.person} <span className="text-xs text-ink-soft">{r.category ?? ""}</span></span> },
@@ -192,7 +203,17 @@ function Insider() {
         </select>
         <span className="text-ink-soft">Counted back from the newest disclosure NSE has served.</span>
       </div>
-      <DataTable<R> caption="Insider trades" columns={cols} rows={q.data?.rows} loading={q.isLoading} rowKey={(r) => r.did} empty="No insider trades stored for this window." />
+      <DataTable<R> caption="Insider trades" card={(r) => (
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-base">{Sym({ id: r.id, symbol: r.symbol })}<span className={`text-sm font-semibold ${r.type === "Buy" ? "text-emerald-700" : r.type === "Sell" ? "text-red-700" : ""}`}>{r.type ?? "–"}</span></span>
+            <PriceText quote={r.id ? quotes[String(r.id)] : undefined} />
+          </div>
+          <p className="text-sm">{r.person} <span className="text-xs text-ink-soft">{r.category ?? ""}</span></p>
+          <p className="text-xs text-ink-soft">Filed {day(r.broadcast_at)} · {inr(r.quantity, 0)} shares{r.value && r.quantity ? ` at ${inr(r.value / r.quantity)}` : ""} · {r.value === null ? "–" : cr(r.value / 1e7)}{r.pct_after === null ? "" : ` · holding after ${signed(r.pct_after)}%`}</p>
+          <div className="flex flex-wrap gap-x-4 text-xs"><RiseText odds={r.id ? rise[String(r.id)] : undefined} /><HoldText signal={r.id ? hold[String(r.id)] : undefined} /></div>
+        </div>
+      )} columns={cols} rows={q.data?.rows} loading={q.isLoading} rowKey={(r) => r.did} empty="No insider trades stored for this window." />
     </>
   );
 }
@@ -202,6 +223,7 @@ export default function MarketIntelPage() {
   return (
     <>
       <PageHeader title="FII / DII, deals and insiders" subtitle="What institutions and insiders are doing, from NSE. Open any stock from a list to see its own smart-money page." />
+      <div className="mb-6"><IndexStrip /></div>
       <Panel
         actions={
           <Tabs<Tab>

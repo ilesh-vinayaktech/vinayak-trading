@@ -1,8 +1,8 @@
 "use client";
 
-import { PriceCell, useLiveQuotes } from "@/components/market/LivePrice";
-import { RISE_HEADER, RISE_HELP, RiseCell, useRiseOdds } from "@/components/market/RiseCell";
-import { HOLD_HEADER, HOLD_HELP, HoldCell, useHoldSignal } from "@/components/market/HoldCell";
+import { PriceCell, PriceText, useLiveQuotes } from "@/components/market/LivePrice";
+import { RISE_HEADER, RISE_HELP, RiseCell, RiseText, useRiseOdds } from "@/components/market/RiseCell";
+import { HOLD_HEADER, HOLD_HELP, HoldCell, HoldText, useHoldSignal } from "@/components/market/HoldCell";
 import { NOTE_LIMIT, NoteChips, useNotes } from "@/components/market/NoteChips";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -14,12 +14,14 @@ import { EmptyState, Skeleton } from "@/components/ui/DataTable";
 import { Panel } from "@/components/ui/Layout";
 import { buttonClass } from "@/components/ui/styles";
 import { ApiError, api } from "@/lib/api/client";
+import { useNarrow } from "@/lib/useNarrow";
 import { BASE_COLS, builderHref, decodeScreen, encodeScreen, fmt, resultsHref, type Screen } from "@/lib/screener";
 
 const OPS: Record<string, string> = { gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=", ne: "≠", between: "between" };
 
 function Results({ screen }: { screen: Screen }) {
   const router = useRouter();
+  const narrow = useNarrow();
   const meta = useQuery({ queryKey: ["screener-meta"], queryFn: api.screenerMeta, staleTime: Infinity });
   const key = encodeScreen(screen);
   const run = useQuery({
@@ -63,6 +65,39 @@ function Results({ screen }: { screen: Screen }) {
         <Panel title={`${run.data.total} stock${run.data.total === 1 ? "" : "s"} match${rows.length < run.data.total ? ` (showing ${rows.length})` : ""}`}>
           {rows.length === 0 ? (
             <EmptyState title="Nothing matches">Loosen a condition. A stock with no figure for a field never matches a condition on it.</EmptyState>
+          ) : narrow ? (
+            <div>
+              <div className="flex items-center gap-2 border-b border-line p-4">
+                <select aria-label="Sort by" value={screen.sort ?? ""} onChange={(e) => sortBy(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-sm">
+                  {screen.sort ? null : <option value="">Sort by…</option>}
+                  {cols.map((k) => <option key={k} value={k}>{byKey.get(k)?.label}</option>)}
+                </select>
+                <button type="button" aria-label={screen.descending ? "Highest first: tap for lowest first" : "Lowest first: tap for highest first"} disabled={!screen.sort} onClick={() => screen.sort && sortBy(screen.sort)} className={`${buttonClass("secondary")} h-11 w-11 shrink-0 px-0`}>{screen.descending ? "↓" : "↑"}</button>
+              </div>
+              <ul aria-label="Screen results" className="divide-y divide-line">
+                {rows.map((r) => (
+                  <li key={String(r.instrument_id)} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-base font-medium text-brand hover:underline">{r.symbol}</Link>
+                        <span className="block truncate text-xs text-ink-soft">{r.name}</span>
+                      </div>
+                      <PriceText quote={quotes[String(r.instrument_id)]} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"><RiseText odds={rise[String(r.instrument_id)]} /><HoldText signal={hold[String(r.instrument_id)]} /></div>
+                    <NoteChips notes={notes[String(r.instrument_id)]} max={2} />
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                      {cols.map((k) => (
+                        <div key={k}>
+                          <dt className="text-ink-soft">{byKey.get(k)?.label}</dt>
+                          <dd className="tabular-nums">{fmt(r[k], byKey.get(k)?.unit ?? "x")}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">

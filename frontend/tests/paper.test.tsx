@@ -807,6 +807,23 @@ describe("answering orders", () => {
     expect(waiting.getByRole("link", { name: "Open TCS" })).toHaveAttribute("href", "/data/instruments?id=11");
   });
 
+  it("on a phone shows each waiting order as a card with its strategy and live details, and Approve and Reject still decide it", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    await open();
+    expect(screen.queryByRole("table", { name: "Orders waiting for your answer" })).toBeNull();
+    const list = within(await screen.findByRole("list", { name: "Orders waiting for your answer" }));
+    await list.findByText("TCS");
+    expect(list.getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
+    expect(list.getAllByTestId("order-strategy")[0]).toHaveTextContent("by Momentum 12-1 daily");
+    expect(list.getAllByText(/entry: oversold in an uptrend/).length).toBeGreaterThan(0); // the reason is on the card, not hidden in a column
+    expect(list.getByRole("link", { name: "Open TCS" })).toHaveAttribute("href", "/data/instruments?id=11");
+    fireEvent.change(list.getByLabelText("Why not, for INFY (optional)"), { target: { value: "weak_sector" } });
+    fireEvent.click(list.getByRole("button", { name: "Reject SELL INFY" }));
+    await waitFor(() => expect(posted().find((c) => c.path === "/api/paper/orders/o2/reject")?.body).toEqual({ reason: "weak_sector" }));
+    fireEvent.click(list.getByRole("button", { name: "Approve BUY TCS" }));
+    await waitFor(() => expect(posted().some((c) => c.path === "/api/paper/orders/o1/approve")).toBe(true));
+  });
+
   it("lets the owner choose a limit price when approving, and sends a market order by default", async () => {
     await open();
     fireEvent.change(await screen.findByLabelText("Order type for TCS"), {

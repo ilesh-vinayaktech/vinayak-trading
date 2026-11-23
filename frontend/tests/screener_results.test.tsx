@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
 import ResultsPage from "@/app/screener/results/page";
@@ -66,6 +66,21 @@ describe("screener results page", () => {
     expect(nav.replace).toHaveBeenCalledWith(resultsHref({ ...SCREEN, sort: "rsi_14", descending: true }));
     fireEvent.click(screen.getByRole("button", { name: /Change, 1 day/ }));
     expect(nav.replace).toHaveBeenLastCalledWith(resultsHref({ ...SCREEN, sort: "chg_1d", descending: true }));
+  });
+
+  it("on a phone lists each match as a card with its price and figures, and sorts from a menu instead of column headers", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    mount();
+    const list = within(await screen.findByRole("list", { name: "Screen results" }));
+    expect(list.getByRole("link", { name: "TCS" })).toHaveAttribute("href", "/data/instruments?id=1");
+    expect(list.getByText("Tata Consultancy")).toBeInTheDocument();
+    expect(list.getByText("₹3,500")).toBeInTheDocument();
+    expect(list.getByText("RSI (14)")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "chg_1d" } });
+    expect(nav.replace).toHaveBeenLastCalledWith(resultsHref({ ...SCREEN, sort: "chg_1d", descending: true }));
+    fireEvent.click(screen.getByRole("button", { name: /Lowest first: tap for highest first/ })); // the screen's own order is ascending: the button reverses it
+    expect(nav.replace).toHaveBeenLastCalledWith(resultsHref({ ...SCREEN, sort: "rsi_14", descending: true }));
   });
 
   it("says plainly when nothing matches and when the screen cannot be run", async () => {

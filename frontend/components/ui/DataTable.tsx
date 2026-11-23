@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useNarrow } from "@/lib/useNarrow";
 import { Icon, type IconName } from "./Icon";
 import { buttonClass } from "./styles";
 
@@ -22,8 +23,25 @@ export function EmptyState({ icon = "info", title, children, action }: { icon?: 
   );
 }
 
-/** A list as a real table: sticky-feeling header, row hover, loading skeleton, an empty state, and columns that drop away on narrow screens. */
-export function DataTable<T>({ caption, columns, rows, rowKey, loading, empty }: { caption: string; columns: Column<T>[]; rows: T[] | undefined; rowKey: (row: T) => string; loading?: boolean; empty: ReactNode }) {
+/** A list as a real table (on a phone, as cards when `card` is given): sticky-feeling header, row hover, loading skeleton, an empty state, and columns that drop away on narrow screens. */
+export function DataTable<T>({ caption, columns, rows, rowKey, loading, empty, card }: { caption: string; columns: Column<T>[]; rows: T[] | undefined; rowKey: (row: T) => string; loading?: boolean; empty: ReactNode ; card?: (row: T) => ReactNode}) {
+  const narrow = useNarrow();
+  if (narrow && card) {
+    return (
+      <div>
+        {loading && !rows ? (
+          <div role="status" aria-label="Loading" className="space-y-3 p-4">
+            {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24 w-full" />)}
+          </div>
+        ) : (
+          <ul aria-label={caption} className="divide-y divide-line">
+            {rows?.map((r) => <li key={rowKey(r)} className="p-4">{card(r)}</li>)}
+          </ul>
+        )}
+        {rows && rows.length === 0 && !loading ? empty : null}
+      </div>
+    );
+  }
   const cls = (c: Column<T>) => `${c.hideBelow ? HIDE[c.hideBelow] : ""} ${c.className ?? ""}`;
   return (
     <div className="overflow-x-auto">

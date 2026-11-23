@@ -84,6 +84,57 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
       ),
     },
   ];
+  // phone layout: one card per order, the decision buttons full width and thumb-sized
+  const limitBad = (o: PaperOrder) => how[o.order_id]?.type === "LIMIT" && !(Number(how[o.order_id]?.price) > 0);
+  const approveOrder = (o: PaperOrder) => approve.mutate({ id: o.order_id, how: how[o.order_id]?.type === "LIMIT" ? { order_type: "LIMIT", limit_price: how[o.order_id]?.price } : undefined });
+  const field = "h-12 w-full rounded-lg border border-line bg-white px-3 text-base";
+  const pendingCard = (o: PaperOrder) => (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-2 text-base"><StockLink symbol={o.symbol} id={o.instrument_id} /><SidePill side={o.side} /></span>
+          <div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div>
+        </div>
+        <PriceText quote={quotes[String(o.instrument_id)]} />
+      </div>
+      <p className="text-sm text-ink-soft">{fmtMoney(o.qty, 0)} shares · about ₹{fmtMoney(o.ref_price)} each · answer by <RelativeTime iso={o.expires_at} /></p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"><RiseText odds={rise[String(o.instrument_id)]} /><HoldText signal={hold[String(o.instrument_id)]} /></div>
+      <NoteChips notes={notes[String(o.instrument_id)]} />
+      <p className="text-sm text-ink-soft">{o.reason}</p>
+      <OrderContext symbol={o.symbol} side={o.side} />
+      <OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} />
+      <UpcomingNote items={o.upcoming} />
+      <div className="space-y-2 border-t border-line pt-3">
+        <div className="flex gap-2">
+          <select aria-label={`Order type for ${o.symbol}`} value={how[o.order_id]?.type ?? "MARKET"} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: e.target.value as "MARKET" | "LIMIT", price: h[o.order_id]?.price ?? o.ref_price } }))} className={field}>
+            <option value="MARKET">Market</option>
+            <option value="LIMIT">Limit</option>
+          </select>
+          {how[o.order_id]?.type === "LIMIT" ? <input aria-label={`Limit price for ${o.symbol}`} placeholder={o.tick_size ? `step ${o.tick_size}` : undefined} inputMode="decimal" value={how[o.order_id]?.price ?? ""} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: "LIMIT", price: e.target.value } }))} className={`${field} text-right`} /> : null}
+        </div>
+        <select aria-label={`Why not, for ${o.symbol} (optional)`} value={why[o.order_id] ?? ""} onChange={(e) => setWhy((w) => ({ ...w, [o.order_id]: e.target.value }))} className={field}>
+          <option value="">Why not? (optional)</option>
+          {REJECT_REASONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+        </select>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy || limitBad(o)} onClick={() => approveOrder(o)} className={`${buttonClass("primary")} h-12 w-full text-base`} aria-label={`Approve ${o.side} ${o.symbol}`}>Approve</button>
+          <button type="button" disabled={busy} onClick={() => reject.mutate({ id: o.order_id, reason: why[o.order_id] || undefined })} className={`${buttonClass("secondary")} h-12 w-full text-base`} aria-label={`Reject ${o.side} ${o.symbol}`}>Reject</button>
+        </div>
+      </div>
+    </div>
+  );
+  const historyCard = (o: PaperOrder) => (
+    <div className="space-y-1.5">
+      <div className="flex items-start justify-between gap-3">
+        <span className="inline-flex items-center gap-2 text-base"><StockLink symbol={o.symbol} id={o.instrument_id} /><SidePill side={o.side} /></span>
+        <span title={o.failure ?? undefined}><StatusPill tone={TONE[o.status]}>{LABEL[o.status]}</StatusPill></span>
+      </div>
+      {o.strategy ? <div className="text-xs text-ink-soft">by {o.strategy}</div> : null}
+      <p className="text-sm text-ink-soft">{fmtMoney(o.qty, 0)} shares · {o.order_type === "LIMIT" ? `limit ₹${fmtMoney(o.limit_price ?? "0")}` : "market"}{o.fill_price ? ` · filled at ₹${fmtMoney(o.fill_price)}` : ""} · <RelativeTime iso={o.created_at} /></p>
+      <p className="text-xs text-ink-soft">{o.failure ?? o.reason}</p>
+      <UpcomingNote items={o.upcoming} />
+    </div>
+  );
   const historyColumns: Column<PaperOrder>[] = [
     { key: "when", header: "Proposed", cell: (o) => <span className="whitespace-nowrap text-ink-soft"><RelativeTime iso={o.created_at} /></span> },
     { key: "symbol", header: "Stock", cell: (o) => <div><StockLink symbol={o.symbol} id={o.instrument_id} />{o.strategy ? <div className="text-xs text-ink-soft">by {o.strategy}</div> : null}<UpcomingNote items={o.upcoming} /></div> },
@@ -103,11 +154,11 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
         title="Waiting for your answer"
         actions={pending.length > 1 ? <button type="button" disabled={busy} onClick={() => pending.forEach((o) => approve.mutate({ id: o.order_id }))} className={buttonClass("secondary", true)}>Approve all {pending.length} at market</button> : null}
       >
-        <DataTable caption="Orders waiting for your answer" columns={pendingColumns} rows={q.data ? pending : undefined} rowKey={(o) => o.order_id} loading={q.isLoading} empty={<EmptyState icon="tasks" title="Nothing to approve">The strategy decides once a day after the market closes. New proposals appear here.</EmptyState>} />
+        <DataTable caption="Orders waiting for your answer" card={pendingCard} columns={pendingColumns} rows={q.data ? pending : undefined} rowKey={(o) => o.order_id} loading={q.isLoading} empty={<EmptyState icon="tasks" title="Nothing to approve">The strategy decides once a day after the market closes. New proposals appear here.</EmptyState>} />
       </Panel>
       {only === "pending" ? null : (
         <Panel title="Order history">
-          <DataTable caption="Order history" columns={historyColumns} rows={q.data ? history : undefined} rowKey={(o) => o.order_id} loading={q.isLoading} empty={<EmptyState icon="scroll" title="No orders yet">Approved, rejected and filled orders are listed here.</EmptyState>} />
+          <DataTable caption="Order history" card={historyCard} columns={historyColumns} rows={q.data ? history : undefined} rowKey={(o) => o.order_id} loading={q.isLoading} empty={<EmptyState icon="scroll" title="No orders yet">Approved, rejected and filled orders are listed here.</EmptyState>} />
         </Panel>
       )}
     </div>
