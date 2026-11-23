@@ -99,7 +99,11 @@ def chat(
     try:
         status, raw = http(
             f"{cfg.base_url}/chat/completions",
-            {"Authorization": f"Bearer {cfg.api_key}", "Content-Type": "application/json"},
+            {
+                "Authorization": f"Bearer {cfg.api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "algo-trading/1.0",  # Cloudflare in front of some providers (Groq) refuses the default Python-urllib one with 403
+            },
             body,
             cfg.timeout_s,
         )
