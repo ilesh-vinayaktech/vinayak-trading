@@ -4,6 +4,8 @@ Written for the owner, who runs every command. Each step says what it does and h
 production server yet: the commands are taken from this repository (`start_all.sh`, `Makefile`, `docs/runbooks/`, `scripts/`), and the parts
 that are NOT in the repository are marked **[not tested]** and listed in section 15. Do the steps in order; do not skip a check.
 
+**The server described here is built and running (hyperhr, 2026-11-23): for redeploying, logs, jobs and fixes see `docs/server-ops.md`.**
+
 Mode on day one is **PAPER**. Real orders stay impossible until section 12 is done on purpose.
 
 ---
