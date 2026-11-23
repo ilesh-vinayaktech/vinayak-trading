@@ -43,7 +43,9 @@ def ridge_predict(w: np.ndarray, X: np.ndarray) -> np.ndarray:
 def own_lags(p: ro.Panel) -> np.ndarray:
     """(days, stocks, 11): the returns of the last 10 sessions and the 20-session return, known at the day's close."""
     r1 = (p.close / p.close.shift(1) - 1).clip(-0.25, 0.25)
-    cols = [r1.shift(k).to_numpy() for k in range(10)] + [(p.close / p.close.shift(20) - 1).clip(-1, 1).to_numpy()]
+    cols = [r1.shift(k).to_numpy() for k in range(10)] + [
+        (p.close / p.close.shift(20) - 1).clip(-1, 1).to_numpy()
+    ]
     return np.stack(cols, axis=-1).astype("float32")
 
 
@@ -65,9 +67,14 @@ def main(db: str) -> None:
         p = ro.load_panel(conn, ru.FROM, ru.LAST)
     days = np.array(p.close.index, dtype="datetime64[D]")
     feats = ro.features(p) | ru.extra(p)
-    ranked = [(feats[k].rank(axis=1, pct=True) - 0.5).fillna(0).to_numpy().astype("float32") for k in POOL_FEATS]
+    ranked = [
+        (feats[k].rank(axis=1, pct=True) - 0.5).fillna(0).to_numpy().astype("float32")
+        for k in POOL_FEATS
+    ]
     lags = own_lags(p)
-    print(f"panel {p.close.shape}; pooled features {len(POOL_FEATS)}; own lags {lags.shape[-1]}; folds {[f.year for f in ru.FOLDS]}\n")
+    print(
+        f"panel {p.close.shape}; pooled features {len(POOL_FEATS)}; own lags {lags.shape[-1]}; folds {[f.year for f in ru.FOLDS]}\n"
+    )
     results: dict[str, list[dict[str, float]]] = {}
     kept: dict[tuple[str, int], dict[str, np.ndarray]] = {}
     for h in (5, 21):
@@ -80,11 +87,15 @@ def main(db: str) -> None:
         for fold in ru.FOLDS:
             cutoff = np.datetime64(fold - timedelta(days=2 * h + 10))
             tr = np.isfinite(exn) & (days < cutoff)[:, None]
-            inyear = (days >= np.datetime64(fold)) & (days < np.datetime64(date(fold.year + 1, 1, 1)))
+            inyear = (days >= np.datetime64(fold)) & (
+                days < np.datetime64(date(fold.year + 1, 1, 1))
+            )
             where = np.isfinite(exn) & inyear[:, None]
             pf = {k: feats[k].to_numpy()[where] for k in ru.POOL}
             di, sj = np.nonzero(where)
-            keep = np.all([np.isfinite(pf[k]) for k in ru.POOL], axis=0) & np.isfinite(lags[di, sj]).all(axis=1)
+            keep = np.all([np.isfinite(pf[k]) for k in ru.POOL], axis=0) & np.isfinite(
+                lags[di, sj]
+            ).all(axis=1)
             di, sj = di[keep], sj[keep]
             e, dk, mk = exn[where][keep], days[di], pf["mom12_1"][keep]
             # POOL ridge
@@ -108,21 +119,40 @@ def main(db: str) -> None:
             # V0 and POOL4
             X0, y0 = ro.training_set(p, feats, [], fold, h, "rel")
             gb = ro.fit(X0, y0)
-            Xj, _, _ = ro._stack(feats, pd.DataFrame(where, index=ex.index, columns=ex.columns), ro.FEATURES)
+            Xj, _, _ = ro._stack(
+                feats, pd.DataFrame(where, index=ex.index, columns=ex.columns), ro.FEATURES
+            )
             kk = keep
             s_gb = gb.predict_proba(Xj)[:, 1][kk]
-            pool4 = pd.DataFrame(pf).assign(d=np.nonzero(where)[0]).groupby("d").rank(pct=True)[list(ru.POOL)].mean(axis=1).to_numpy()[kk]
+            pool4 = (
+                pd.DataFrame(pf)
+                .assign(d=np.nonzero(where)[0])
+                .groupby("d")
+                .rank(pct=True)[list(ru.POOL)]
+                .mean(axis=1)
+                .to_numpy()[kk]
+            )
             ok = np.isfinite(s_own)  # judge every model on the rows OWN can score
-            for name, sc_ in ((f"OWN@{h}", s_own), (f"POOL@{h}", s_pool), (f"V0@{h}", s_gb), (f"POOL4@{h}", pool4)):
+            for name, sc_ in (
+                (f"OWN@{h}", s_own),
+                (f"POOL@{h}", s_pool),
+                (f"V0@{h}", s_gb),
+                (f"POOL4@{h}", pool4),
+            ):
                 r = ru.metrics(sc_[ok], e[ok], di[ok])
                 r["net"] = r["top5_edge"] - ru.COST
                 results.setdefault(name, []).append(r)
                 kept[(name, fold.year)] = {"s": sc_[ok], "e": e[ok], "d": dk[ok], "m": mk[ok]}
-                print(f"  H{h} {fold.year} {name:9s} AUC {r['auc']:.4f}  top5 edge {100 * r['top5_edge']:+.2f}%  net {100 * r['net']:+.2f}%  IC {r['ic']:+.4f}  rows {int(ok.sum())}", flush=True)
+                print(
+                    f"  H{h} {fold.year} {name:9s} AUC {r['auc']:.4f}  top5 edge {100 * r['top5_edge']:+.2f}%  net {100 * r['net']:+.2f}%  IC {r['ic']:+.4f}  rows {int(ok.sum())}",
+                    flush=True,
+                )
     print("\nMEAN OVER 3 FOLDS [2022 2023 2024]")
     for k, rs in results.items():
         f = lambda key, rs=rs: float(np.mean([x[key] for x in rs]))  # noqa: E731
-        print(f"  {k:9s} AUC {f('auc'):.4f}  net/trade {100 * f('net'):+.2f}%  IC {f('ic'):+.4f} [{' '.join(f'{x['ic']:+.4f}' for x in rs)}]")
+        print(
+            f"  {k:9s} AUC {f('auc'):.4f}  net/trade {100 * f('net'):+.2f}%  IC {f('ic'):+.4f} [{' '.join(f'{x["ic"]:+.4f}' for x in rs)}]"
+        )
     ds = {n: pd.concat([ru.day_stats(kept[(n, f.year)]) for f in ru.FOLDS]) for n in results}
     print("\nPAIRED (mean daily IC difference, t over calendar months)")
     for h in (5, 21):

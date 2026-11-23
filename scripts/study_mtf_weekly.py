@@ -89,7 +89,6 @@ ORDERS = {
 }  # ascending sort: the highest score first, no figure last
 
 
-
 ELIG = (liq & ready & ~COOL).to_numpy()
 RS = rs.to_numpy(float)
 COMP = {
@@ -106,10 +105,20 @@ def sig_of(letters):
     for k in letters:
         m &= COMP[k]
     return m
+
+
 wk = C.set_axis(idx).resample("W-FRI").last()
 wma = wk.rolling(20).mean()
-W = ((wk > wma) & (wma > wma.shift(4))).shift(1)  # shift(1): only weeks completed before the week of the session
-W = W.reindex(idx, method="ffill").fillna(False).astype(bool).reindex(columns=C.columns, fill_value=False).to_numpy()
+W = ((wk > wma) & (wma > wma.shift(4))).shift(
+    1
+)  # shift(1): only weeks completed before the week of the session
+W = (
+    W.reindex(idx, method="ffill")
+    .fillna(False)
+    .astype(bool)
+    .reindex(columns=C.columns, fill_value=False)
+    .to_numpy()
+)
 ARMS = {
     "SB": (sig_of("B"), ORDER0),
     "SBW": (sig_of("B") & W, ORDER0),
@@ -160,32 +169,52 @@ def stats(r):
     return cagr, dd, cagr / abs(dd) if dd < 0 else float("nan")
 
 
-
 YR = np.asarray(idx.year)
 T20 = int(np.argmax(YR >= 2020))
 K = YR >= 2020
 ic, idd, ik = stats(index_ret[K])
-print(f"panel {T} sessions x {S} stocks; slots {N}; cost {100 * COST:.2f}% a round trip; index CAGR {100 * ic:.1f}% DD {100 * idd:.1f}% Calmar {ik:.2f}")
+print(
+    f"panel {T} sessions x {S} stocks; slots {N}; cost {100 * COST:.2f}% a round trip; index CAGR {100 * ic:.1f}% DD {100 * idd:.1f}% Calmar {ik:.2f}"
+)
 with mp.get_context("fork").Pool(3) as pool:
-    fixed = dict(zip(["SB", "SBW"], pool.map(work, [("SB", 0, T20), ("SBW", 0, T20)], chunksize=1), strict=True))
-    rnd = {k: pool.map(work, [(k, 100 + i, T20) for i in range(DRAWS)], chunksize=4) for k in ("RB", "RBW")}
+    fixed = dict(
+        zip(
+            ["SB", "SBW"],
+            pool.map(work, [("SB", 0, T20), ("SBW", 0, T20)], chunksize=1),
+            strict=True,
+        )
+    )
+    rnd = {
+        k: pool.map(work, [(k, 100 + i, T20) for i in range(DRAWS)], chunksize=4)
+        for k in ("RB", "RBW")
+    }
 cal = {}
-print(f"\n{'arm':<5}{'buys':>6}{'invest%':>8}{'net CAGR':>10}{'DD':>8}{'Calmar':>8}  net by year 2020-24")
+print(
+    f"\n{'arm':<5}{'buys':>6}{'invest%':>8}{'net CAGR':>10}{'DD':>8}{'Calmar':>8}  net by year 2020-24"
+)
 for k, (r, inv, buys) in fixed.items():
     cg, dd, ca = stats(r[K])
     cal[k] = (cg, ca)
     yrs = [np.prod(1 + r[YR == y]) - 1 for y in range(2020, 2025)]
-    print(f"{k:<5}{buys:>6}{100 * inv[K].mean():>8.0f}{100 * cg:>9.1f}%{100 * dd:>7.1f}%{ca:>8.2f}  " + " ".join(f"{100 * y:+.0f}" for y in yrs))
+    print(
+        f"{k:<5}{buys:>6}{100 * inv[K].mean():>8.0f}{100 * cg:>9.1f}%{100 * dd:>7.1f}%{ca:>8.2f}  "
+        + " ".join(f"{100 * y:+.0f}" for y in yrs)
+    )
 rc = {}
 for k, v in rnd.items():
     c_ = np.array([stats(x[0][K])[2] for x in v])
     g_ = np.array([stats(x[0][K])[0] for x in v])
     rc[k] = np.median(c_)
-    print(f"{k:<5} random order: CAGR {100 * np.median(g_):5.1f}% Calmar median {np.median(c_):.2f} [{np.quantile(c_, 0.05):.2f}..{np.quantile(c_, 0.95):.2f}]; buys {np.mean([x[2] for x in v]):.0f}")
+    print(
+        f"{k:<5} random order: CAGR {100 * np.median(g_):5.1f}% Calmar median {np.median(c_):.2f} [{np.quantile(c_, 0.05):.2f}..{np.quantile(c_, 0.95):.2f}]; buys {np.mean([x[2] for x in v]):.0f}"
+    )
 yb = [np.prod(1 + fixed["SB"][0][YR == y]) - 1 for y in range(2020, 2025)]
 yw = [np.prod(1 + fixed["SBW"][0][YR == y]) - 1 for y in range(2020, 2025)]
 d = cal["SBW"][1] - cal["SB"][1]
 wins = sum(w > b for w, b in zip(yw, yb, strict=True))
-print(f"\nslots {N}: Calmar change from W {d:+.2f}; BW beats B in {wins} of 5 years; random-order median Calmar change {rc['RBW'] - rc['RB']:+.2f}")
-print(f"slots {N} read: {'W HELPS (needs the same at the other slot count)' if d > 0.10 and wins >= 4 and rc['RBW'] > rc['RB'] else 'W adds nothing here'}")
-
+print(
+    f"\nslots {N}: Calmar change from W {d:+.2f}; BW beats B in {wins} of 5 years; random-order median Calmar change {rc['RBW'] - rc['RB']:+.2f}"
+)
+print(
+    f"slots {N} read: {'W HELPS (needs the same at the other slot count)' if d > 0.10 and wins >= 4 and rc['RBW'] > rc['RB'] else 'W adds nothing here'}"
+)

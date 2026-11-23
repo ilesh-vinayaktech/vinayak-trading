@@ -95,7 +95,9 @@ def test_bad_settings_names_and_other_peoples_ids_are_refused_and_change_nothing
     assert c2.post(f"/api/strategies/{uuid4()}/use", json={}).status_code == 404
     assert c2.post(f"/api/strategies/{uuid4()}/delete", json={}).status_code == 404
     assert len(c.get("/api/strategies").json()["strategies"]) == 1
-    assert len(c2.get("/api/strategies").json()["strategies"]) == 1  # saved strategies are shared by every login
+    assert (
+        len(c2.get("/api/strategies").json()["strategies"]) == 1
+    )  # saved strategies are shared by every login
     assert audit_actions(conn, "strategy.%") == ["strategy.created"]
 
 
@@ -150,7 +152,9 @@ def test_a_trend_ride_strategy_can_be_saved_replayed_used_on_paper_and_keeps_its
         and a["params"]["cooldown"] == 0
         and a["params"]["breakout"] == 20
     )
-    assert a["config_id"] == cid  # the account names the saved strategy it runs (the picker selects by it)
+    assert (
+        a["config_id"] == cid
+    )  # the account names the saved strategy it runs (the picker selects by it)
     r = c.post("/api/paper/account/settings", json={"params": {"near_high": 60}})
     assert r.status_code == 200, (
         r.text
@@ -328,7 +332,9 @@ def test_the_signals_refuse_unknown_strategies_unknown_stocks_and_bad_ranges(env
     assert (
         c.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 200
     )  # no bars before: nothing ready, still answers
-    assert c2.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 200  # shared by every login
+    assert (
+        c2.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 200
+    )  # shared by every login
     assert c.get(f"/api/strategies/{uuid4()}/signals", params=ok).status_code == 404
     assert (
         c.get(f"/api/strategies/{cid}/signals", params={**ok, "instrument_id": 999999}).status_code
@@ -376,18 +382,28 @@ def test_a_strategy_moves_to_paper_with_a_reason_but_cannot_go_live_without_a_ru
     assert audit_actions(conn, "strategy.stage%") == ["strategy.stage_changed"]
 
 
-def test_the_backtest_waiver_for_live_must_be_asked_for_in_the_request_and_shows_in_the_history(env):  # noqa: F811
+def test_the_backtest_waiver_for_live_must_be_asked_for_in_the_request_and_shows_in_the_history(
+    env,  # noqa: F811
+):
     conn, app, clock, _ = env
     _, c = trader(conn, app, clock)
     cid = c.post("/api/strategies", json=BODY).json()["config_id"]
     c.post(f"/api/strategies/{cid}/stage", json={"to_stage": "PAPER", "reason": "plumbing"})
     plain = c.post(f"/api/strategies/{cid}/stage", json={"to_stage": "LIVE", "reason": "go"})
-    assert plain.status_code == 400 and "needs a backtest run" in plain.json()["detail"]  # nothing changes unless it is asked for
-    waived = c.post(f"/api/strategies/{cid}/stage", json={"to_stage": "LIVE", "reason": "first small real order", "waive_backtest": True})
+    assert (
+        plain.status_code == 400 and "needs a backtest run" in plain.json()["detail"]
+    )  # nothing changes unless it is asked for
+    waived = c.post(
+        f"/api/strategies/{cid}/stage",
+        json={"to_stage": "LIVE", "reason": "first small real order", "waive_backtest": True},
+    )
     assert waived.json() == {"stage": "LIVE"}
     got = c.get(f"/api/strategies/{cid}/stage").json()
     assert got["stage"] == "LIVE" and "owner's waiver" in got["history"][-1]["waived"][0]
-    assert audit_actions(conn, "strategy.stage%") == ["strategy.stage_changed", "strategy.stage_changed"]
+    assert audit_actions(conn, "strategy.stage%") == [
+        "strategy.stage_changed",
+        "strategy.stage_changed",
+    ]
 
 
 def test_a_stage_is_readable_by_every_login_and_an_unknown_strategy_has_none(env):  # noqa: F811
@@ -396,7 +412,9 @@ def test_a_stage_is_readable_by_every_login_and_an_unknown_strategy_has_none(env
     cid = jane.post("/api/strategies", json=BODY).json()["config_id"]
     add_user(conn, clock, "TRADER", "other@example.com")
     other = sign_in(app, "other@example.com")
-    assert other.get(f"/api/strategies/{cid}/stage").json()["stage"] == "RESEARCH"  # shared by every login
+    assert (
+        other.get(f"/api/strategies/{cid}/stage").json()["stage"] == "RESEARCH"
+    )  # shared by every login
     assert other.get(f"/api/strategies/{uuid4()}/stage").status_code == 404
     assert (
         other.post(
@@ -551,8 +569,8 @@ def test_a_json_strategy_is_registered_saved_hidden_shown_and_given_to_the_paper
 
 
 def test_a_rise_tilt_strategy_is_saved_without_settings_used_on_paper_and_charted_by_its_own_option(
-    env,
-):  # noqa: F811
+    env,  # noqa: F811
+):
     conn, app, clock, ids = env
     uid, c = trader(conn, app, clock)
     body = {
@@ -603,11 +621,17 @@ def test_several_strategies_are_given_to_the_account_together_and_one_takes_it_b
     for name in ("One", "Two"):
         r = c.post("/api/strategies", json={**BODY, "name": name})
         ids.append(r.json()["config_id"])
-    assert c.post("/api/strategies/use-many", json={"config_ids": ids}).status_code == 400  # no account yet
+    assert (
+        c.post("/api/strategies/use-many", json={"config_ids": ids}).status_code == 400
+    )  # no account yet
     accounts(conn, uid)
     assert c.post("/api/strategies/use-many", json={"config_ids": ids}).json() == {"ok": True}
     assert all(s["in_use"] for s in c.get("/api/strategies").json()["strategies"])
-    assert c.post("/api/strategies/use-many", json={"config_ids": []}).status_code in (400, 409, 422)
+    assert c.post("/api/strategies/use-many", json={"config_ids": []}).status_code in (
+        400,
+        409,
+        422,
+    )
     assert c.post("/api/strategies/use-many", json={"config_ids": ids[:1]}).json() == {"ok": True}
     assert [s["in_use"] for s in c.get("/api/strategies").json()["strategies"]] == [True, False]
 
@@ -615,15 +639,29 @@ def test_several_strategies_are_given_to_the_account_together_and_one_takes_it_b
 def test_a_generated_definition_is_hidden_and_shown_again_without_changing_it(env):  # noqa: F811
     conn, app, clock, _ = env
     _, c = trader(conn, app, clock)
-    r = c.post("/api/strategies/definitions/register", json={"definition": JSON_STRATEGY, "reason": "owner wants to paper trade this rule"})
+    r = c.post(
+        "/api/strategies/definitions/register",
+        json={"definition": JSON_STRATEGY, "reason": "owner wants to paper trade this rule"},
+    )
     sid, version = r.json()["strategy_id"], r.json()["version"]
     url = f"/api/strategies/definitions/{sid}/{version}/visibility"
-    shown = lambda: next(d["hidden"] for d in c.get("/api/intel/definitions").json()["definitions"] if d["strategy_id"] == sid)  # noqa: E731
+    shown = lambda: next(  # noqa: E731
+        d["hidden"]
+        for d in c.get("/api/intel/definitions").json()["definitions"]
+        if d["strategy_id"] == sid
+    )
     assert shown() is False
     assert c.post(url, json={"hidden": True}).json() == {"ok": True} and shown() is True
-    assert c.post(url, json={"hidden": True}).json() == {"ok": True}  # again: still hidden, no error
+    assert c.post(url, json={"hidden": True}).json() == {
+        "ok": True
+    }  # again: still hidden, no error
     assert c.post(url, json={"hidden": False}).json() == {"ok": True} and shown() is False
-    assert c.post(f"/api/strategies/definitions/{sid}/99/visibility", json={"hidden": True}).status_code == 404
+    assert (
+        c.post(
+            f"/api/strategies/definitions/{sid}/99/visibility", json={"hidden": True}
+        ).status_code
+        == 404
+    )
 
 
 def test_a_builtin_rule_ticked_for_paper_is_saved_once_with_default_settings(env):  # noqa: F811
@@ -637,6 +675,12 @@ def test_a_builtin_rule_ticked_for_paper_is_saved_once_with_default_settings(env
     assert all(s["in_use"] and s["timeframe"] == "1D" for s in saved.values())
     assert saved["Trend ride v2"]["strategy_id"] == "trend_ride"
     assert c.post("/api/strategies/use-many", json={"config_ids": two}).json() == {"ok": True}
-    assert len(c.get("/api/strategies").json()["strategies"]) == 2  # the second tick reuses the saved copies
-    assert c.post("/api/strategies/use-many", json={"config_ids": ["builtin:nope"]}).status_code == 422
-    assert c.post("/api/strategies/use-many", json={"config_ids": ["not-a-uuid"]}).status_code == 422
+    assert (
+        len(c.get("/api/strategies").json()["strategies"]) == 2
+    )  # the second tick reuses the saved copies
+    assert (
+        c.post("/api/strategies/use-many", json={"config_ids": ["builtin:nope"]}).status_code == 422
+    )
+    assert (
+        c.post("/api/strategies/use-many", json={"config_ids": ["not-a-uuid"]}).status_code == 422
+    )

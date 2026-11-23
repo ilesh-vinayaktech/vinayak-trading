@@ -59,7 +59,9 @@ def trades(sig, out, o):
             if np.isfinite(o[x, s]):
                 rec.append((t, o[x, s] / o[e, s] - 1, x - e))
             t = x
-    return pd.DataFrame(rec, columns=["t", "ret", "days"]).astype({"t": int, "ret": float, "days": int})
+    return pd.DataFrame(rec, columns=["t", "ret", "days"]).astype(
+        {"t": int, "ret": float, "days": int}
+    )
 
 
 def portfolio(sig, out, order, cost, o, c):
@@ -79,7 +81,9 @@ def portfolio(sig, out, order, cost, o, c):
         sell = {s for s in held if out[t, s]}
         cand = np.flatnonzero(sig[t])
         cand = [int(s) for s in cand[np.argsort(order[t, cand], kind="stable")] if s not in held]
-        buy = [s for s in cand if t + 1 < T and np.isfinite(o[t + 1, s])][: max(N - (len(held) - len(sell)), 0)]
+        buy = [s for s in cand if t + 1 < T and np.isfinite(o[t + 1, s])][
+            : max(N - (len(held) - len(sell)), 0)
+        ]
     return ret
 
 
@@ -97,32 +101,55 @@ def paired_t(a: np.ndarray, b: np.ndarray, months: pd.PeriodIndex) -> float:
 
 def selftest() -> None:
     idx = pd.date_range("2024-01-01", periods=6)
-    R = pd.DataFrame({0: [90, 80, 70, 60, 90, 90], 1: [60, 60, np.nan, 90, 90, 60], 2: [np.nan] * 6}, index=idx, dtype=float)
+    R = pd.DataFrame(
+        {0: [90, 80, 70, 60, 90, 90], 1: [60, 60, np.nan, 90, 90, 60], 2: [np.nan] * 6},
+        index=idx,
+        dtype=float,
+    )
     rs = rank_sell(R)
-    assert rs[0].tolist() == [False, False, False, True, False, False], "stock 0: 70 then 60 -> sell on the second day"
+    assert rs[0].tolist() == [False, False, False, True, False, False], (
+        "stock 0: 70 then 60 -> sell on the second day"
+    )
     assert rs[2].tolist() == [False] + [True] * 5, "absent rank counts as a sell signal"
     big = pd.DataFrame(np.random.default_rng(0).uniform(0, 100, (700, 3)), columns=[0, 1, 2])
     sh = shift_rank(big, 1)
-    assert np.allclose(np.sort(sh.to_numpy(), axis=0), np.sort(big.to_numpy(), axis=0)) and not np.allclose(sh.to_numpy(), big.to_numpy()), "shift keeps each stock's values, moves them in time"
+    assert np.allclose(
+        np.sort(sh.to_numpy(), axis=0), np.sort(big.to_numpy(), axis=0)
+    ) and not np.allclose(sh.to_numpy(), big.to_numpy()), (
+        "shift keeps each stock's values, moves them in time"
+    )
     a, b = np.array([0.01, 0.0, 0.02, 0.0]), np.zeros(4)
-    assert paired_t(a, b, pd.PeriodIndex(["2024-01", "2024-01", "2024-02", "2024-02"], freq="M")) > 0
+    assert (
+        paired_t(a, b, pd.PeriodIndex(["2024-01", "2024-01", "2024-02", "2024-02"], freq="M")) > 0
+    )
     print("selftest ok: rank sell rule, shift placebo, paired t")
 
 
 def main(db: str) -> None:
     import psycopg
 
-    END = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())["holdout_start"]
+    END = json.loads(
+        (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+    )["holdout_start"]
     with psycopg.connect(db) as conn:
         rows = conn.execute(
             "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, high::float8, low::float8, close::float8, volume::float8"
             f" FROM {BARS} WHERE source='kite' AND ts >= '2018-12-01' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC", (END,)
         ).fetchall()  # fmt: skip
-        rk = conn.execute("SELECT day, instrument_id, rank_pct::float8 FROM rank_signal WHERE day >= '2018-12-01' AND day < %s AND rank_pct IS NOT NULL", (END,)).fetchall()
+        rk = conn.execute(
+            "SELECT day, instrument_id, rank_pct::float8 FROM rank_signal WHERE day >= '2018-12-01' AND day < %s AND rank_pct IS NOT NULL",
+            (END,),
+        ).fetchall()
         print(describe(Costs(conn)))
     d = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
-    O, H, L, C, V = (d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v"))
-    R = pd.DataFrame(rk, columns=["d", "iid", "r"]).pivot(index="d", columns="iid", values="r").reindex(index=C.index, columns=C.columns)
+    O, H, L, C, V = (
+        d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v")
+    )
+    R = (
+        pd.DataFrame(rk, columns=["d", "iid", "r"])
+        .pivot(index="d", columns="iid", values="r")
+        .reindex(index=C.index, columns=C.columns)
+    )
     T, S = C.shape
     idx = pd.DatetimeIndex(C.index)
     liq = ((C * V).rolling(20, min_periods=15).mean() / 1e7) >= 5.0
@@ -139,9 +166,15 @@ def main(db: str) -> None:
     o, c = O.to_numpy(float), C.to_numpy(float)
     base = liq & ready
     delta = C.diff()
-    gain, loss = delta.clip(lower=0).ewm(alpha=1 / 5, adjust=False).mean(), (-delta.clip(upper=0)).ewm(alpha=1 / 5, adjust=False).mean()
+    gain, loss = (
+        delta.clip(lower=0).ewm(alpha=1 / 5, adjust=False).mean(),
+        (-delta.clip(upper=0)).ewm(alpha=1 / 5, adjust=False).mean(),
+    )
     rsi5 = 100 - 100 / (1 + gain / loss.replace(0, np.nan))
-    ENTRY = {"ride": (C > pc.rolling(20).max()) & up, "pullback": (C > C.rolling(200).mean()) & (rsi5 < 30)}
+    ENTRY = {
+        "ride": (C > pc.rolling(20).max()) & up,
+        "pullback": (C > C.rolling(200).mean()) & (rsi5 < 30),
+    }
     BASE_SELL = ((C < ema50).rolling(3).sum() == 3) | (C <= top - 4 * atr)
     COST, order = flat_cost(), -np.nan_to_num(rs.to_numpy(float), nan=-1.0)
     keep = np.asarray(idx.year >= FIRST)
@@ -149,7 +182,9 @@ def main(db: str) -> None:
     yrs_ix = [np.asarray(idx.year == y) for y in range(2020, 2025)]
     ic, idd, ik = stats(index_ret[keep])
     cov = float(R.notna().to_numpy()[keep].any(axis=1).mean())
-    print(f"panel {T} sessions x {S} stocks (to {idx[-1].date()}, holdout unread); rank present on {100 * cov:.0f}% of 2020-24 days; slots {N}; cost {100 * COST:.2f}%/round trip; index CAGR {100 * ic:.1f}% DD {100 * idd:.1f}% Calmar {ik:.2f}")
+    print(
+        f"panel {T} sessions x {S} stocks (to {idx[-1].date()}, holdout unread); rank present on {100 * cov:.0f}% of 2020-24 days; slots {N}; cost {100 * COST:.2f}%/round trip; index CAGR {100 * ic:.1f}% DD {100 * idd:.1f}% Calmar {ik:.2f}"
+    )
 
     def run(ent, use_exit: bool, use_entry: bool, Rm: pd.DataFrame):
         sell = BASE_SELL | rank_sell(Rm) if use_exit else BASE_SELL
@@ -165,14 +200,24 @@ def main(db: str) -> None:
     placebos = [shift_rank(R, k) for k in range(SEEDS)]
     for fam, ent in ENTRY.items():
         print(f"\n== {fam} ==")
-        print(f"{'variant':<10}{'trades':>7}{'days':>6}{'win%':>6}{'net/trade%':>11}{'netCAGR':>8}{'DD':>7}{'Calmar':>7}  net by year 2020-24           {'t vs base':>9}  placebo Calmar min/med/max  beats")
+        print(
+            f"{'variant':<10}{'trades':>7}{'days':>6}{'win%':>6}{'net/trade%':>11}{'netCAGR':>8}{'DD':>7}{'Calmar':>7}  net by year 2020-24           {'t vs base':>9}  placebo Calmar min/med/max  beats"
+        )
         res = {}
-        for name, (ue, un) in {"BASE": (False, False), "EXIT": (True, False), "ENTRY": (False, True), "BOTH": (True, True)}.items():
+        for name, (ue, un) in {
+            "BASE": (False, False),
+            "EXIT": (True, False),
+            "ENTRY": (False, True),
+            "BOTH": (True, True),
+        }.items():
             tdf, n = run(ent, ue, un, R)
             nc, nd, nk = stats(n[keep])
             yrs = [float(np.prod(1 + n[m]) - 1) for m in yrs_ix]
             res[name] = (n, nc, nd, nk, yrs)
-            line = f"{name:<10}{len(tdf):>7}{tdf.days.mean():>6.1f}{100 * (tdf.ret > 0).mean():>6.1f}{100 * (tdf.ret.mean() - COST):>11.2f}{100 * nc:>8.1f}{100 * nd:>7.1f}{nk:>7.2f}  " + " ".join(f"{100 * y:+4.0f}" for y in yrs)
+            line = (
+                f"{name:<10}{len(tdf):>7}{tdf.days.mean():>6.1f}{100 * (tdf.ret > 0).mean():>6.1f}{100 * (tdf.ret.mean() - COST):>11.2f}{100 * nc:>8.1f}{100 * nd:>7.1f}{nk:>7.2f}  "
+                + " ".join(f"{100 * y:+4.0f}" for y in yrs)
+            )
             if name == "BASE":
                 print(line)
                 continue
@@ -185,7 +230,10 @@ def main(db: str) -> None:
                 nk > max(pk),
             ]
             verdict = "FAIL" if not all(ok) else ("EDGE" if abs(t) >= 3.5 else "LEAD")
-            print(f"{line}  {t:>+9.2f}  {min(pk):.2f}/{float(np.median(pk)):.2f}/{max(pk):.2f}  {sum(nk > p for p in pk)}/{SEEDS}   -> {verdict} (Calmar+.15 {ok[0]}, CAGR {ok[1]}, years {ok[2]}, placebos {ok[3]})", flush=True)
+            print(
+                f"{line}  {t:>+9.2f}  {min(pk):.2f}/{float(np.median(pk)):.2f}/{max(pk):.2f}  {sum(nk > p for p in pk)}/{SEEDS}   -> {verdict} (Calmar+.15 {ok[0]}, CAGR {ok[1]}, years {ok[2]}, placebos {ok[3]})",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

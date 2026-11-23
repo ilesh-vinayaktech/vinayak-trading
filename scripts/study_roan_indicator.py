@@ -52,7 +52,15 @@ def wsum(x: np.ndarray, n: int) -> np.ndarray:
 class Levels:
     """Ceilings (+1) and floors (-1) on candle bodies of one timeframe. avail/brk are 5-minute global indices (day*75+slot) at which the level is confirmed / broken by a close."""
 
-    def __init__(self, o: np.ndarray, c: np.ndarray, n: int, gend: np.ndarray, window: int = 3000, atr: np.ndarray | None = None):
+    def __init__(
+        self,
+        o: np.ndarray,
+        c: np.ndarray,
+        n: int,
+        gend: np.ndarray,
+        window: int = 3000,
+        atr: np.ndarray | None = None,
+    ):
         g, r = (c > o).astype(float), (c < o).astype(float)
         gs, rs = wsum(g, n), wsum(r, n)
         og, orr = np.full(len(o), np.nan), np.full(len(o), np.nan)
@@ -72,15 +80,27 @@ class Levels:
             if hit.size:
                 brk[q] = gend[t + 1 + hit[0]]
         self.brk = brk
-        if atr is not None:  # spec: a new level within 0.15 ATR of an unbroken same-side level of its timeframe only adds a touch to it
+        if (
+            atr is not None
+        ):  # spec: a new level within 0.15 ATR of an unbroken same-side level of its timeframe only adds a touch to it
             keep: list[int] = []
             for q in range(len(idx)):
                 a_ = atr[idx[q]]
-                if np.isfinite(a_) and any(self.kind[r] == self.kind[q] and self.brk[r] > self.avail[q] and abs(self.price[r] - self.price[q]) <= 0.15 * a_ for r in keep[-60:]):
+                if np.isfinite(a_) and any(
+                    self.kind[r] == self.kind[q]
+                    and self.brk[r] > self.avail[q]
+                    and abs(self.price[r] - self.price[q]) <= 0.15 * a_
+                    for r in keep[-60:]
+                ):
                     continue
                 keep.append(q)
             k_ = np.array(keep, dtype=int)
-            self.kind, self.price, self.avail, self.brk = self.kind[k_], self.price[k_], self.avail[k_], self.brk[k_]
+            self.kind, self.price, self.avail, self.brk = (
+                self.kind[k_],
+                self.price[k_],
+                self.avail[k_],
+                self.brk[k_],
+            )
 
     def unbroken(self, g: float, k: int = 3) -> tuple[list[float], list[float]]:
         """(ceiling prices, floor prices): the newest k unbroken of each at 5-minute index g."""
@@ -111,11 +131,19 @@ def stair(h: np.ndarray, l: np.ndarray, n: int = 2) -> np.ndarray:
             if l[p] < l[p - n : p].min() and l[p] < l[p + 1 : p + n + 1].min():
                 ls.append(l[p])
         if len(hs) >= 2 and len(ls) >= 2:
-            st[t] = 1 if hs[-1] > hs[-2] and ls[-1] > ls[-2] else -1 if hs[-1] < hs[-2] and ls[-1] < ls[-2] else 0
+            st[t] = (
+                1
+                if hs[-1] > hs[-2] and ls[-1] > ls[-2]
+                else -1
+                if hs[-1] < hs[-2] and ls[-1] < ls[-2]
+                else 0
+            )
     return st
 
 
-def clean_zones(o: np.ndarray, c: np.ndarray, atr: np.ndarray, gend: np.ndarray, live: bool = False) -> list[list[tuple[float, float, float]]]:
+def clean_zones(
+    o: np.ndarray, c: np.ndarray, atr: np.ndarray, gend: np.ndarray, live: bool = False
+) -> list[list[tuple[float, float, float]]]:
     """15m clean zones, each a list of versions (avail_g, lo, hi): >=3 same-direction candles, one opposite = pause, two in a row = end; move >= 1.5 ATR.
     live=False: one version when the move has ended. live=True (the spec): the zone appears as soon as the rule is met and widens while the move continues."""
     zones: list[list[tuple[float, float, float]]] = []
@@ -147,7 +175,9 @@ def clean_zones(o: np.ndarray, c: np.ndarray, atr: np.ndarray, gend: np.ndarray,
     return zones
 
 
-def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool = False, rb_alt: bool = False) -> pd.DataFrame:
+def stock_trades(
+    z: dict, upto: int | None = None, story_n: int = 0, full: bool = False, rb_alt: bool = False
+) -> pd.DataFrame:
     """full: the spec's remaining pieces (4H levels, level merging, live clean zones, daily-ceiling block latched for the day; the story candle is then NSE's real last 4H candle 13:15-15:30). rb_alt: if/elif reading of the rubber-band rules.
     story_n = 0: the 'last 4H candle' is the previous day's 11:30-15:30. story_n = 3 / 6: it is the previous day's last 15m / 30m candle (end-aligned blocks of story_n bars; ATR on that same candle series)."""
     O, H, L, C, V, days = prepare(z)
@@ -161,11 +191,20 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
     # daily, previous-4-hours candle, ATRs
     Od, Cd, Hd, Ld = O[:, 0], C[:, -1], H.max(1), L.min(1)
     dATR = wil(tr(Hd, Ld, Cd))
-    h4s, l4s = np.stack([H[:, :48].max(1), H[:, 48:].max(1)], 1).ravel(), np.stack([L[:, :48].min(1), L[:, 48:].min(1)], 1).ravel()
+    h4s, l4s = (
+        np.stack([H[:, :48].max(1), H[:, 48:].max(1)], 1).ravel(),
+        np.stack([L[:, :48].min(1), L[:, 48:].min(1)], 1).ravel(),
+    )
     o4s, c4s = np.stack([O[:, 0], O[:, 48]], 1).ravel(), np.stack([C[:, 47], C[:, -1]], 1).ravel()
     atr4s = wil(tr(h4s, l4s, c4s))
     if full:
-        o4, c4, h4, l4, ATR4 = O[:, 48], C[:, -1], H[:, 48:].max(1), L[:, 48:].min(1), atr4s.reshape(D, 2)[:, 1]
+        o4, c4, h4, l4, ATR4 = (
+            O[:, 48],
+            C[:, -1],
+            H[:, 48:].max(1),
+            L[:, 48:].min(1),
+            atr4s.reshape(D, 2)[:, 1],
+        )
     elif story_n:
         st0 = NB % story_n
         nbk = (NB - st0) // story_n
@@ -197,7 +236,10 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
     g1 = (np.arange(D)[:, None] * NB + 12 * np.arange(6)[None, :] + 11).ravel()
     atr15 = wil(tr(h15, l15, c15))
     h1, l1 = H[:, :72].reshape(D, 6, 12).max(2).ravel(), L[:, :72].reshape(D, 6, 12).min(2).ravel()
-    L15x, L1x = Levels(o15, c15, 2, g15, atr=atr15 if full else None), Levels(o1, c1, 2, g1, atr=wil(tr(h1, l1, c1)) if full else None)
+    L15x, L1x = (
+        Levels(o15, c15, 2, g15, atr=atr15 if full else None),
+        Levels(o1, c1, 2, g1, atr=wil(tr(h1, l1, c1)) if full else None),
+    )
     lvls = [dl, L1x, L15x]
     if full:
         g4 = (np.arange(D)[:, None] * NB + np.array([47, NB - 1])[None, :]).ravel()
@@ -223,7 +265,12 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
 
     def active_zones(g: float) -> list[tuple[float, float]]:
         i = int(np.searchsorted(zav, g, "right"))
-        return [(q[0][k][1], q[0][k][2]) for q in zones[max(i - 8, 0) : i] if q[2] > g for k in (int(np.searchsorted(q[1], g, "right")) - 1,)]
+        return [
+            (q[0][k][1], q[0][k][2])
+            for q in zones[max(i - 8, 0) : i]
+            if q[2] > g
+            for k in (int(np.searchsorted(q[1], g, "right")) - 1,)
+        ]
 
     def all_levels(g: float) -> list[float]:
         out: list[float] = []
@@ -256,7 +303,11 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
         sg = bias
         o2, h2, l2, c2 = (O[d], H[d], L[d], C[d]) if sg == 1 else (-O[d], -L[d], -H[d], -C[d])
         H4, L4 = (h4[d - 1], l4[d - 1]) if sg == 1 else (-l4[d - 1], -h4[d - 1])
-        ran = abs(c4[d - 1] - o4[d - 1]) >= 0.6 * (h4[d - 1] - l4[d - 1]) and (h4[d - 1] - l4[d - 1]) >= ATR4[d - 1] and hd == bias
+        ran = (
+            abs(c4[d - 1] - o4[d - 1]) >= 0.6 * (h4[d - 1] - l4[d - 1])
+            and (h4[d - 1] - l4[d - 1]) >= ATR4[d - 1]
+            and hd == bias
+        )
         s, ntr = 3, 0
         while s <= WIN_END and ntr < 2:
             a = a0[s]
@@ -266,7 +317,11 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
             top, bot, opp, best = -INF, INF, 0, None
             for k in range(1, min(20, s) + 1):
                 i = s - k
-                top, bot, opp = max(top, o2[i], c2[i]), min(bot, o2[i], c2[i]), opp + (c2[i] < o2[i])
+                top, bot, opp = (
+                    max(top, o2[i], c2[i]),
+                    min(bot, o2[i], c2[i]),
+                    opp + (c2[i] < o2[i]),
+                )
                 if top - bot > 4 * a:
                     break
                 if k >= 3 and opp >= 2 and top - bot >= 0.5 * a and c2[s] > top:
@@ -274,8 +329,13 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
             if best is None or (h2[s] - l2[s]) > 0.5 * (best[0] - best[1]):
                 s += 1
                 continue
-            lo_c, hi_f = (min(cps) - 0.25 * da if cps else INF), (max(fps) + 0.25 * da if fps else -INF)
-            blocked = (sg == 1 and (C[d, : s + 1].max() >= lo_c if full else C[d, s] >= lo_c)) or (sg == -1 and (C[d, : s + 1].min() <= hi_f if full else C[d, s] <= hi_f))
+            lo_c, hi_f = (
+                (min(cps) - 0.25 * da if cps else INF),
+                (max(fps) + 0.25 * da if fps else -INF),
+            )
+            blocked = (sg == 1 and (C[d, : s + 1].max() >= lo_c if full else C[d, s] >= lo_c)) or (
+                sg == -1 and (C[d, : s + 1].min() <= hi_f if full else C[d, s] <= hi_f)
+            )
             if blocked:
                 s += 1
                 continue
@@ -327,7 +387,11 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
                     if h2[m] >= tgt:
                         px, reason, xj = tgt, "target", m
                         break
-                    if (c2[m] - e) / risk >= 1.5 and m - 2 >= f and all(c2[q] > o2[q] and c2[q] > c2[q - 1] for q in (m, m - 1, m - 2)):
+                    if (
+                        (c2[m] - e) / risk >= 1.5
+                        and m - 2 >= f
+                        and all(c2[q] > o2[q] and c2[q] > c2[q - 1] for q in (m, m - 1, m - 2))
+                    ):
                         px, reason, xj = c2[m], "toofast", m
                         break
                 if px is None:
@@ -341,7 +405,9 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
             rows.append((d, f, sg, gross, CH + 2 * slip, R, reason, xj - f, ctl))
             ntr += 1
             s = xj + 1
-    t = pd.DataFrame(rows, columns=["day", "slot", "side", "gross", "cost", "R", "reason", "held", "ctl"])
+    t = pd.DataFrame(
+        rows, columns=["day", "slot", "side", "gross", "cost", "R", "reason", "held", "ctl"]
+    )
     t["date"] = days[t["day"].to_numpy(dtype=int)]
     return t
 
@@ -349,7 +415,10 @@ def stock_trades(z: dict, upto: int | None = None, story_n: int = 0, full: bool 
 def selfcheck(z: dict, story_n: int = 0, full: bool = False, rb_alt: bool = False) -> None:
     """No look-ahead: trades on the first half of a stock's days are identical whether or not the later days exist; no trade enters before the earliest possible bar."""
     D = len(z["days"])
-    full_, part = stock_trades(z, None, story_n, full, rb_alt), stock_trades(z, D // 2, story_n, full, rb_alt)
+    full_, part = (
+        stock_trades(z, None, story_n, full, rb_alt),
+        stock_trades(z, D // 2, story_n, full, rb_alt),
+    )
     cut = full_[full_["day"] < D // 2 - 1].reset_index(drop=True)
     part = part[part["day"] < D // 2 - 1].reset_index(drop=True)
     cols = ["day", "slot", "side", "gross", "R"]
@@ -375,13 +444,34 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=0)
     ap.add_argument("--workers", type=int, default=3)
-    ap.add_argument("--story-min", type=int, default=0, choices=(0, 15, 30), help="0 = the spec's 4H candle (previous day 11:30-15:30); 15 / 30 = the previous day's last 15m / 30m candle instead")
-    ap.add_argument("--full", action="store_true", help="spec pieces skipped in trial 1: 4H levels, 0.15 ATR level merging, live clean zones, daily-ceiling block latched for the day, real last-4H candle")
-    ap.add_argument("--rb", choices=("strict", "alt"), default="strict", help="rubber-band rules: strict = independent checks in listed order (trial 1); alt = if/elif chain, a dip candle that closes back inside the range keeps the order alive")
+    ap.add_argument(
+        "--story-min",
+        type=int,
+        default=0,
+        choices=(0, 15, 30),
+        help="0 = the spec's 4H candle (previous day 11:30-15:30); 15 / 30 = the previous day's last 15m / 30m candle instead",
+    )
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="spec pieces skipped in trial 1: 4H levels, 0.15 ATR level merging, live clean zones, daily-ceiling block latched for the day, real last-4H candle",
+    )
+    ap.add_argument(
+        "--rb",
+        choices=("strict", "alt"),
+        default="strict",
+        help="rubber-band rules: strict = independent checks in listed order (trial 1); alt = if/elif chain, a dip candle that closes back inside the range keeps the order alive",
+    )
     ap.add_argument("--out")
     a = ap.parse_args()
     sn = a.story_min // 5
-    a.out = a.out or str(ROOT / "docs" / (f"roan-indicator-results{'-' + str(a.story_min) + 'm' if a.story_min else ''}{'-full' if a.full else ''}{'-rbalt' if a.rb == 'alt' else ''}.csv"))
+    a.out = a.out or str(
+        ROOT
+        / "docs"
+        / (
+            f"roan-indicator-results{'-' + str(a.story_min) + 'm' if a.story_min else ''}{'-full' if a.full else ''}{'-rbalt' if a.rb == 'alt' else ''}.csv"
+        )
+    )
     t0 = time.time()
     ids = sorted(int(p.stem) for p in CACHE.glob("*.npz"))
     if a.n:
@@ -390,7 +480,10 @@ def main() -> None:
         sys.exit("error: run scripts/intraday_cache.py first")
     for i in ids[:2]:
         selfcheck(dict(np.load(CACHE / f"{i}.npz")), sn, a.full, a.rb == "alt")
-    print(f"self-check passed (no look-ahead). {len(ids)} stocks, charges {100 * CH:.4f}% + slippage per round trip", flush=True)
+    print(
+        f"self-check passed (no look-ahead). {len(ids)} stocks, charges {100 * CH:.4f}% + slippage per round trip",
+        flush=True,
+    )
     parts = []
     with Pool(a.workers, initializer=_init, initargs=(sn, a.full, a.rb == "alt")) as p:
         for k, t in enumerate(p.imap_unordered(one_stock, ids, chunksize=4)):
@@ -398,11 +491,24 @@ def main() -> None:
             if k % 25 == 0:
                 print(f"  {k + 1}/{len(ids)} stocks, {time.time() - t0:.0f}s", flush=True)
     T = pd.concat(parts, ignore_index=True)
-    T["net"], T["ctl_net"], T["win"] = T["gross"] - T["cost"], T["ctl"] - T["cost"], (T["gross"] - T["cost"] > 0).astype(int)
+    T["net"], T["ctl_net"], T["win"] = (
+        T["gross"] - T["cost"],
+        T["ctl"] - T["cost"],
+        (T["gross"] - T["cost"] > 0).astype(int),
+    )
     T.to_csv(a.out.replace("results", "trades"), index=False, float_format="%.6f")
     rows = []
     for name, sub in (("ALL", T), ("LONG", T[T.side == 1]), ("SHORT", T[T.side == -1])):
-        d = sub.groupby("date").agg(n=("net", "size"), net=("net", "sum"), gross=("gross", "sum"), ctl=("ctl_net", "sum")).sort_index()
+        d = (
+            sub.groupby("date")
+            .agg(
+                n=("net", "size"),
+                net=("net", "sum"),
+                gross=("gross", "sum"),
+                ctl=("ctl_net", "sum"),
+            )
+            .sort_index()
+        )
         if d["n"].sum() == 0:
             continue
         m, lo, hi, _ = boot(d["n"].to_numpy(), d["net"].to_numpy())
@@ -410,9 +516,28 @@ def main() -> None:
         yv = [float(yr.get(y, np.nan)) for y in YEARS]
         ctl = 100 * d["ctl"].sum() / d["n"].sum()
         ok = len(sub) >= 2000 and lo > 0 and sum(v > 0 for v in yv if v == v) >= 4 and 100 * m > ctl
-        rows.append({"group": name, "trades": len(sub), "per_day": len(sub) / T["date"].nunique(), "gross_pct": 100 * sub.gross.mean(), "cost_pct": 100 * sub.cost.mean(), "net_pct": 100 * m, "ci_lo": 100 * lo, "ci_hi": 100 * hi,
-                     "control_net_pct": ctl, "win_pct": 100 * sub.win.mean(), "avg_R": sub.R.mean(), **{f"net_{y}": v for y, v in zip(YEARS, yv, strict=True)},
-                     **{f"x_{k}": 100 * (sub.reason == k).mean() for k in ("stop", "target", "toofast", "time")}, "held_min": 5 * sub.held.mean(), "verdict": "PASS" if ok else "FAIL"})
+        rows.append(
+            {
+                "group": name,
+                "trades": len(sub),
+                "per_day": len(sub) / T["date"].nunique(),
+                "gross_pct": 100 * sub.gross.mean(),
+                "cost_pct": 100 * sub.cost.mean(),
+                "net_pct": 100 * m,
+                "ci_lo": 100 * lo,
+                "ci_hi": 100 * hi,
+                "control_net_pct": ctl,
+                "win_pct": 100 * sub.win.mean(),
+                "avg_R": sub.R.mean(),
+                **{f"net_{y}": v for y, v in zip(YEARS, yv, strict=True)},
+                **{
+                    f"x_{k}": 100 * (sub.reason == k).mean()
+                    for k in ("stop", "target", "toofast", "time")
+                },
+                "held_min": 5 * sub.held.mean(),
+                "verdict": "PASS" if ok else "FAIL",
+            }
+        )
     res = pd.DataFrame(rows)
     res.to_csv(a.out, index=False, float_format="%.4f")
     print(res.round(3).T.to_string())

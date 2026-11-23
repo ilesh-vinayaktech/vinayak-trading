@@ -51,7 +51,9 @@ def wilder(x: pd.Series, n: int) -> pd.Series:
     return x.ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
 
 
-def features(O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.ndarray) -> dict[str, np.ndarray]:
+def features(
+    O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.ndarray
+) -> dict[str, np.ndarray]:
     D = C.shape[0]
     F: dict[str, np.ndarray] = {}
     shp = (D, NB)
@@ -71,7 +73,13 @@ def features(O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.n
     gap = (O[:, 0] / pdc - 1) * 100
     bad = np.abs(gap) > 25
     dret = dshift(np.abs(np.log(dC / dshift(dC))))  # through the PREVIOUS day only
-    bad50 = pd.Series((np.nan_to_num(dret) > 0.25).astype(float)).rolling(50, min_periods=1).max().to_numpy() > 0
+    bad50 = (
+        pd.Series((np.nan_to_num(dret) > 0.25).astype(float))
+        .rolling(50, min_periods=1)
+        .max()
+        .to_numpy()
+        > 0
+    )
     col = lambda a: np.broadcast_to(a[:, None], shp)  # noqa: E731
     F["gap_pct"] = col(np.where(bad, np.nan, gap)).copy()
     pdc_, pdh_, pdl_ = (np.where(bad, np.nan, a) for a in (pdc, pdh, pdl))
@@ -84,7 +92,9 @@ def features(O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.n
     F["s1_dist_pct"] = (C / col(2 * P - pdh_) - 1) * 100
     bc = (pdh_ + pdl_) / 2
     F["cpr_width_pct"] = col(np.abs((2 * P - bc) - bc) / P * 100).copy()
-    F["prev_day_ret_pct"] = col(np.where(bad | bad50, np.nan, (pdc / dshift(dC, 2) - 1) * 100)).copy()
+    F["prev_day_ret_pct"] = col(
+        np.where(bad | bad50, np.nan, (pdc / dshift(dC, 2) - 1) * 100)
+    ).copy()
     drange = pd.Series((dH - dL) / dC * 100).shift(1).rolling(14, min_periods=10).mean().to_numpy()
     datr = np.where(bad50, np.nan, drange)
     F["daily_atr_pct"] = col(datr).copy()
@@ -190,7 +200,16 @@ def validate(s: dict[str, Any], known: set[str]) -> None:
         assert k in s, f"{s.get('strategy_id')}: missing {k}"
     assert s["side"] in ("LONG", "SHORT")
     assert "time" in s["exit"], f"{s['strategy_id']}: exit.time is required (no overnight)"
-    assert set(s["exit"]) <= {"stop_pct", "stop_atr", "target_pct", "target_atr", "target_r", "trail_atr", "signal", "time"}
+    assert set(s["exit"]) <= {
+        "stop_pct",
+        "stop_atr",
+        "target_pct",
+        "target_atr",
+        "target_r",
+        "trail_atr",
+        "signal",
+        "time",
+    }
     assert sum(k in s["exit"] for k in ("target_pct", "target_atr", "target_r")) <= 1
     assert sum(k in s["exit"] for k in ("stop_pct", "stop_atr")) <= 1
     assert "target_r" not in s["exit"] or any(k in s["exit"] for k in ("stop_pct", "stop_atr"))
@@ -198,7 +217,9 @@ def validate(s: dict[str, Any], known: set[str]) -> None:
     for g in groups:
         assert ("all" in g) != ("any" in g)
         for c in g.get("all", g.get("any")):
-            assert c["op"] in OPS and c["feature"] in known, f"{s['strategy_id']}: bad condition {c}"
+            assert c["op"] in OPS and c["feature"] in known, (
+                f"{s['strategy_id']}: bad condition {c}"
+            )
     assert hhmm(s["window"]["from"]) >= 0 and hhmm(s["window"]["to"]) < NB
 
 
@@ -258,8 +279,22 @@ def simulate(
                 i = i0 + 1
                 continue
             e = O[d, i0 + 1]
-            sd = ex["stop_pct"] / 100 if "stop_pct" in ex else ex["stop_atr"] * a / 100 if "stop_atr" in ex else None
-            tg = ex["target_pct"] / 100 if "target_pct" in ex else ex["target_atr"] * a / 100 if "target_atr" in ex else ex["target_r"] * sd if "target_r" in ex else None
+            sd = (
+                ex["stop_pct"] / 100
+                if "stop_pct" in ex
+                else ex["stop_atr"] * a / 100
+                if "stop_atr" in ex
+                else None
+            )
+            tg = (
+                ex["target_pct"] / 100
+                if "target_pct" in ex
+                else ex["target_atr"] * a / 100
+                if "target_atr" in ex
+                else ex["target_r"] * sd
+                if "target_r" in ex
+                else None
+            )
             stop = e * (1 - sgn * sd) if sd else None
             tgt = e * (1 + sgn * tg) if tg else None
             trail = ex["trail_atr"] * a / 100 * e if "trail_atr" in ex else None
@@ -310,7 +345,9 @@ def selfcheck(O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.
         new = features(O2, H2, L2, C2, V2)
         for name, b in base.items():
             n = new[name]
-            assert np.allclose(b[:j], n[:j], equal_nan=True) and np.allclose(b[j, : k + 1], n[j, : k + 1], equal_nan=True), f"LOOK-AHEAD in {name} at slot {k}"
+            assert np.allclose(b[:j], n[:j], equal_nan=True) and np.allclose(
+                b[j, : k + 1], n[j, : k + 1], equal_nan=True
+            ), f"LOOK-AHEAD in {name} at slot {k}"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -324,14 +361,29 @@ def leg_charges(v: float, sell: bool) -> float:
     return brok + exch + sebi + 0.18 * (brok + exch + sebi) + (0.00025 * v if sell else 0.00003 * v)
 
 
-assert abs(leg_charges(100_000, False) + leg_charges(100_000, True) - intraday_charges(100_000) * 100_000) < 1e-6
+assert (
+    abs(
+        leg_charges(100_000, False)
+        + leg_charges(100_000, True)
+        - intraday_charges(100_000) * 100_000
+    )
+    < 1e-6
+)
 
 
 def _slip(v: float, t60: float) -> float:
     return v * min(5 + 500 * v / max(t60, 1.0), 1000) / 1e4
 
 
-def simulate_scaled(s: dict[str, Any], F: dict[str, np.ndarray], O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.ndarray) -> pd.DataFrame:
+def simulate_scaled(
+    s: dict[str, Any],
+    F: dict[str, np.ndarray],
+    O: np.ndarray,
+    H: np.ndarray,
+    L: np.ndarray,
+    C: np.ndarray,
+    V: np.ndarray,
+) -> pd.DataFrame:
     """One position per stock per day. Columns: day, slot, buy_value, gross, cost, net, held, reason, ntr (tranches filled). Rupee amounts."""
     ex, pos = s["exit"], s["position"]
     tr, conf = pos["tranches"], pos.get("confirm", [])
@@ -354,15 +406,31 @@ def simulate_scaled(s: dict[str, Any], F: dict[str, np.ndarray], O: np.ndarray, 
         a = atr[d, i0]
         e = O[d, i0 + 1]
         fills = [(e, tr[0], t60(d, i0))]
-        sd = ex["stop_pct"] / 100 if "stop_pct" in ex else ex["stop_atr"] * a / 100 if "stop_atr" in ex else None
-        tg = ex["target_pct"] / 100 if "target_pct" in ex else ex["target_atr"] * a / 100 if "target_atr" in ex else ex["target_r"] * sd if "target_r" in ex else None
+        sd = (
+            ex["stop_pct"] / 100
+            if "stop_pct" in ex
+            else ex["stop_atr"] * a / 100
+            if "stop_atr" in ex
+            else None
+        )
+        tg = (
+            ex["target_pct"] / 100
+            if "target_pct" in ex
+            else ex["target_atr"] * a / 100
+            if "target_atr" in ex
+            else ex["target_r"] * sd
+            if "target_r" in ex
+            else None
+        )
         stop = e * (1 - sd) if sd else None
         tgt = e * (1 + tg) if tg else None
         trail = ex["trail_atr"] * a / 100 * e if "trail_atr" in ex else None
         best, nk, pend = e, 1, False
         px, reason, j = None, "time", tx
         for j in range(i0 + 1, tx + 1):
-            if pend:  # a confirmed tranche is bought at this bar's open, before the bar's stop check
+            if (
+                pend
+            ):  # a confirmed tranche is bought at this bar's open, before the bar's stop check
                 if stop is None or O[d, j] > stop:
                     fills.append((O[d, j], tr[nk], t60(d, j - 1)))
                     nk += 1
@@ -381,14 +449,50 @@ def simulate_scaled(s: dict[str, Any], F: dict[str, np.ndarray], O: np.ndarray, 
             if ext is not None and ext[d, j] and j < tx:
                 px, reason, j = O[d, j + 1], "signal", j + 1
                 break
-            if nk < len(tr) and j + 1 <= tx and C[d, j] >= e * (1 + conf[nk - 1]["move_atr"] * a / 100) and cond[nk - 1][d, j]:
+            if (
+                nk < len(tr)
+                and j + 1 <= tx
+                and C[d, j] >= e * (1 + conf[nk - 1]["move_atr"] * a / 100)
+                and cond[nk - 1][d, j]
+            ):
                 pend = True
         if px is None:
             px, j = C[d, tx], tx
         shares = sum(f[1] for f in fills)
         buy = sum(f[0] * f[1] for f in fills)
         sell = shares * px
-        cost = sum(leg_charges(f[0] * f[1], False) + _slip(f[0] * f[1], f[2]) for f in fills) + leg_charges(sell, True) + _slip(sell, t60(d, max(j - 1, 0)))
+        cost = (
+            sum(leg_charges(f[0] * f[1], False) + _slip(f[0] * f[1], f[2]) for f in fills)
+            + leg_charges(sell, True)
+            + _slip(sell, t60(d, max(j - 1, 0)))
+        )
         gross = sell - buy
-        rows.append((d, i0, buy, gross, cost, gross - cost, j - i0, reason, len(fills), F["relvol_cum"][d, i0]))
-    return pd.DataFrame(rows, columns=["day", "slot", "buy_value", "gross", "cost", "net", "held", "reason", "ntr", "relvol"])
+        rows.append(
+            (
+                d,
+                i0,
+                buy,
+                gross,
+                cost,
+                gross - cost,
+                j - i0,
+                reason,
+                len(fills),
+                F["relvol_cum"][d, i0],
+            )
+        )
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "day",
+            "slot",
+            "buy_value",
+            "gross",
+            "cost",
+            "net",
+            "held",
+            "reason",
+            "ntr",
+            "relvol",
+        ],
+    )

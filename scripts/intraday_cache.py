@@ -43,10 +43,16 @@ def build(iid: int) -> int:
         x = np.full((len(days), NB), np.nan)
         x[di, slot.to_numpy()] = m[col].to_numpy()
         out[col] = x
-    keep = (~np.isnan(out["c"])).sum(1) >= 60  # a day with many missing bars (half day, data hole) is dropped
+    keep = (~np.isnan(out["c"])).sum(
+        1
+    ) >= 60  # a day with many missing bars (half day, data hole) is dropped
     if keep.sum() < 200:
         return 0
-    np.savez_compressed(OUT / f"{iid}.npz", days=days[keep].astype("datetime64[D]"), **{k: v[keep] for k, v in out.items()})
+    np.savez_compressed(
+        OUT / f"{iid}.npz",
+        days=days[keep].astype("datetime64[D]"),
+        **{k: v[keep] for k, v in out.items()},
+    )
     return int(keep.sum())
 
 
@@ -54,8 +60,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--n", type=int, default=0)
-    ap.add_argument("--out-dir", help="write here instead of data/intraday5m (the studies that read the default directory stay unchanged)")
-    ap.add_argument("--min-turnover-cr", type=float, default=5.0, help="median daily traded value, Rs crore (0 = every stock with data)")
+    ap.add_argument(
+        "--out-dir",
+        help="write here instead of data/intraday5m (the studies that read the default directory stay unchanged)",
+    )
+    ap.add_argument(
+        "--min-turnover-cr",
+        type=float,
+        default=5.0,
+        help="median daily traded value, Rs crore (0 = every stock with data)",
+    )
     ap.add_argument("--min-days", type=int, default=400)
     ap.add_argument("--skip-dir", help="leave out stocks already built in this directory")
     a = ap.parse_args()

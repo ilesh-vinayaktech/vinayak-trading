@@ -34,7 +34,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from study_momentum_deep import mom12_1
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
-LOCK = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())
+LOCK = json.loads(
+    (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+)
 FIRST, N_BO, N_MOM, HORIZONS = "2020-01-01", 10, 20, (5, 20, 60)
 
 
@@ -51,7 +53,9 @@ def ols_nw(y: np.ndarray, X: np.ndarray, lag: int) -> tuple[np.ndarray, np.ndarr
     return b, np.sqrt(np.diag(XtXi @ S @ XtXi))
 
 
-def fm(fwd: np.ndarray, elig: np.ndarray, regs: list[np.ndarray], r0: int, lag: int) -> list[tuple[float, float]]:
+def fm(
+    fwd: np.ndarray, elig: np.ndarray, regs: list[np.ndarray], r0: int, lag: int
+) -> list[tuple[float, float]]:
     """Fama-MacBeth: per day regress the demeaned forward return on [1, regs...] among eligible stocks; (mean coef, NW t) of each regressor."""
     rows = []
     for t in range(r0, len(fwd)):
@@ -69,7 +73,16 @@ def fm(fwd: np.ndarray, elig: np.ndarray, regs: list[np.ndarray], r0: int, lag: 
     return out
 
 
-def portfolio(sig: np.ndarray, order: np.ndarray, out: np.ndarray, o: np.ndarray, c: np.ndarray, n: int, cost: float, t0: int) -> tuple[np.ndarray, np.ndarray]:
+def portfolio(
+    sig: np.ndarray,
+    order: np.ndarray,
+    out: np.ndarray,
+    o: np.ndarray,
+    c: np.ndarray,
+    n: int,
+    cost: float,
+    t0: int,
+) -> tuple[np.ndarray, np.ndarray]:
     """Daily returns (÷ n slots, idle cash earns 0) and the held matrix. Signal/exit read at the close of t act at the open of t+1; a buy costs `cost` (the round trip)."""
     T, S = c.shape
     ret, held_m = np.zeros(T), np.zeros((T, S), bool)
@@ -90,7 +103,9 @@ def portfolio(sig: np.ndarray, order: np.ndarray, out: np.ndarray, o: np.ndarray
         cand = np.flatnonzero(sig[t])
         cand = cand[np.argsort(order[t, cand], kind="stable")]
         free = n - (len(held) - len(sell))
-        buy = [int(s) for s in cand if int(s) not in held and t + 1 < T and np.isfinite(o[t + 1, s])][: max(free, 0)]
+        buy = [
+            int(s) for s in cand if int(s) not in held and t + 1 < T and np.isfinite(o[t + 1, s])
+        ][: max(free, 0)]
     return ret, held_m
 
 
@@ -102,44 +117,86 @@ def _draw(a: tuple[str, int, int]) -> tuple[float, float, float]:
     arm, n, seed = a
     g = _G
     order = np.random.default_rng(seed).random(g["o"].shape)
-    return curve(portfolio(g["sig_" + arm], order, g["exit_b"], g["o"], g["c"], n, g["cost"], g["r0"])[0][g["r0"] :])
+    return curve(
+        portfolio(g["sig_" + arm], order, g["exit_b"], g["o"], g["c"], n, g["cost"], g["r0"])[0][
+            g["r0"] :
+        ]
+    )
 
 
 def random_order_test(draws: int) -> None:
     import multiprocessing as mp
 
-    print(f"\nRANDOM-ORDER TEST ({draws} draws per cell; random candidate order, same exit/cooldown/cost)")
-    ref = {n: curve(portfolio(_G["sig_A"], _G["order_b"], _G["exit_b"], _G["o"], _G["c"], n, _G["cost"], _G["r0"])[0][_G["r0"] :]) for n in (10, 20)}
-    mref = {n: curve(portfolio(_G["sig_A"], _G["order_m"], _G["exit_b"], _G["o"], _G["c"], n, _G["cost"], _G["r0"])[0][_G["r0"] :]) for n in (10, 20)}
+    print(
+        f"\nRANDOM-ORDER TEST ({draws} draws per cell; random candidate order, same exit/cooldown/cost)"
+    )
+    ref = {
+        n: curve(
+            portfolio(
+                _G["sig_A"], _G["order_b"], _G["exit_b"], _G["o"], _G["c"], n, _G["cost"], _G["r0"]
+            )[0][_G["r0"] :]
+        )
+        for n in (10, 20)
+    }
+    mref = {
+        n: curve(
+            portfolio(
+                _G["sig_A"], _G["order_m"], _G["exit_b"], _G["o"], _G["c"], n, _G["cost"], _G["r0"]
+            )[0][_G["r0"] :]
+        )
+        for n in (10, 20)
+    }
     with mp.get_context("fork").Pool(3) as pool:
         for n in (10, 20):
-            res = {arm: np.array(pool.map(_draw, [(arm, n, k) for k in range(draws)])) for arm in ("A", "B")}
+            res = {
+                arm: np.array(pool.map(_draw, [(arm, n, k) for k in range(draws)]))
+                for arm in ("A", "B")
+            }
             pa, pb = res["A"], res["B"]
             p = lambda x, q: float(np.percentile(x, q))  # noqa: E731
             for nm, r in (("A breakout, random order", pa), ("B any stock, random order", pb)):
-                print(f"  N={n:2d} {nm:26s} CAGR p5/med/p95 {100 * p(r[:, 0], 5):+5.1f}/{100 * p(r[:, 0], 50):+5.1f}/{100 * p(r[:, 0], 95):+5.1f}%  Sharpe p5/med/p95 {p(r[:, 1], 5):.2f}/{p(r[:, 1], 50):.2f}/{p(r[:, 1], 95):.2f}  maxDD med {100 * p(r[:, 2], 50):.1f}%")
-            print(f"       reference: frozen order (126d return) CAGR {100 * ref[n][0]:+.1f}% Sharpe {ref[n][1]:.2f} | momentum-ordered breakout CAGR {100 * mref[n][0]:+.1f}% Sharpe {mref[n][1]:.2f}")
+                print(
+                    f"  N={n:2d} {nm:26s} CAGR p5/med/p95 {100 * p(r[:, 0], 5):+5.1f}/{100 * p(r[:, 0], 50):+5.1f}/{100 * p(r[:, 0], 95):+5.1f}%  Sharpe p5/med/p95 {p(r[:, 1], 5):.2f}/{p(r[:, 1], 50):.2f}/{p(r[:, 1], 95):.2f}  maxDD med {100 * p(r[:, 2], 50):.1f}%"
+                )
+            print(
+                f"       reference: frozen order (126d return) CAGR {100 * ref[n][0]:+.1f}% Sharpe {ref[n][1]:.2f} | momentum-ordered breakout CAGR {100 * mref[n][0]:+.1f}% Sharpe {mref[n][1]:.2f}"
+            )
             gain = p(pa[:, 1], 50) - p(pb[:, 1], 50)
             adds = gain >= 0.10 and p(pa[:, 1], 10) > p(pb[:, 1], 50)
             order_matters = ref[n][1] > p(pa[:, 1], 95)
-            print(f"       breakout condition: median Sharpe gain {gain:+.2f} -> {'ADDS VALUE' if adds else 'adds no clear value'}; ordering: frozen Sharpe {'ABOVE' if order_matters else 'inside'} the random band")
+            print(
+                f"       breakout condition: median Sharpe gain {gain:+.2f} -> {'ADDS VALUE' if adds else 'adds no clear value'}; ordering: frozen Sharpe {'ABOVE' if order_matters else 'inside'} the random band"
+            )
 
 
 def ordered_cells() -> None:
     g = _G
-    print("\nORDERED CELLS (breakout A vs any stock B, same order, same exit/cooldown/cost; paired daily difference A - B)")
+    print(
+        "\nORDERED CELLS (breakout A vs any stock B, same order, same exit/cooldown/cost; paired daily difference A - B)"
+    )
     for oname, order in (("12-1 momentum", g["order_m"]), ("126d return", g["order_b"])):
         for n in (10, 20):
-            ra, rb = (portfolio(g[k], order, g["exit_b"], g["o"], g["c"], n, g["cost"], g["r0"])[0][g["r0"] :] for k in ("sig_A", "sig_B"))
+            ra, rb = (
+                portfolio(g[k], order, g["exit_b"], g["o"], g["c"], n, g["cost"], g["r0"])[0][
+                    g["r0"] :
+                ]
+                for k in ("sig_A", "sig_B")
+            )
             (ca, sa, da), (cb, sb, db_) = curve(ra), curve(rb)
             diff, t_, _, _ = span(ra - rb, [])
-            print(f"  order {oname:14s} N={n:2d}  breakout CAGR {100 * ca:+5.1f}% Sharpe {sa:.2f} maxDD {100 * da:.1f}% | any-stock CAGR {100 * cb:+5.1f}% Sharpe {sb:.2f} maxDD {100 * db_:.1f}% | A-B {100 * diff:+5.1f}%/yr (t {t_:+.1f}) -> {'ADDS VALUE' if diff > 0 and t_ >= 2 else 'adds no clear value'}")
+            print(
+                f"  order {oname:14s} N={n:2d}  breakout CAGR {100 * ca:+5.1f}% Sharpe {sa:.2f} maxDD {100 * da:.1f}% | any-stock CAGR {100 * cb:+5.1f}% Sharpe {sb:.2f} maxDD {100 * db_:.1f}% | A-B {100 * diff:+5.1f}%/yr (t {t_:+.1f}) -> {'ADDS VALUE' if diff > 0 and t_ >= 2 else 'adds no clear value'}"
+            )
 
 
 def curve(r: np.ndarray) -> tuple[float, float, float]:
     eq = np.cumprod(1 + r)
     yrs = len(r) / 252
-    return float(eq[-1] ** (1 / yrs) - 1), float(r.mean() / r.std(ddof=1) * np.sqrt(252)) if r.std() > 0 else 0.0, float((eq / np.maximum.accumulate(eq) - 1).min())
+    return (
+        float(eq[-1] ** (1 / yrs) - 1),
+        float(r.mean() / r.std(ddof=1) * np.sqrt(252)) if r.std() > 0 else 0.0,
+        float((eq / np.maximum.accumulate(eq) - 1).min()),
+    )
 
 
 def span(y: np.ndarray, xs: list[np.ndarray]) -> tuple[float, float, float, float]:
@@ -147,7 +204,12 @@ def span(y: np.ndarray, xs: list[np.ndarray]) -> tuple[float, float, float, floa
     X = np.column_stack([np.ones(len(y))] + xs)
     b, se = ols_nw(y, X, 20)
     res = y - X @ b
-    return float(b[0] * 252), float(b[0] / se[0]), float(b[1]) if len(b) > 1 else 0.0, float(1 - res.var() / y.var())
+    return (
+        float(b[0] * 252),
+        float(b[0] / se[0]),
+        float(b[1]) if len(b) > 1 else 0.0,
+        float(1 - res.var() / y.var()),
+    )
 
 
 def signals(C, H, L, V, bad: np.ndarray):  # type: ignore[no-untyped-def]
@@ -162,7 +224,9 @@ def signals(C, H, L, V, bad: np.ndarray):  # type: ignore[no-untyped-def]
     tr = np.maximum(H - L, np.maximum((H - pc).abs(), (L - pc).abs()))
     atr = tr.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
     ema50 = C.ewm(span=50, adjust=False).mean()
-    exit_b = (((C < ema50).rolling(3).sum() == 3) | (C <= H.rolling(22).max() - 4 * atr)).to_numpy(bool, na_value=False)
+    exit_b = (((C < ema50).rolling(3).sum() == 3) | (C <= H.rolling(22).max() - 4 * atr)).to_numpy(
+        bool, na_value=False
+    )
     cool = pd.DataFrame(exit_b).rolling(20, min_periods=1).max().to_numpy(bool)
     below = (C < C.rolling(100).mean()).to_numpy(bool, na_value=True)
     rs126 = C.pct_change(126).where(elig).to_numpy(float)
@@ -176,7 +240,11 @@ def selftest() -> None:
     H, L, V = C * 1.01, C * 0.99, pd.DataFrame(np.full((T, S), 1e9))
     bad = np.zeros((T, S), bool)
     full = signals(C, H, L, V, bad)
-    for t in (300, 380, 419):  # no look-ahead: a truncated panel gives the same signals on its last row
+    for t in (
+        300,
+        380,
+        419,
+    ):  # no look-ahead: a truncated panel gives the same signals on its last row
         cut = signals(*(x.iloc[: t + 1] for x in (C, H, L, V)), bad[: t + 1])
         for a, b in zip(full, cut, strict=True):
             assert np.allclose(a[t], b[t], equal_nan=True)
@@ -187,21 +255,29 @@ def selftest() -> None:
     # independence logic: pay driven by momentum ONLY, breakout merely correlates with it -> B alone positive, B joint ~ 0, RETAINED small; momentum keeps its pay
     D, K = 600, 200
     mr = np.array([rng.permutation(K) / (K - 1) for _ in range(D)])
-    Bf = (rng.random((D, K)) < 0.05 + 0.4 * mr).astype(float)  # breakouts cluster among high-momentum names
+    Bf = (rng.random((D, K)) < 0.05 + 0.4 * mr).astype(
+        float
+    )  # breakouts cluster among high-momentum names
     fwd = 0.02 * mr + rng.normal(0, 0.05, (D, K))
     el = np.ones((D, K), bool)
     ((ba, _),) = fm(fwd, el, [Bf], 0, 5)
     ((bj, _), (mj, mjt)) = fm(fwd, el, [Bf, mr], 0, 5)
     assert ba > 0.002 and abs(bj) < 0.003 and mj > 0.015 and mjt > 5, (ba, bj, mj)
     assert abs(bj / ba) < 0.4
-    fwd2 = 0.02 * mr + 0.01 * Bf + rng.normal(0, 0.05, (D, K))  # both carry their own pay -> breakout survives
+    fwd2 = (
+        0.02 * mr + 0.01 * Bf + rng.normal(0, 0.05, (D, K))
+    )  # both carry their own pay -> breakout survives
     ((b2a, _),) = fm(fwd2, el, [Bf], 0, 5)
     ((b2j, _), _) = fm(fwd2, el, [Bf, mr], 0, 5)
     assert b2j > 0.007 and b2j / b2a > 0.5
     f = np.full((T, 5), 100.0)  # engine: flat prices, zero cost -> nothing moves
-    r, _ = portfolio(np.ones((T, 5), bool), np.zeros((T, 5)), np.zeros((T, 5), bool), f, f, 5, 0.0, 0)
+    r, _ = portfolio(
+        np.ones((T, 5), bool), np.zeros((T, 5)), np.zeros((T, 5), bool), f, f, 5, 0.0, 0
+    )
     assert np.allclose(r, 0)
-    print("selftest ok: signals causal, OLS-NW recovers truth, independence logic separates 'same info' from 'own pay', flat-world equity unchanged")
+    print(
+        "selftest ok: signals causal, OLS-NW recovers truth, independence logic separates 'same info' from 'own pay', flat-world equity unchanged"
+    )
 
 
 def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
@@ -218,7 +294,10 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
             f" FROM {BARS} WHERE source='kite' AND ts >= '2018-06-01' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC",
             (end,),
         ).fetchall()
-        acts = conn.execute("SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s", (end,)).fetchall()
+        acts = conn.execute(
+            "SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s",
+            (end,),
+        ).fetchall()
         costs = Costs(conn)
     d = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
     d["d"] = pd.to_datetime(d["d"])
@@ -231,7 +310,9 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
     o, c = O.to_numpy(float), C.to_numpy(float)
     r0 = int(np.searchsorted(idx, np.datetime64(FIRST)))
     cost = sc.flat_cost()
-    print(f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}, signals from {idx[r0]}; {sc.describe(costs)}; flat cost per round trip {100 * cost:.2f}%")
+    print(
+        f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}, signals from {idx[r0]}; {sc.describe(costs)}; flat cost per round trip {100 * cost:.2f}%"
+    )
 
     # ---------------- LAYER 1
     e = elig.copy()
@@ -239,8 +320,12 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
     top = (mrank >= 0.8) & e
     pB, pBt = B[e].mean(), B[top].mean()
     phi = np.corrcoef(B[e].astype(float), top[e].astype(float))[0, 1]
-    print(f"\nLAYER 1a OVERLAP (eligible stock-days {int(e.sum()):,}): P(breakout) {100 * pB:.1f}%, P(breakout | momentum top 20%) {100 * pBt:.1f}%, lift {pBt / pB:.2f}x, phi {phi:+.3f}")
-    print("\nLAYER 1b/1c: forward EXCESS return (open t+1 -> open t+1+h, minus same-day liquid mean); coefficients in % per day-regression")
+    print(
+        f"\nLAYER 1a OVERLAP (eligible stock-days {int(e.sum()):,}): P(breakout) {100 * pB:.1f}%, P(breakout | momentum top 20%) {100 * pBt:.1f}%, lift {pBt / pB:.2f}x, phi {phi:+.3f}"
+    )
+    print(
+        "\nLAYER 1b/1c: forward EXCESS return (open t+1 -> open t+1+h, minus same-day liquid mean); coefficients in % per day-regression"
+    )
     verdict = {}
     for h in HORIZONS:
         fwd = np.full(o.shape, np.nan)
@@ -248,15 +333,25 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
         fwd[~np.isfinite(fwd)] = np.nan
         dm = np.nanmean(np.where(e, fwd, np.nan), axis=1)
         cells = {}
-        for nm, m in (("mom top20 + B", top & B), ("mom top20, no B", top & ~B), ("rest + B", e & ~top & B), ("rest, no B", e & ~top & ~B)):
+        for nm, m in (
+            ("mom top20 + B", top & B),
+            ("mom top20, no B", top & ~B),
+            ("rest + B", e & ~top & B),
+            ("rest, no B", e & ~top & ~B),
+        ):
             mm = m & np.isfinite(fwd)
             tt, jj = np.nonzero(mm)
             cells[nm] = (len(tt), float(np.mean(fwd[tt, jj] - dm[tt])) if len(tt) else float("nan"))
-        print(f"  h={h:2d} 2x2 (n, mean excess %): " + " | ".join(f"{k}: {v[0]:,} {100 * v[1]:+.2f}" for k, v in cells.items()))
+        print(
+            f"  h={h:2d} 2x2 (n, mean excess %): "
+            + " | ".join(f"{k}: {v[0]:,} {100 * v[1]:+.2f}" for k, v in cells.items())
+        )
         ((ba, bat),) = fm(fwd, e, [B.astype(float)], r0, h)
         ((ma, mat),) = fm(fwd, e, [mrank], r0, h)
         ((bj, bjt), (mj, mjt)) = fm(fwd, e, [B.astype(float), mrank], r0, h)
-        print(f"        B alone {100 * ba:+.3f}% (t {bat:+.1f}) -> joint {100 * bj:+.3f}% (t {bjt:+.1f}), RETAINED {bj / ba:5.2f} | momentum rank alone {100 * ma:+.3f}% (t {mat:+.1f}) -> joint {100 * mj:+.3f}% (t {mjt:+.1f}), RETAINED {mj / ma:5.2f}")
+        print(
+            f"        B alone {100 * ba:+.3f}% (t {bat:+.1f}) -> joint {100 * bj:+.3f}% (t {bjt:+.1f}), RETAINED {bj / ba:5.2f} | momentum rank alone {100 * ma:+.3f}% (t {mat:+.1f}) -> joint {100 * mj:+.3f}% (t {mjt:+.1f}), RETAINED {mj / ma:5.2f}"
+        )
         verdict[h] = (bj / ba, bjt)
 
     # ---------------- LAYER 2
@@ -264,11 +359,23 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
     basket = np.nan_to_num(np.nanmean(np.where(e, c / prev - 1, np.nan), axis=1))
     sig_b = elig & B & ~cool
     sig_m = np.zeros_like(elig)
-    me = np.nonzero(pd.DatetimeIndex(idx).to_period("M")[1:] != pd.DatetimeIndex(idx).to_period("M")[:-1])[0]
+    me = np.nonzero(
+        pd.DatetimeIndex(idx).to_period("M")[1:] != pd.DatetimeIndex(idx).to_period("M")[:-1]
+    )[0]
     sig_m[me] = (elig & ~below & np.isfinite(mom))[me]
     order_b, order_m = -np.nan_to_num(rs126, nan=-1e9), -np.nan_to_num(mom, nan=-1e9)
     if random_draws or ordered:
-        _G.update(sig_A=sig_b, sig_B=elig & ~cool, order_b=order_b, order_m=order_m, exit_b=exit_b, o=o, c=c, cost=cost, r0=r0)
+        _G.update(
+            sig_A=sig_b,
+            sig_B=elig & ~cool,
+            order_b=order_b,
+            order_m=order_m,
+            exit_b=exit_b,
+            o=o,
+            c=c,
+            cost=cost,
+            r0=r0,
+        )
         return ordered_cells() if ordered else random_order_test(random_draws)
     runs = {}
     for nb, nm in ((N_BO, N_MOM), (10, 10), (20, 20)):
@@ -277,21 +384,39 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
     print(f"\nLAYER 2 PORTFOLIOS (flat start {idx[r0]}; costs in; idle cash 0)")
     for (k, n), (r, hm) in runs.items():
         cg, sh, dd = curve(r[r0:])
-        print(f"  {'breakout' if k == 'B' else 'momentum':9s} N={n:2d}  CAGR {100 * cg:+6.1f}%  Sharpe {sh:4.2f}  maxDD {100 * dd:6.1f}%  mean exposure {100 * hm[r0:].sum(1).mean() / n:4.0f}%")
+        print(
+            f"  {'breakout' if k == 'B' else 'momentum':9s} N={n:2d}  CAGR {100 * cg:+6.1f}%  Sharpe {sh:4.2f}  maxDD {100 * dd:6.1f}%  mean exposure {100 * hm[r0:].sum(1).mean() / n:4.0f}%"
+        )
     cg, sh, dd = curve(basket[r0:])
-    print(f"  basket (equal-weight liquid, daily-rebalanced: flatters)  CAGR {100 * cg:+6.1f}%  Sharpe {sh:4.2f}  maxDD {100 * dd:6.1f}%")
+    print(
+        f"  basket (equal-weight liquid, daily-rebalanced: flatters)  CAGR {100 * cg:+6.1f}%  Sharpe {sh:4.2f}  maxDD {100 * dd:6.1f}%"
+    )
     frozen = None
     for pair in ((("B", N_BO), ("M", N_MOM)), (("B", 10), ("M", 10)), (("B", 20), ("M", 20))):
         (rb, hb), (rm, hm) = runs[pair[0]], runs[pair[1]]
         yb, ym, bk = rb[r0:], rm[r0:], basket[r0:]
-        jac = float(np.mean([(hb[t] & hm[t]).sum() / max((hb[t] | hm[t]).sum(), 1) for t in range(r0, T) if (hb[t] | hm[t]).any()]))
+        jac = float(
+            np.mean(
+                [
+                    (hb[t] & hm[t]).sum() / max((hb[t] | hm[t]).sum(), 1)
+                    for t in range(r0, T)
+                    if (hb[t] | hm[t]).any()
+                ]
+            )
+        )
         ab, atb, bb, r2b = span(yb, [ym, bk])
         am, atm, bm, r2m = span(ym, [yb, bk])
         exc = np.corrcoef(yb - bk, ym - bk)[0, 1]
-        print(f"\n  PAIR breakout N={pair[0][1]} vs momentum N={pair[1][1]}: daily corr {np.corrcoef(yb, ym)[0, 1]:+.2f}, corr of returns in excess of the basket {exc:+.2f}, mean holdings Jaccard {jac:.2f}")
-        print(f"    spanning: breakout ~ momentum + basket: alpha {100 * ab:+.1f}%/yr (t {atb:+.1f}), beta_mom {bb:+.2f}, R2 {r2b:.2f} | momentum ~ breakout + basket: alpha {100 * am:+.1f}%/yr (t {atm:+.1f}), beta_bo {bm:+.2f}, R2 {r2m:.2f}")
+        print(
+            f"\n  PAIR breakout N={pair[0][1]} vs momentum N={pair[1][1]}: daily corr {np.corrcoef(yb, ym)[0, 1]:+.2f}, corr of returns in excess of the basket {exc:+.2f}, mean holdings Jaccard {jac:.2f}"
+        )
+        print(
+            f"    spanning: breakout ~ momentum + basket: alpha {100 * ab:+.1f}%/yr (t {atb:+.1f}), beta_mom {bb:+.2f}, R2 {r2b:.2f} | momentum ~ breakout + basket: alpha {100 * am:+.1f}%/yr (t {atm:+.1f}), beta_bo {bm:+.2f}, R2 {r2m:.2f}"
+        )
         cb, cm, cx = curve(yb), curve(ym), curve(0.5 * yb + 0.5 * ym)
-        print(f"    50/50 mix: CAGR {100 * cx[0]:+.1f}% Sharpe {cx[1]:.2f} maxDD {100 * cx[2]:.1f}%  (breakout alone {100 * cb[0]:+.1f}% / {cb[1]:.2f} / {100 * cb[2]:.1f}%; momentum alone {100 * cm[0]:+.1f}% / {cm[1]:.2f} / {100 * cm[2]:.1f}%)")
+        print(
+            f"    50/50 mix: CAGR {100 * cx[0]:+.1f}% Sharpe {cx[1]:.2f} maxDD {100 * cx[2]:.1f}%  (breakout alone {100 * cb[0]:+.1f}% / {cb[1]:.2f} / {100 * cb[2]:.1f}%; momentum alone {100 * cm[0]:+.1f}% / {cm[1]:.2f} / {100 * cm[2]:.1f}%)"
+        )
         if frozen is None:
             frozen = (atb, exc)
     # ---------------- reads
@@ -299,8 +424,13 @@ def main(db: str, random_draws: int = 0, ordered: bool = False) -> None:
     at, exc = frozen  # type: ignore[misc]
     same = (ret20 < 1 / 3 or t20 < 2) and abs(at) < 2
     indep = ret20 >= 2 / 3 and t20 >= 2 and at >= 2 and exc <= 0.5
-    print(f"\nFROZEN READS (h=20, frozen pair): breakout RETAINED {ret20:.2f} (joint t {t20:+.1f}); spanning alpha t {at:+.1f}; excess-return corr {exc:+.2f}")
-    print("  LABEL:", "SAME ONE EFFECT" if same else ("INDEPENDENT" if indep else "PARTLY OVERLAPPING"))
+    print(
+        f"\nFROZEN READS (h=20, frozen pair): breakout RETAINED {ret20:.2f} (joint t {t20:+.1f}); spanning alpha t {at:+.1f}; excess-return corr {exc:+.2f}"
+    )
+    print(
+        "  LABEL:",
+        "SAME ONE EFFECT" if same else ("INDEPENDENT" if indep else "PARTLY OVERLAPPING"),
+    )
 
 
 if __name__ == "__main__":
@@ -308,7 +438,12 @@ if __name__ == "__main__":
     ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--ordered", action="store_true", help="runs only the ordered-cells test")
-    ap.add_argument("--random-order", type=int, default=0, help="draws per cell; runs only the random-order test")
+    ap.add_argument(
+        "--random-order",
+        type=int,
+        default=0,
+        help="draws per cell; runs only the random-order test",
+    )
     a = ap.parse_args()
     if a.selftest:
         selftest()

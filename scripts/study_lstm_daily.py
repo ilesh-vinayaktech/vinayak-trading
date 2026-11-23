@@ -145,7 +145,11 @@ def selftest() -> None:
     assert np.allclose(channels(part)[149], ch[149], equal_nan=True), "channels must not look ahead"
     ok = window_ok(ch)
     assert not ok[:SEQ].any() and ok[SEQ + 20 :].all(), "window needs SEQ finite days"
-    F = torch.from_numpy(np.nan_to_num((ch - np.nanmean(ch.reshape(-1, 5), 0)) / np.nanstd(ch.reshape(-1, 5), 0)).astype('float32'))
+    F = torch.from_numpy(
+        np.nan_to_num(
+            (ch - np.nanmean(ch.reshape(-1, 5), 0)) / np.nanstd(ch.reshape(-1, 5), 0)
+        ).astype("float32")
+    )
     t = np.repeat(np.arange(SEQ + 20, T), S)
     s = np.tile(np.arange(S), T - SEQ - 20)
     w = gather(F, torch.from_numpy(t), torch.from_numpy(s))
@@ -153,7 +157,9 @@ def selftest() -> None:
     h = len(t) // 5
     EPOCHS = 80
     net = train_lstm(F, t[h:], s[h:], y[h:], t[:h], s[:h], y[:h], 0)
-    assert roc_auc_score(y[:h], predict(net, F, t[:h], s[:h])) > 0.8, "net should learn a planted signal"
+    assert roc_auc_score(y[:h], predict(net, F, t[:h], s[:h])) > 0.8, (
+        "net should learn a planted signal"
+    )
     print("selftest ok: channels causal, window mask right, LSTM learns a planted signal")
 
 
@@ -172,7 +178,9 @@ def main(db: str) -> None:
     mu, sd = np.nanmean(early, axis=0), np.nanstd(early, axis=0)
     F = torch.from_numpy(np.nan_to_num((ch - mu) / sd).astype("float32"))
     feats = ro.features(p) | ru.extra(p)
-    print(f"panel {p.close.shape}; windows {SEQ}x5; seeds {SEEDS}; folds {[f.year for f in FOLDS]}\n")
+    print(
+        f"panel {p.close.shape}; windows {SEQ}x5; seeds {SEEDS}; folds {[f.year for f in FOLDS]}\n"
+    )
     kept: dict[tuple[str, int], dict[str, np.ndarray]] = {}
     results: dict[str, list[dict[str, float]]] = {}
     for h in (5, 21):
@@ -185,12 +193,19 @@ def main(db: str) -> None:
             cutoff = np.datetime64(fold - timedelta(days=2 * h + 10))
             ti, si = np.nonzero(np.isfinite(exn) & ok_win & (days < cutoff)[:, None])
             yy = (exn[ti, si] > 0).astype("int8")
-            vcut = days[ti][int(0.85 * len(ti))]  # last 15% of the training days validate; a gap of 2h+10 days is dropped
+            vcut = days[ti][
+                int(0.85 * len(ti))
+            ]  # last 15% of the training days validate; a gap of 2h+10 days is dropped
             tr = days[ti] < vcut - np.timedelta64(2 * h + 10, "D")
             va = days[ti] >= vcut
-            print(f"H{h} judge {fold.year}: train rows {int(tr.sum())}, validation rows {int(va.sum())}", flush=True)
+            print(
+                f"H{h} judge {fold.year}: train rows {int(tr.sum())}, validation rows {int(va.sum())}",
+                flush=True,
+            )
             nets = [train_lstm(F, ti[tr], si[tr], yy[tr], ti[va], si[va], yy[va], k) for k in SEEDS]
-            inyear = (days >= np.datetime64(fold)) & (days < np.datetime64(date(fold.year + 1, 1, 1)))
+            inyear = (days >= np.datetime64(fold)) & (
+                days < np.datetime64(date(fold.year + 1, 1, 1))
+            )
             where = np.isfinite(exn) & inyear[:, None]
             pf = {k: feats[k].to_numpy()[where] for k in POOL}
             di, sj = np.nonzero(where)
@@ -199,9 +214,18 @@ def main(db: str) -> None:
             s_lstm = np.mean([predict(n, F, di[keep], sj[keep]) for n in nets], axis=0)
             X, y0 = ro.training_set(p, feats, [], fold, h, "rel")
             gb = ro.fit(X, y0)
-            Xj, _, _ = ro._stack(feats, pd.DataFrame(where, index=ex.index, columns=ex.columns), ro.FEATURES)
+            Xj, _, _ = ro._stack(
+                feats, pd.DataFrame(where, index=ex.index, columns=ex.columns), ro.FEATURES
+            )
             s_gb = gb.predict_proba(Xj)[:, 1][keep]
-            pool = pd.DataFrame(pf).assign(d=di).groupby("d").rank(pct=True)[list(POOL)].mean(axis=1).to_numpy()[keep]
+            pool = (
+                pd.DataFrame(pf)
+                .assign(d=di)
+                .groupby("d")
+                .rank(pct=True)[list(POOL)]
+                .mean(axis=1)
+                .to_numpy()[keep]
+            )
             for name, score in ((f"LSTM@{h}", s_lstm), (f"V0@{h}", s_gb), (f"POOL4@{h}", pool)):
                 r = ru.metrics(score, e, di[keep])
                 r["net"] = r["top5_edge"] - COST
@@ -215,12 +239,14 @@ def main(db: str) -> None:
     for k, rs in results.items():
         f = lambda key, rs=rs: float(np.mean([x[key] for x in rs]))  # noqa: E731
         print(
-            f"  {k:9s} AUC {f('auc'):.4f} [{' '.join(f'{x['auc']:.4f}' for x in rs)}]  net/trade {100 * f('net'):+.2f}%  IC {f('ic'):+.4f} [{' '.join(f'{x['ic']:+.4f}' for x in rs)}]"
+            f"  {k:9s} AUC {f('auc'):.4f} [{' '.join(f'{x["auc"]:.4f}' for x in rs)}]  net/trade {100 * f('net'):+.2f}%  IC {f('ic'):+.4f} [{' '.join(f'{x["ic"]:+.4f}' for x in rs)}]"
         )
     ds = {n: pd.concat([ru.day_stats(kept[(n, f.year)]) for f in FOLDS]) for n in results}
     print("\nATTRIBUTION vs 12-1 momentum")
     for n, s in ds.items():
-        print(f"  {n:9s} IC {s['ic'].mean():+.4f}  momentum {s['mom'].mean():+.4f}  partial {s['part'].mean():+.4f}  comb {s['comb'].mean():+.4f}  corr(score, mom) {s['corr_sm'].mean():+.2f}")
+        print(
+            f"  {n:9s} IC {s['ic'].mean():+.4f}  momentum {s['mom'].mean():+.4f}  partial {s['part'].mean():+.4f}  comb {s['comb'].mean():+.4f}  corr(score, mom) {s['corr_sm'].mean():+.2f}"
+        )
     print("\nPAIRED (mean daily IC difference, t over calendar months)")
     for h in (5, 21):
         for a, b in ((f"LSTM@{h}", f"V0@{h}"), (f"LSTM@{h}", f"POOL4@{h}")):

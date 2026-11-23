@@ -26,7 +26,12 @@ PATH = str(ROOT / "scripts" / "intraday_strategies_scale.json")
 
 def init(path: str) -> None:
     global STRATS
-    probe = features(*(np.full((30, 75), 100.0) + np.random.default_rng(0).normal(0, 0.1, (30, 75)) for _ in range(5)))
+    probe = features(
+        *(
+            np.full((30, 75), 100.0) + np.random.default_rng(0).normal(0, 0.1, (30, 75))
+            for _ in range(5)
+        )
+    )
     STRATS = load_strategies(path, set(probe))
 
 
@@ -43,14 +48,39 @@ def one_stock(iid: int) -> dict[str, pd.DataFrame]:
 
 
 def summarise(t: pd.DataFrame) -> dict:
-    d = t.groupby("date").agg(n=("net", "size"), buy=("buy_value", "sum"), net=("net", "sum"), gross=("gross", "sum"), cost=("cost", "sum")).sort_index()
+    d = (
+        t.groupby("date")
+        .agg(
+            n=("net", "size"),
+            buy=("buy_value", "sum"),
+            net=("net", "sum"),
+            gross=("gross", "sum"),
+            cost=("cost", "sum"),
+        )
+        .sort_index()
+    )
     m, lo, hi, strict = boot(d["buy"].to_numpy(), d["net"].to_numpy())
     yr = t.assign(y=pd.DatetimeIndex(t["date"]).year).groupby("y")[["buy_value", "net"]].sum()
     return {
-        "positions": len(t), "per_day": len(t) / len(d), "avg_value_lakh": t["buy_value"].mean() / 1e5,
-        "gross_pct": 100 * d["gross"].sum() / d["buy"].sum(), "cost_pct": 100 * d["cost"].sum() / d["buy"].sum(), "net_pct": 100 * m, "ci_lo": 100 * lo, "ci_hi": 100 * hi, "ci_strict": 100 * strict,
-        "net_rs": t["net"].mean(), "win_pct": 100 * (t["net"] > 0).mean(), "held_min": 5 * t["held"].mean(), "full_pct": 100 * (t["ntr"] == t["ntr"].max()).mean() if t["ntr"].max() > 1 else np.nan,
-        **{f"net_{y}": (100 * yr.loc[y, "net"] / yr.loc[y, "buy_value"] if y in yr.index else np.nan) for y in YEARS},
+        "positions": len(t),
+        "per_day": len(t) / len(d),
+        "avg_value_lakh": t["buy_value"].mean() / 1e5,
+        "gross_pct": 100 * d["gross"].sum() / d["buy"].sum(),
+        "cost_pct": 100 * d["cost"].sum() / d["buy"].sum(),
+        "net_pct": 100 * m,
+        "ci_lo": 100 * lo,
+        "ci_hi": 100 * hi,
+        "ci_strict": 100 * strict,
+        "net_rs": t["net"].mean(),
+        "win_pct": 100 * (t["net"] > 0).mean(),
+        "held_min": 5 * t["held"].mean(),
+        "full_pct": 100 * (t["ntr"] == t["ntr"].max()).mean() if t["ntr"].max() > 1 else np.nan,
+        **{
+            f"net_{y}": (
+                100 * yr.loc[y, "net"] / yr.loc[y, "buy_value"] if y in yr.index else np.nan
+            )
+            for y in YEARS
+        },
     }
 
 
@@ -58,13 +88,24 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cap", type=int, default=5)
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--rank", choices=("time", "relvol"), default="time", help="which signals the daily cap keeps: the earliest (ties random) or the highest relative volume (relvol_cum at the signal bar; fixed rule, no tuning)")
-    ap.add_argument("--min-turnover-cr", type=float, default=0.0, help="only stocks whose median daily traded value (Rs crore, 2019-24) is at least this: 1000 shares must be a small share of the volume for the slippage model to hold")
+    ap.add_argument(
+        "--rank",
+        choices=("time", "relvol"),
+        default="time",
+        help="which signals the daily cap keeps: the earliest (ties random) or the highest relative volume (relvol_cum at the signal bar; fixed rule, no tuning)",
+    )
+    ap.add_argument(
+        "--min-turnover-cr",
+        type=float,
+        default=0.0,
+        help="only stocks whose median daily traded value (Rs crore, 2019-24) is at least this: 1000 shares must be a small share of the volume for the slippage model to hold",
+    )
     ap.add_argument("--out", default=str(ROOT / "docs" / "intraday-scale-results.csv"))
     a = ap.parse_args()
     t0 = time.time()
     ids = sorted(int(p.stem) for p in CACHE.glob("*.npz"))
     if a.min_turnover_cr:
+
         def turnover(i: int) -> float:
             z = np.load(CACHE / f"{i}.npz")
             return float(np.median(np.nansum(z["c"] * z["v"], 1)) / 1e7)
@@ -72,7 +113,10 @@ def main() -> None:
         ids = [i for i in ids if turnover(i) >= a.min_turnover_cr]
     init(PATH)
     selfcheck(*prepare(np.load(CACHE / f"{ids[0]}.npz"))[:5])
-    print(f"self-check passed. {len(STRATS)} strategies, {len(ids)} stocks, cap {a.cap} new positions a day", flush=True)
+    print(
+        f"self-check passed. {len(STRATS)} strategies, {len(ids)} stocks, cap {a.cap} new positions a day",
+        flush=True,
+    )
     parts: dict[str, list[pd.DataFrame]] = {}
     with Pool(a.workers, initializer=init, initargs=(PATH,)) as p:
         for k, res in enumerate(p.imap_unordered(one_stock, ids, chunksize=4)):
@@ -88,12 +132,22 @@ def main() -> None:
             continue
         t = pd.concat(parts[sid], ignore_index=True)
         t["r"] = rng.random(len(t))
-        capped = (t.sort_values(["date", "slot", "r"]) if a.rank == "time" else t.assign(nr=-t["relvol"].fillna(-1)).sort_values(["date", "nr", "r"])).groupby("date").head(a.cap)
+        capped = (
+            (
+                t.sort_values(["date", "slot", "r"])
+                if a.rank == "time"
+                else t.assign(nr=-t["relvol"].fillna(-1)).sort_values(["date", "nr", "r"])
+            )
+            .groupby("date")
+            .head(a.cap)
+        )
         for label, x in (("capped", capped), ("uncapped", t)):
             rows.append({"strategy_id": sid, "version": label, **summarise(x)})
     res = pd.DataFrame(rows)
     yrs = [f"net_{y}" for y in YEARS]
-    base = res[(res.strategy_id == "BASE_0930_ALLIN") & (res.version == "capped")]["net_pct"].iloc[0]
+    base = res[(res.strategy_id == "BASE_0930_ALLIN") & (res.version == "capped")]["net_pct"].iloc[
+        0
+    ]
 
     def verdict(r: pd.Series) -> str:
         if r["version"] != "capped":
@@ -106,12 +160,20 @@ def main() -> None:
     res["verdict"] = res.apply(verdict, axis=1)
     res.to_csv(a.out, index=False, float_format="%.4f")
     for label in ("capped", "uncapped"):
-        print(f"\n=== {label.upper()} ({'<= ' + str(a.cap) + ' new positions a day' if label == 'capped' else 'every signal'}); net as % of rupees bought")
-        print(f"{'strategy':<26}{'pos':>8}{'/day':>6}{'Rs lakh':>8}{'gross%':>8}{'cost%':>7}{'net%':>8}  {'95% CI':<17}{'Rs/pos':>8}{'win%':>5}{'full%':>6}  years 2019..2024  verdict")
+        print(
+            f"\n=== {label.upper()} ({'<= ' + str(a.cap) + ' new positions a day' if label == 'capped' else 'every signal'}); net as % of rupees bought"
+        )
+        print(
+            f"{'strategy':<26}{'pos':>8}{'/day':>6}{'Rs lakh':>8}{'gross%':>8}{'cost%':>7}{'net%':>8}  {'95% CI':<17}{'Rs/pos':>8}{'win%':>5}{'full%':>6}  years 2019..2024  verdict"
+        )
         for _, r in res[res.version == label].iterrows():
             ys = " ".join(f"{r[y]:+.2f}" if pd.notna(r[y]) else "  n/a" for y in yrs)
-            print(f"{r['strategy_id']:<26}{r['positions']:>8,}{r['per_day']:>6.1f}{r['avg_value_lakh']:>8.1f}{r['gross_pct']:>+8.3f}{r['cost_pct']:>7.3f}{r['net_pct']:>+8.3f}  [{r['ci_lo']:+.3f},{r['ci_hi']:+.3f}]{r['net_rs']:>+8.0f}{r['win_pct']:>5.0f}{r['full_pct']:>6.0f}  {ys}  {r['verdict']}")
-    print(f"\n{res[res.version == 'capped']['verdict'].value_counts().to_dict()}  total {time.time() - t0:.0f}s; written {a.out}")
+            print(
+                f"{r['strategy_id']:<26}{r['positions']:>8,}{r['per_day']:>6.1f}{r['avg_value_lakh']:>8.1f}{r['gross_pct']:>+8.3f}{r['cost_pct']:>7.3f}{r['net_pct']:>+8.3f}  [{r['ci_lo']:+.3f},{r['ci_hi']:+.3f}]{r['net_rs']:>+8.0f}{r['win_pct']:>5.0f}{r['full_pct']:>6.0f}  {ys}  {r['verdict']}"
+            )
+    print(
+        f"\n{res[res.version == 'capped']['verdict'].value_counts().to_dict()}  total {time.time() - t0:.0f}s; written {a.out}"
+    )
 
 
 if __name__ == "__main__":

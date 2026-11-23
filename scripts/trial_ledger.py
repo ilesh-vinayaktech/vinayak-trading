@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Count of ideas tried in research scripts (the registry only sees Strategy Tester trials), and what luck alone gives from that many tries.
 Add one row per new study to data/research/trial_ledger.csv (date,script,variants,verdict); variants = how many strategies/settings it compared (1 = unknown lower bound).
 usage: trial_ledger.py            prints N, the Bonferroni t and the expected-best t that a dev-period survivor must clear"""
@@ -29,4 +30,6 @@ if __name__ == "__main__":
     rows = list(csv.DictReader(LEDGER.open()))
     n = sum(int(r["variants"]) for r in rows)
     b, e = thresholds(n)
-    print(f"{len(rows)} studies, >= {n} ideas tried; a dev-period pass needs |t| >= {b:.2f} (Bonferroni), luck alone expects a best t of {e:.2f}")
+    print(
+        f"{len(rows)} studies, >= {n} ideas tried; a dev-period pass needs |t| >= {b:.2f} (Bonferroni), luck alone expects a best t of {e:.2f}"
+    )

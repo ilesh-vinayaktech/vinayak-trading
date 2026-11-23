@@ -32,7 +32,12 @@ SCALE = 1.0  # multiplies charges AND slippage (cost-sensitivity experiment); 1.
 def init(path: str, only: str | None, scale: float = 1.0) -> None:
     global STRATS, SCALE
     SCALE = scale
-    probe = features(*(np.full((30, 75), 100.0) + np.random.default_rng(0).normal(0, 0.1, (30, 75)) for _ in range(5)))
+    probe = features(
+        *(
+            np.full((30, 75), 100.0) + np.random.default_rng(0).normal(0, 0.1, (30, 75))
+            for _ in range(5)
+        )
+    )
     STRATS = load_strategies(path, set(probe))
     if only:
         keep = set(only.split(","))
@@ -55,8 +60,16 @@ def one_stock(iid: int) -> dict[str, pd.DataFrame]:
         for r in ("stop", "target", "signal", "time"):
             t[f"x_{r}"] = (t["reason"] == r).astype(int)
         out[s["strategy_id"]] = t.groupby("date").agg(
-            n=("net", "size"), gross=("gross", "sum"), cost=("cost", "sum"), net=("net", "sum"), wins=("win", "sum"), held=("held", "sum"),
-            x_stop=("x_stop", "sum"), x_target=("x_target", "sum"), x_signal=("x_signal", "sum"), x_time=("x_time", "sum"),
+            n=("net", "size"),
+            gross=("gross", "sum"),
+            cost=("cost", "sum"),
+            net=("net", "sum"),
+            wins=("win", "sum"),
+            held=("held", "sum"),
+            x_stop=("x_stop", "sum"),
+            x_target=("x_target", "sum"),
+            x_signal=("x_signal", "sum"),
+            x_time=("x_time", "sum"),
         )
     return out
 
@@ -75,7 +88,12 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=0)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--only")
-    ap.add_argument("--cost-scale", type=float, default=1.0, help="multiply all costs (0 = free, 0.5 = half, 1.5 = one and a half)")
+    ap.add_argument(
+        "--cost-scale",
+        type=float,
+        default=1.0,
+        help="multiply all costs (0 = free, 0.5 = half, 1.5 = one and a half)",
+    )
     ap.add_argument("--strategies", default=str(ROOT / "scripts" / "intraday_strategies.json"))
     ap.add_argument("--out", default=str(ROOT / "docs" / "intraday-json-results.csv"))
     a = ap.parse_args()
@@ -87,7 +105,10 @@ def main() -> None:
         sys.exit("error: run scripts/intraday_cache.py first")
     init(a.strategies, a.only, a.cost_scale)
     selfcheck(*prepare(np.load(CACHE / f"{ids[0]}.npz"))[:5])
-    print(f"self-check passed: no feature reads a later bar. {len(STRATS)} strategies, {len(ids)} stocks, charges {100 * CH:.4f}% + slippage per round trip", flush=True)
+    print(
+        f"self-check passed: no feature reads a later bar. {len(STRATS)} strategies, {len(ids)} stocks, charges {100 * CH:.4f}% + slippage per round trip",
+        flush=True,
+    )
     acc: dict[str, pd.DataFrame] = {}
     with Pool(a.workers, initializer=init, initargs=(a.strategies, a.only, a.cost_scale)) as p:
         for k, res in enumerate(p.imap_unordered(one_stock, ids, chunksize=4)):
@@ -98,7 +119,12 @@ def main() -> None:
     rows = []
     for s in STRATS:
         d = acc.get(s["strategy_id"])
-        r = {"strategy_id": s["strategy_id"], "side": s["side"], "description": s["description"], "trades": 0}
+        r = {
+            "strategy_id": s["strategy_id"],
+            "side": s["side"],
+            "description": s["description"],
+            "trades": 0,
+        }
         if d is not None and d["n"].sum() > 0:
             d = d.sort_index()
             n, net = d["n"].to_numpy(), d["net"].to_numpy()
@@ -115,12 +141,26 @@ def main() -> None:
                 "ci_lo_strict": 100 * lo_strict,
                 "win_pct": 100 * d["wins"].sum() / n.sum(),
                 "held_min": 5 * d["held"].sum() / n.sum(),
-                **{f"x_{k}": 100 * d[f"x_{k}"].sum() / n.sum() for k in ("stop", "target", "signal", "time")},
-                **{f"net_{y}": (100 * yr.loc[y, "net"] / yr.loc[y, "n"] if y in yr.index and yr.loc[y, "n"] > 0 else np.nan) for y in YEARS},
+                **{
+                    f"x_{k}": 100 * d[f"x_{k}"].sum() / n.sum()
+                    for k in ("stop", "target", "signal", "time")
+                },
+                **{
+                    f"net_{y}": (
+                        100 * yr.loc[y, "net"] / yr.loc[y, "n"]
+                        if y in yr.index and yr.loc[y, "n"] > 0
+                        else np.nan
+                    )
+                    for y in YEARS
+                },
             }
         rows.append(r)
     res = pd.DataFrame(rows)
-    base = {side: res.loc[res.strategy_id == f"BASE_{side}_0930", "net_pct"].iloc[0] for side in ("LONG", "SHORT") if (res.strategy_id == f"BASE_{side}_0930").any()}
+    base = {
+        side: res.loc[res.strategy_id == f"BASE_{side}_0930", "net_pct"].iloc[0]
+        for side in ("LONG", "SHORT")
+        if (res.strategy_id == f"BASE_{side}_0930").any()
+    }
     yrs = [f"net_{y}" for y in YEARS]
 
     def verdict(r: pd.Series) -> str:
@@ -132,14 +172,22 @@ def main() -> None:
     res["verdict"] = res.apply(verdict, axis=1)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     res.to_csv(a.out, index=False, float_format="%.4f")
-    print(f"\n{'strategy':<24}{'side':<6}{'trades':>9}{'/day':>7}{'gross%':>8}{'cost%':>7}{'net%':>8}  {'95% CI':<17}{'win%':>5}{'min':>5}  years 2019..2024  verdict")
+    print(
+        f"\n{'strategy':<24}{'side':<6}{'trades':>9}{'/day':>7}{'gross%':>8}{'cost%':>7}{'net%':>8}  {'95% CI':<17}{'win%':>5}{'min':>5}  years 2019..2024  verdict"
+    )
     for _, r in res.iterrows():
         if r["trades"] == 0:
             print(f"{r['strategy_id']:<24}{r['side']:<6}{'no trades':>9}")
             continue
         ys = " ".join(f"{r[y]:+.2f}" if pd.notna(r[y]) else "  n/a" for y in yrs)
-        print(f"{r['strategy_id']:<24}{r['side']:<6}{r['trades']:>9,}{r['trades_per_day']:>7.1f}{r['gross_pct']:>+8.3f}{r['cost_pct']:>7.3f}{r['net_pct']:>+8.3f}  [{r['ci_lo']:+.3f},{r['ci_hi']:+.3f}]  {r['win_pct']:>4.0f}{r['held_min']:>5.0f}  {ys}  {r['verdict']}")
-    print("\n", res["verdict"].value_counts().to_dict(), f"\ntotal {time.time() - t0:.0f}s; written {a.out}")
+        print(
+            f"{r['strategy_id']:<24}{r['side']:<6}{r['trades']:>9,}{r['trades_per_day']:>7.1f}{r['gross_pct']:>+8.3f}{r['cost_pct']:>7.3f}{r['net_pct']:>+8.3f}  [{r['ci_lo']:+.3f},{r['ci_hi']:+.3f}]  {r['win_pct']:>4.0f}{r['held_min']:>5.0f}  {ys}  {r['verdict']}"
+        )
+    print(
+        "\n",
+        res["verdict"].value_counts().to_dict(),
+        f"\ntotal {time.time() - t0:.0f}s; written {a.out}",
+    )
 
 
 if __name__ == "__main__":

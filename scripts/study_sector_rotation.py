@@ -52,7 +52,11 @@ def spearman(a: list[float], b: list[float]) -> float:
 
 def t_stat(x: list[float]) -> float:
     v = np.array([i for i in x if np.isfinite(i)])
-    return float(v.mean() / (v.std(ddof=1) / np.sqrt(len(v)))) if len(v) > 2 and v.std() > 0 else float("nan")
+    return (
+        float(v.mean() / (v.std(ddof=1) / np.sqrt(len(v))))
+        if len(v) > 2 and v.std() > 0
+        else float("nan")
+    )
 
 
 def basket(m: Month) -> float:
@@ -102,7 +106,11 @@ def evaluate(months: list[Month], k: int, draws: int, seed: int = 0) -> dict[str
     for d in range(draws):
         g, n = series(months, lambda m, i: list(rng.choice(list(m.signal), size=k, replace=False)))
         rand[d], rand_g[d] = np.mean(n), np.mean(g)
-    years = pd.Series(n_top, index=pd.DatetimeIndex([m.day for m in months]).year).groupby(level=0).mean()
+    years = (
+        pd.Series(n_top, index=pd.DatetimeIndex([m.day for m in months]).year)
+        .groupby(level=0)
+        .mean()
+    )
     return {
         "ic_ind": float(np.nanmean(ic_ind)), "ic_ind_t": t_stat(ic_ind), "ic_ind_pos": float(np.nanmean(np.array(ic_ind) > 0)),
         "ic_stock": float(np.nanmean(ic_stock)), "ic_stock_t": t_stat(ic_stock),
@@ -140,14 +148,28 @@ def build_months(p, sector_of: dict[int, str], look: int) -> list[Month]:  # typ
         mem: dict[str, list[int]] = {}
         fwd: dict[int, float] = {}
         for j, g in enumerate(ind):
-            if g is None or not (turnover[t, j] >= MIN_TURNOVER) or not np.isfinite(C[t, j]) or not np.isfinite(C[t - look, j]) or not np.isfinite(C[e, j]) or not np.isfinite(C[x, j]):
+            if (
+                g is None
+                or not (turnover[t, j] >= MIN_TURNOVER)
+                or not np.isfinite(C[t, j])
+                or not np.isfinite(C[t - look, j])
+                or not np.isfinite(C[e, j])
+                or not np.isfinite(C[x, j])
+            ):
                 continue
             sig.setdefault(g, []).append(C[t, j] / C[t - look, j] - 1)
             mem.setdefault(g, []).append(cols[j])
             fwd[cols[j]] = C[x, j] / C[e, j] - 1
         keep = [g for g in sig if len(sig[g]) >= MIN_STOCKS]
         if len(keep) > K + 1:
-            out.append(Month(idx[t], {g: float(np.median(sig[g])) for g in keep}, {g: mem[g] for g in keep}, {j: fwd[j] for g in keep for j in mem[g]}))
+            out.append(
+                Month(
+                    idx[t],
+                    {g: float(np.median(sig[g])) for g in keep},
+                    {g: mem[g] for g in keep},
+                    {j: fwd[j] for g in keep for j in mem[g]},
+                )
+            )
     return out
 
 
@@ -165,12 +187,20 @@ def fake(lift: float, n_months: int = 60, seed: int = 1) -> list[Month]:
 
 def selftest() -> None:
     good = evaluate(fake(0.8), 3, 200)
-    assert good["ic_ind"] > 0.3 and good["ic_ind_t"] > 4 and good["top_net"] > good["bot_net"] and good["pctile"] > 95, good
+    assert (
+        good["ic_ind"] > 0.3
+        and good["ic_ind_t"] > 4
+        and good["top_net"] > good["bot_net"]
+        and good["pctile"] > 95
+    ), good
     assert verdict(good)[0], verdict(good)
     none = evaluate(fake(0.0), 3, 200)
     assert abs(none["ic_ind"]) < 0.1 and not verdict(none)[0], none
     m = fake(0.0, 2)
-    assert abs(basket(m[0]) - float(np.mean(list(m[0].fwd.values())))) < 1e-12 and len(held(m[0], pick(m[0], 3))) == 30
+    assert (
+        abs(basket(m[0]) - float(np.mean(list(m[0].fwd.values())))) < 1e-12
+        and len(held(m[0], pick(m[0], 3))) == 30
+    )
     print("selftest ok: planted industry momentum is found and passes; no information fails")
 
 
@@ -184,19 +214,32 @@ def main(db: str, draws: int) -> None:
         sc.use_kite_panel(ro)
         p = ro.load_panel(conn, FROM, LAST)
         sector_of = sd.sectors_on(conn, date(2026, 11, 23))
-    print(f"panel {p.close.shape}; {len(set(sector_of.values()))} industries, {len(sector_of)} classified stocks; dev data to {LAST}\n")
+    print(
+        f"panel {p.close.shape}; {len(set(sector_of.values()))} industries, {len(sector_of)} classified stocks; dev data to {LAST}\n"
+    )
     for look in LOOKS:
         months = build_months(p, sector_of, look)
         r = evaluate(months, K, draws)
         tag = "PRIMARY" if look == PRIMARY else "sensitivity"
         print(f"--- L={look} sessions ({tag}), top {K} industries, {r['n']} months")
-        print(f"  industry rank IC {r['ic_ind']:+.3f} (t {r['ic_ind_t']:+.2f}, positive in {100 * r['ic_ind_pos']:.0f}% of months); stock-level IC {r['ic_stock']:+.3f} (t {r['ic_stock_t']:+.2f})")
-        print(f"  top-K monthly excess vs basket: gross {100 * r['top_gross']:+.2f}%, net {100 * r['top_net']:+.2f}% (t {r['top_net_t']:+.2f}); bottom-K net {100 * r['bot_net']:+.2f}%")
-        print(f"  random {K}-industry draws: median net {100 * r['rand_median']:+.2f}%, top-K sits at percentile {r['pctile']:.0f}; gross vs gross: random median {100 * r['rand_gross_median']:+.2f}%, percentile {r['pctile_gross']:.0f}")
-        print("  net excess by year: " + ", ".join(f"{y} {100 * v:+.2f}%" for y, v in r["years"].items()))  # type: ignore[attr-defined]
+        print(
+            f"  industry rank IC {r['ic_ind']:+.3f} (t {r['ic_ind_t']:+.2f}, positive in {100 * r['ic_ind_pos']:.0f}% of months); stock-level IC {r['ic_stock']:+.3f} (t {r['ic_stock_t']:+.2f})"
+        )
+        print(
+            f"  top-K monthly excess vs basket: gross {100 * r['top_gross']:+.2f}%, net {100 * r['top_net']:+.2f}% (t {r['top_net_t']:+.2f}); bottom-K net {100 * r['bot_net']:+.2f}%"
+        )
+        print(
+            f"  random {K}-industry draws: median net {100 * r['rand_median']:+.2f}%, top-K sits at percentile {r['pctile']:.0f}; gross vs gross: random median {100 * r['rand_gross_median']:+.2f}%, percentile {r['pctile_gross']:.0f}"
+        )
+        print(
+            "  net excess by year: "
+            + ", ".join(f"{y} {100 * v:+.2f}%" for y, v in r["years"].items())
+        )  # type: ignore[attr-defined]
         if look == PRIMARY:
             ok, lines = verdict(r)
-            print("  " + "\n  ".join(lines) + f"\n  VERDICT (frozen rule): {'PASS' if ok else 'FAIL'}")
+            print(
+                "  " + "\n  ".join(lines) + f"\n  VERDICT (frozen rule): {'PASS' if ok else 'FAIL'}"
+            )
         print()
 
 

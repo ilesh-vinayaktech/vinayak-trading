@@ -149,7 +149,7 @@ def test_an_account_is_started_with_the_chosen_settings_once_and_audited(env):
         "strategy_id": "trend_pullback", "enabled": True, "mode": "PAPER", "initial_cash": "100000",
         "started_on": "2026-11-11", "attention": None, "universe": "nifty100", "max_instruments": 50,
         "timeframe": "1D", "params": {"trend_sma": 200, "entry_rsi": 30, "near_high": 90, "cooldown": 20, "max_positions": 10},
-        "screen": None, "definition": None,
+        "screen": None, "definition": None, "config_id": None,  # no saved strategy picked for it yet
     }  # fmt: skip
     assert c.post("/api/paper/account", json=CREATE).status_code == 400  # already has one
     other, c2 = trader(conn, app, clock, "bob@example.com")

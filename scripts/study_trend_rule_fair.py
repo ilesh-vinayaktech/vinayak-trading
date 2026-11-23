@@ -31,8 +31,10 @@ if not a.db:
 
 use_kite_panel(ro)  # Kite adjusted bars, not the NSE raw panel + split mask
 with psycopg.connect(a.db) as conn:
+    # BOUNDED 2026-11-23 at the development end (config/research_holdout.json): the 2026-11-20 run had no upper bound and read through the protected holdout, so its 2025+ figures are contaminated
+    # (they stay in the record, not as evidence). A re-run now judges development data only.
     last = conn.execute(
-        f"SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM {BARS} WHERE source='kite'"
+        f"SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM {BARS} WHERE source='kite' AND ts < '2025-01-01'::date"
     ).fetchone()[0]
     p = ro.load_panel(conn, ro.HISTORY_FROM, last)
     splits = ro.load_splits(conn)

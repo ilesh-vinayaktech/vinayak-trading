@@ -86,8 +86,12 @@ nb = ref.groupby("iid").size()
 ids = [int(i) for i in nb.index[(nb >= 400) & (turn.reindex(nb.index) >= a.min_turnover_cr)]]
 train_ids = ids
 if a.train_min_turnover_cr is not None:
-    train_ids = [int(i) for i in nb.index[(nb >= 400) & (turn.reindex(nb.index) >= a.train_min_turnover_cr)]]
-    print(f"training pool: {len(train_ids)} stocks (median traded value >= Rs {a.train_min_turnover_cr:g} cr), trading universe {len(ids)}")
+    train_ids = [
+        int(i) for i in nb.index[(nb >= 400) & (turn.reindex(nb.index) >= a.train_min_turnover_cr)]
+    ]
+    print(
+        f"training pool: {len(train_ids)} stocks (median traded value >= Rs {a.train_min_turnover_cr:g} cr), trading universe {len(ids)}"
+    )
 print(
     f"{len(ids)} liquid stocks (median traded value >= Rs {a.min_turnover_cr:g} cr, 400+ bars) from {a.start} to {a.end} (universe measured to {UNIVERSE_END.date()}); {describe(costs)}"
 )
@@ -158,7 +162,9 @@ def stock_frame(iid: int, d: pd.DataFrame) -> pd.DataFrame:
         dp = q_ / v_ * 100
         f["dpct"] = dp
         f["dpct5"] = q_.rolling(5, min_periods=4).sum() / v_.rolling(5, min_periods=4).sum() * 100
-        f["dpct20"] = q_.rolling(20, min_periods=15).sum() / v_.rolling(20, min_periods=15).sum() * 100
+        f["dpct20"] = (
+            q_.rolling(20, min_periods=15).sum() / v_.rolling(20, min_periods=15).sum() * 100
+        )
         f["dratio"] = dp / dp.shift(1).rolling(20, min_periods=15).mean()
     f["cl"] = c  # not a feature: the close, for the trailing-stop sell variant
     f["fwd"] = c.shift(-H) / o.shift(-1) - 1
@@ -199,7 +205,8 @@ dates = np.sort(df["date"].unique())
 df["di"] = df["date"].map({d: i for i, d in enumerate(dates)})
 CI = df[LQ].groupby("di")["lo"].mean().reindex(range(len(dates))).fillna(0).cumsum().to_numpy()
 CQ = (
-    df[LQ].groupby(["di", "vq_prev"])["lo"]
+    df[LQ]
+    .groupby(["di", "vq_prev"])["lo"]
     .mean()
     .unstack()
     .reindex(index=range(len(dates)), columns=[0.0, 1.0, 2.0, 3.0, 4.0])
@@ -230,7 +237,9 @@ def fmt(b: tuple[float, float, float]) -> str:
     return f"{100 * b[0]:+.2f} [{100 * b[1]:+.2f},{100 * b[2]:+.2f}]"
 
 
-def trades_for(test: pd.DataFrame, buy: np.ndarray, sell: np.ndarray, rule: dict | None = None) -> pd.DataFrame:
+def trades_for(
+    test: pd.DataFrame, buy: np.ndarray, sell: np.ndarray, rule: dict | None = None
+) -> pd.DataFrame:
     """The original state machine per stock: buy at the next open after a BUY signal, sell at the next open after a SELL signal; open at the end -> marked at the last open."""
     rec = []
     for iid, g in test.groupby("iid", sort=False):
@@ -377,9 +386,9 @@ ALLT: dict[str, list[pd.DataFrame]] = {}
 PORT: list[pd.DataFrame] = []
 for yr, tr_end, t0, t1 in FOLDS:
     tr = df[df["date"] <= pd.Timestamp(tr_end)]
-    test = df[(df["date"] >= pd.Timestamp(t0)) & (df["date"] <= pd.Timestamp(t1)) & df["liq"]].reset_index(
-        drop=True
-    )
+    test = df[
+        (df["date"] >= pd.Timestamp(t0)) & (df["date"] <= pd.Timestamp(t1)) & df["liq"]
+    ].reset_index(drop=True)
     mdl = HistGradientBoostingClassifier(
         max_depth=4,
         learning_rate=0.05,
@@ -540,7 +549,10 @@ if a.sell_study:
     for nm, lst in SELL_T.items():
         t = pd.concat([x for x in lst if not x.empty]).reset_index(drop=True)
         ex = (t["net"] - t["mkt"]).to_numpy()
-        ARR[nm] = (np.bincount(t["de"].to_numpy(), ex, minlength=nd), np.bincount(t["de"].to_numpy(), t["hold"].to_numpy(), minlength=nd))
+        ARR[nm] = (
+            np.bincount(t["de"].to_numpy(), ex, minlength=nd),
+            np.bincount(t["de"].to_numpy(), t["hold"].to_numpy(), minlength=nd),
+        )
     starts = np.random.default_rng(SEED).integers(0, nd, (2000, -(-nd // 20)))
     ix = ((starts[:, :, None] + np.arange(20)) % nd).reshape(2000, -1)[:, :nd]
 
@@ -549,9 +561,17 @@ if a.sell_study:
         return e_[ix].sum(1) / np.maximum(h_[ix].sum(1), 1)
 
     base_nm = "B0 sell <=0.20"
-    print("\n=== SELL-SIDE REPORT (pre-registered variants, same buy rule: top 10% by the price-only score; test years " + ", ".join(fy[0] for fy in FOLDS) + ")")
-    print("eff = excess over the market per slot-day of capital, annualised (x252); diff = paired gain over B0 with a 99% block-bootstrap interval (6 variants tried); N20 = a 20-slot capital-aware portfolio's excess a year, entry-year by year")
-    print(f"{'variant':<28}{'trades':>7}{'hold':>6}{'net-mkt/trade':>14}{'eff %/yr':>9}{'diff vs B0 [99% CI]':>26}{'N20 %/yr':>9}{'N10 %/yr':>9}  N20 by year{'':<30}{'yrs>B0':>7}  verdict")
+    print(
+        "\n=== SELL-SIDE REPORT (pre-registered variants, same buy rule: top 10% by the price-only score; test years "
+        + ", ".join(fy[0] for fy in FOLDS)
+        + ")"
+    )
+    print(
+        "eff = excess over the market per slot-day of capital, annualised (x252); diff = paired gain over B0 with a 99% block-bootstrap interval (6 variants tried); N20 = a 20-slot capital-aware portfolio's excess a year, entry-year by year"
+    )
+    print(
+        f"{'variant':<28}{'trades':>7}{'hold':>6}{'net-mkt/trade':>14}{'eff %/yr':>9}{'diff vs B0 [99% CI]':>26}{'N20 %/yr':>9}{'N10 %/yr':>9}  N20 by year{'':<30}{'yrs>B0':>7}  verdict"
+    )
     base_yr = None
     rows_ = {}
     for nm, lst in SELL_T.items():
@@ -565,7 +585,14 @@ if a.sell_study:
         res = {}
         for n_ in (20, 10):
             k = slots(t, n_)
-            yrs = pd.Series((k["net"] - k["mkt"]).to_numpy() / n_, index=pd.DatetimeIndex(dates[k["de"].to_numpy()]).year).groupby(level=0).sum()
+            yrs = (
+                pd.Series(
+                    (k["net"] - k["mkt"]).to_numpy() / n_,
+                    index=pd.DatetimeIndex(dates[k["de"].to_numpy()]).year,
+                )
+                .groupby(level=0)
+                .sum()
+            )
             res[n_] = (float(yrs.sum() / len({fy[0] for fy in FOLDS}) * 100), yrs)
         rows_[nm] = (t, eff, diff, d_pt, res)
     byr_base = rows_[base_nm][4][20][1]
@@ -576,5 +603,7 @@ if a.sell_study:
         base_mkt = float((rows_[base_nm][0]["net"] - rows_[base_nm][0]["mkt"]).mean())
         lo99, hi99 = np.percentile(diff, 0.5), np.percentile(diff, 99.5)
         ok = nm != base_nm and lo99 > 0 and better >= 4 and nm_mkt >= base_mkt - 0.002
-        print(f"{nm:<28}{len(t):>7,}{t['hold'].mean():>6.1f}{100 * nm_mkt:>+14.2f}{100 * 252 * eff:>+9.1f}{f'{100 * 252 * d_pt:+.1f} [{100 * 252 * lo99:+.1f},{100 * 252 * hi99:+.1f}]':>26}{res[20][0]:>+9.1f}{res[10][0]:>+9.1f}  {' '.join(f'{100 * v / 1:+.1f}' for v in yrs.to_numpy()):<40}{better if nm != base_nm else '-':>7}  {'PASS' if ok else ('baseline' if nm == base_nm else 'FAIL')}")
+        print(
+            f"{nm:<28}{len(t):>7,}{t['hold'].mean():>6.1f}{100 * nm_mkt:>+14.2f}{100 * 252 * eff:>+9.1f}{f'{100 * 252 * d_pt:+.1f} [{100 * 252 * lo99:+.1f},{100 * 252 * hi99:+.1f}]':>26}{res[20][0]:>+9.1f}{res[10][0]:>+9.1f}  {' '.join(f'{100 * v / 1:+.1f}' for v in yrs.to_numpy()):<40}{better if nm != base_nm else '-':>7}  {'PASS' if ok else ('baseline' if nm == base_nm else 'FAIL')}"
+        )
     print("sellside done")
