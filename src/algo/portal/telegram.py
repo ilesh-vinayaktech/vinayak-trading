@@ -19,6 +19,7 @@ from uuid import UUID
 
 import psycopg
 
+from algo.data import global_markets
 from algo.live import market_calendar
 from algo.paper import book, orders
 from algo.portal import audit, tokens
@@ -242,9 +243,82 @@ def daily_summary(conn: psycopg.Connection, send: Send, now: datetime) -> int:
         for key, mode in _owned(conn, user_id):
             head, rows = account_text(conn, key, now)
             sent += _once(
-                conn, send, chat, f"sum:{key}:{day}", f"Today ({mode.lower()}): {head}\n{rows}", now
+                conn,
+                send,
+                chat,
+                f"sum:{key}:{day}",
+                f"Today ({mode.lower()}): {head}\n{rows}{_evening_extras(conn, key, day, now)}",
+                now,
             )
     return sent
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:+.1f}%"
+
+
+def morning_brief(conn: psycopg.Connection, send: Send, now: datetime) -> int:
+    """On a trading day, once between 08:58 and 12:00 IST (after GIFT Nifty's 08:45 reading is in): what happened overnight and how many
+    orders wait for each linked user; the operator chat also gets the Kite session line. Sent once per chat per day."""
+    ist = now.astimezone(market_calendar.IST)
+    day = ist.date()
+    if not market_calendar.windows_for(conn, day) or not (
+        ist.replace(hour=8, minute=58, second=0, microsecond=0)
+        <= ist
+        < ist.replace(hour=12, minute=0, second=0, microsecond=0)
+    ):
+        return 0
+    us = {
+        name: global_markets.last_session_return(global_markets.series(conn, sym), day)
+        for name, sym in (("S&P 500", "SP500"), ("Nasdaq", "NASDAQ"), ("US VIX", "VIXUS"))
+    }
+    gift = dict(global_markets.series(conn, global_markets.GIFT)).get(day)
+    prev = conn.execute(
+        "SELECT close FROM index_bar_1d WHERE exchange='NSE' AND symbol='NIFTY 50' AND trade_date < %s ORDER BY trade_date DESC LIMIT 1",
+        (day,),
+    ).fetchone()
+    head = [f"Good morning. Market brief for {day:%a %d %b}."]
+    if any(v is not None for v in us.values()):
+        head.append(
+            "Overnight: "
+            + ", ".join(f"{k} {_pct(v)}" for k, v in us.items() if v is not None)
+            + "."
+        )
+    head.append(
+        f"GIFT Nifty at 08:45: {_pct(100.0 * (gift / float(prev[0]) - 1))} against Nifty's last close."
+        if gift is not None and prev
+        else "GIFT Nifty 08:45 reading is not in yet."
+    )
+    sent = 0
+    for user_id, chat in conn.execute("SELECT user_id, chat_id FROM telegram_link").fetchall():
+        waiting = conn.execute(
+            "SELECT count(*) FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id WHERE a.owner_user_id=%s AND o.status='PENDING' AND o.expires_at > %s",
+            (user_id, now),
+        ).fetchone()
+        lines = [
+            *head,
+            f"Orders waiting for you: {waiting[0] if waiting else 0}. Tap /orders to decide.",
+        ]
+        if os.environ.get("ALGO_TELEGRAM_CHAT") == str(chat):
+            lines.append(_kite_line(conn, now))
+        sent += _once(conn, send, chat, f"brief:{chat}:{day}", "\n".join(lines), now)
+    return sent
+
+
+def _evening_extras(conn: psycopg.Connection, key: Any, day: Any, now: datetime) -> str:
+    counts = conn.execute(
+        "SELECT count(*) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = %s),"
+        " count(*) FILTER (WHERE status='FILLED' AND (filled_at AT TIME ZONE 'Asia/Kolkata')::date = %s) FROM paper_order WHERE user_id=%s",
+        (day, day, key),
+    ).fetchone()
+    proposed, filled = counts if counts else (0, 0)
+    out = f"\nOrders today: {proposed} proposed, {filled} filled."
+    q = conn.execute(
+        "SELECT ltp, prev_close, updated_at FROM index_live_quote WHERE exchange='NSE' AND symbol='NIFTY 50'"
+    ).fetchone()
+    if q and q[1] and q[2].astimezone(market_calendar.IST).date() == day:
+        out += f" Nifty 50: {q[0]:,.2f} ({q[0] / q[1] - 1:+.1%})."
+    return out
 
 
 def make_api(token: str) -> Callable[[str, dict[str, Any], int], dict[str, Any]]:
@@ -359,9 +433,19 @@ def _ago(now: datetime, t: datetime | None) -> str:
     )
 
 
+def _kite_line(conn: psycopg.Connection, now: datetime) -> str:
+    k = conn.execute(
+        "SELECT token_expires_at FROM portal_kite_connection WHERE is_system AND access_token_enc IS NOT NULL"
+    ).fetchone()
+    if k is None:
+        return "Kite: not connected. Connect on the console's Kite page."
+    if k[0] <= now:
+        return "Kite: token expired. Connect again on the console's Kite page."
+    return f"Kite: connected until {k[0].astimezone(market_calendar.IST):%d %b %H:%M} IST."
+
+
 def health_text(conn: psycopg.Connection, now: datetime) -> str:
     """The operator's one-screen view: live feed, Kite session, jobs whose latest run failed, processes, studies, disk and memory."""
-    ist = market_calendar.IST
     out = []
     f = conn.execute(
         "SELECT state, subscribed, last_tick_at, last_bar_at FROM feed_status WHERE feed_id=1"
@@ -371,15 +455,7 @@ def health_text(conn: psycopg.Connection, now: datetime) -> str:
         if f is None
         else f"Feed: {f[0]}, {f[1]} instruments, last tick {_ago(now, f[2])}, last bar {_ago(now, f[3])}."
     )
-    k = conn.execute(
-        "SELECT token_expires_at FROM portal_kite_connection WHERE is_system AND access_token_enc IS NOT NULL"
-    ).fetchone()
-    if k is None:
-        out.append("Kite: not connected. Connect on the console's Kite page.")
-    elif k[0] <= now:
-        out.append("Kite: token expired. Connect again on the console's Kite page.")
-    else:
-        out.append(f"Kite: connected until {k[0].astimezone(ist):%d %b %H:%M} IST.")
+    out.append(_kite_line(conn, now))
     failed = [
         r[0]
         for r in conn.execute(

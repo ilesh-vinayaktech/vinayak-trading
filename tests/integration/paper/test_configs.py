@@ -49,13 +49,8 @@ def test_a_config_is_saved_listed_and_read_back_by_every_login(env):
     assert (got["universe"], got["max_instruments"], got["timeframe"]) == ("nifty100", 50, "1D")
     assert got["params"] == {"entry_rsi": 30} and got["in_use"] is False
     assert [c["config_id"] for c in configs.list_for(conn, jane)] == [cid]
-    assert [c["config_id"] for c in configs.list_for(conn, bob)] == [
-        cid
-    ]  # saved strategies are shared by every login
-    assert (
-        configs.get(conn, bob, cid)["name"] == "Cautious"
-        and configs.get(conn, jane, uuid4()) is None
-    )
+    assert [c["config_id"] for c in configs.list_for(conn, bob)] == [cid]  # saved strategies are shared by every login
+    assert configs.get(conn, bob, cid)["name"] == "Cautious" and configs.get(conn, jane, uuid4()) is None
 
 
 def test_names_are_unique_per_owner_and_settings_are_checked(env):

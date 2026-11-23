@@ -84,6 +84,7 @@ def main() -> int:
                 telegram.sweep(conn, send, now)
                 telegram.sweep_alerts(conn, send, now)
                 telegram.daily_summary(conn, send, now)
+                telegram.morning_brief(conn, send, now)
                 heartbeat.beat(
                     conn,
                     "telegram_bot",

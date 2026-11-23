@@ -411,3 +411,82 @@ def test_health_is_for_the_operator_chat_only_and_reports_feed_kite_jobs_and_dis
     assert "Kite: not connected" in out
     assert "Jobs: 1 failed in the last 24 h (news-feed)" in out  # the 3-day-old failure is not news
     assert "Disk:" in out and "free" in out
+
+
+def seed_overnight(conn):
+    for sym, rows in (
+        ("SP500", [(date(2026, 11, 19), 100.0), (date(2026, 11, 20), 101.0)]),
+        ("NASDAQ", [(date(2026, 11, 19), 200.0), (date(2026, 11, 20), 202.0)]),
+        ("GIFT0845", [(date(2026, 11, 23), 25_800.0)]),
+    ):
+        for d, c in rows:
+            conn.execute(
+                "INSERT INTO global_daily (symbol, day, close, source, ingested_at) VALUES (%s,%s,%s,'t',%s)",
+                (sym, d, c, NOW),
+            )
+    conn.execute(
+        "INSERT INTO index_bar_1d (exchange, symbol, trade_date, open, high, low, close, token, ingested_at)"
+        " VALUES ('NSE','NIFTY 50',%s,25000,25100,24900,25_000,1,%s)",
+        (date(2026, 11, 20), NOW),
+    )
+
+
+def test_the_morning_brief_goes_once_a_trading_morning_after_08_58_with_overnight_and_waiting_orders(
+    env, monkeypatch
+):
+    conn, (a, b), iid = env
+    link(conn, a, 111)
+    link(conn, b, 222)
+    monkeypatch.setenv("ALGO_TELEGRAM_CHAT", "111")
+    seed_overnight(conn)
+    order(conn, a, iid)
+    sent = []
+    send = lambda c, t, m=None: sent.append((c, t)) or True  # noqa: E731
+
+    def ist(h, m, day=23):
+        return datetime(2026, 11, day, h, m, tzinfo=UTC) - timedelta(hours=5, minutes=30)
+
+    assert telegram.morning_brief(conn, send, ist(8, 50)) == 0  # too early
+    assert telegram.morning_brief(conn, send, ist(8, 58, day=22)) == 0  # a Sunday
+    assert telegram.morning_brief(conn, send, ist(8, 58)) == 2
+    assert telegram.morning_brief(conn, send, ist(9, 30)) == 0  # once a day
+    mine = dict(sent)[111]
+    assert "Mon 23 Nov" in mine and "S&P 500 +1.0%" in mine and "Nasdaq +1.0%" in mine
+    assert "GIFT Nifty at 08:45: +3.2%" in mine  # 25,800 against the 25,000 close
+    assert (
+        "Orders waiting for you: 1" in mine and "Kite: not connected" in mine
+    )  # the operator also gets the Kite line
+    theirs = dict(sent)[222]
+    assert "Orders waiting for you: 0" in theirs and "Kite:" not in theirs
+
+
+def test_the_morning_brief_says_when_gift_nifty_is_not_in_yet(env):
+    conn, (a, _), _ = env
+    link(conn, a, 111)
+    sent = []
+    telegram.morning_brief(
+        conn, lambda c, t, m=None: sent.append(t) or True, NOW - timedelta(hours=1, minutes=30)
+    )
+    assert "GIFT Nifty 08:45 reading is not in yet" in sent[0] and "S&P" not in sent[0]
+
+
+def test_the_evening_summary_adds_todays_orders_and_the_nifty_move(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    order(conn, a, iid)
+    order(conn, a, iid, "FILLED")
+    conn.execute(
+        "INSERT INTO index_live_quote (token, exchange, symbol, ltp, prev_close, updated_at) VALUES (1,'NSE','NIFTY 50',25_250,25_000,%s)",
+        (NOW,),
+    )
+    sent = []
+    telegram.daily_summary(
+        conn,
+        lambda c, t, m=None: sent.append(t) or True,
+        datetime(2026, 11, 23, 10, 30, tzinfo=UTC),
+    )
+    assert sent[0].startswith("Today (paper): Equity 100,000")
+    assert (
+        "Orders today: 2 proposed, 1 filled." in sent[0]
+        and "Nifty 50: 25,250.00 (+1.0%)." in sent[0]
+    )
