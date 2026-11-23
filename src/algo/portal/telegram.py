@@ -22,7 +22,7 @@ import psycopg
 from algo.data import global_markets
 from algo.live import market_calendar
 from algo.paper import book, orders
-from algo.portal import audit, tokens
+from algo.portal import audit, stock_card, tokens
 
 Send = Callable[..., bool]  # (chat id, text, optional inline buttons) -> Telegram accepted it
 RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
@@ -348,33 +348,6 @@ def sender(token: str) -> Send:
     )
 
 
-def quote_text(conn: psycopg.Connection, symbol: str) -> str:
-    """The live price of a share (from the feed) or, when the feed has none, its last daily close."""
-    sym = symbol.upper()
-    row = conn.execute(
-        "SELECT instrument_id, symbol FROM instrument WHERE symbol=%s ORDER BY (status='active') DESC, instrument_id LIMIT 1",
-        (sym,),
-    ).fetchone()
-    if row is None:
-        return f"No instrument {sym}."
-    iid, name = row
-    q = conn.execute(
-        "SELECT ltp, prev_close, day_high, day_low, updated_at FROM live_quote WHERE instrument_id=%s",
-        (iid,),
-    ).fetchone()
-    if q:
-        ltp, prev, high, low, at = q
-        change = f" ({ltp / prev - 1:+.1%} vs previous close {prev:,.2f})" if prev else ""
-        span = f" Day range {low:,.2f} to {high:,.2f}." if high and low else ""
-        return f"{name}: {ltp:,.2f}{change}.{span} At {at.astimezone(market_calendar.IST):%d %b %H:%M} IST."
-    bar = conn.execute(
-        "SELECT close, ts FROM bar_1d WHERE instrument_id=%s ORDER BY ts DESC LIMIT 1", (iid,)
-    ).fetchone()
-    if bar is None:
-        return f"{name}: No price yet."
-    return f"{name}: {bar[0]:,.2f} (close of {bar[1].astimezone(market_calendar.IST):%d %b})."
-
-
 def signals_text(conn: psycopg.Connection) -> str:
     day = conn.execute("SELECT max(day) FROM rise_odds WHERE kind='rel' AND horizon=5").fetchone()
     if day is None or day[0] is None:
@@ -611,7 +584,7 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
         return health_text(conn, now)
     if cmd == "/quote":
         return (
-            quote_text(conn, arg.strip().split(" ")[0])
+            stock_card.card(conn, arg.strip().split(" ")[0], now)
             if arg.strip()
             else "Usage: /quote SYMBOL, for example /quote RELIANCE."
         )
