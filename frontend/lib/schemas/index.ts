@@ -817,6 +817,7 @@ export const rangeForecastSchema = z.object({
   needed: z.number(), // the resolved forecasts the one-time forward evaluation needs
 });
 export type RangeForecast = z.infer<typeof rangeForecastSchema>;
+const industryMeasure = z.object({ median: z.number().nullable(), n: z.number() });
 export const industriesSchema = z.object({
   as_of: z.string().nullable(),
   industries: z.array(z.object({
@@ -832,6 +833,11 @@ export const industriesSchema = z.object({
     live_change: z.number().nullable(), // average change today of the group's stocks that have a live price
     live_up: z.number(),
     live_down: z.number(),
+    fundamentals: z.object({
+      pe: industryMeasure, roe: industryMeasure, profit_growth_ttm: industryMeasure, revenue_growth_ttm: industryMeasure,
+      delivery_vs_avg: industryMeasure, fii_change: industryMeasure, dii_change: industryMeasure, promoter_change: industryMeasure,
+      insider_buying: z.object({ stocks: z.number(), buys: z.number() }),
+    }), // medians over the stocks that have the figure; null when fewer than 5 do
   })), // best average score first
 });
 export type Industries = z.infer<typeof industriesSchema>;

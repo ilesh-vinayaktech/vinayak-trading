@@ -516,6 +516,8 @@ def test_industries_count_breadth_inside_each_group_and_skip_stocks_with_no_sect
     got = c.get("/api/market/industries").json()
     (it,) = got["industries"]
     assert got["as_of"] == "2026-11-11" and it["name"] == "IT" and it["stocks"] == 2
+    assert it["fundamentals"]["pe"] == {"median": None, "n": 0}  # neither stock has a P/E; two would be too few for a median anyway
+    assert it["fundamentals"]["insider_buying"] == {"stocks": 0, "buys": 0}
     assert (
         it["above_50"] == 50.0
         and it["above_200"] == 100.0

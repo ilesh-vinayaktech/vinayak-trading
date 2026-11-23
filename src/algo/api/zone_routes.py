@@ -28,6 +28,7 @@ from algo.market import (
     forecast,
     hold_signal,
     index_chart,
+    industry_stats,
     levels,
     live_zone,
     momentum_signal,
@@ -1177,6 +1178,7 @@ def industries_view(request: Request, who: CurrentUser, conn: WConn) -> dict[str
             "avg_score": sum(s for s, _ in scored) / len(scored) if scored else None, "scored": len(scored),
             "top": [sym for _, sym in sorted(scored, reverse=True)[:3]],
             "live_change": sum(moves) / len(moves) if moves else None, "live_up": sum(1 for m in moves if m > 0), "live_down": sum(1 for m in moves if m < 0),
+            "fundamentals": industry_stats.summarize(rs),
         })  # fmt: skip
     out.sort(key=lambda g: -float(g["avg_score"]) if isinstance(g["avg_score"], float) else 1.0)
     return {"as_of": max((r["as_of"] for _, r in rows), default=None), "industries": out}

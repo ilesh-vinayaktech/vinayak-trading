@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IndustriesPanel } from "@/components/market/IndustriesPanel";
 import { industriesSchema } from "@/lib/schemas";
@@ -7,8 +7,8 @@ import { industriesSchema } from "@/lib/schemas";
 const DATA = {
   as_of: "2026-11-17",
   industries: [
-    { name: "Information Technology", stocks: 25, above_50: 80, above_200: 64, up_today: 52, median_1m: 3.4, avg_score: 58.2, scored: 20, top: ["TANLA", "COFORGE"], live_change: 0.84, live_up: 17, live_down: 6 },
-    { name: "Realty", stocks: 11, above_50: 18.2, above_200: 45, up_today: null, median_1m: -4.1, avg_score: null, scored: 0, top: [], live_change: null, live_up: 0, live_down: 0 },
+    { name: "Information Technology", stocks: 25, above_50: 80, above_200: 64, up_today: 52, median_1m: 3.4, avg_score: 58.2, scored: 20, top: ["TANLA", "COFORGE"], live_change: 0.84, live_up: 17, live_down: 6, fundamentals: { pe: { median: 24.5, n: 23 }, roe: { median: 18.2, n: 24 }, profit_growth_ttm: { median: 12.4, n: 20 }, revenue_growth_ttm: { median: null, n: 0 }, delivery_vs_avg: { median: 1.12, n: 25 }, fii_change: { median: -0.31, n: 25 }, dii_change: { median: 0.2, n: 25 }, promoter_change: { median: null, n: 0 }, insider_buying: { stocks: 3, buys: 7 } } },
+    { name: "Realty", stocks: 11, above_50: 18.2, above_200: 45, up_today: null, median_1m: -4.1, avg_score: null, scored: 0, top: [], live_change: null, live_up: 0, live_down: 0, fundamentals: { pe: { median: null, n: 0 }, roe: { median: null, n: 0 }, profit_growth_ttm: { median: 12.4, n: 20 }, revenue_growth_ttm: { median: null, n: 0 }, delivery_vs_avg: { median: 1.12, n: 25 }, fii_change: { median: -0.31, n: 25 }, dii_change: { median: 0.2, n: 25 }, promoter_change: { median: null, n: 0 }, insider_buying: { stocks: 3, buys: 7 } } },
   ],
 };
 function backend(body: unknown, status = 200) {
@@ -33,6 +33,20 @@ describe("IndustriesPanel", () => {
     expect(screen.getByText("TANLA, COFORGE")).toBeInTheDocument();
     expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(2); // Realty: no up-today figure, no score
     expect(screen.getByText("-4.1%")).toBeInTheDocument();
+  });
+
+  it("has a fundamentals view with medians, a dash where too few stocks have the figure, and the insider count", async () => {
+    backend(DATA);
+    mount();
+    fireEvent.click(await screen.findByRole("tab", { name: "Fundamentals and flows" }));
+    expect(await screen.findByText("24.5")).toBeInTheDocument();
+    expect(screen.getByText("18.2%")).toBeInTheDocument();
+    expect(screen.getAllByText("+12%")).toHaveLength(2); // both groups have 20 stocks with the figure in this fixture
+    expect(screen.getAllByText("1.12×")).toHaveLength(2);
+    expect(screen.getAllByText("-0.31")).toHaveLength(2);
+    expect(screen.getByText("3 of 25")).toBeInTheDocument();
+    expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(2); // Realty: no P/E or ROE median
+    expect(screen.getByText(/no edge in ranking stocks on fundamentals/)).toBeInTheDocument();
   });
 
   it("says so when there is no data, and when loading fails", async () => {
