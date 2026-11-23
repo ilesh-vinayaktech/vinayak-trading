@@ -1,4 +1,9 @@
 {
+ "declined": {
+  "expired": 0,
+  "reasons": [],
+  "rejected": 0
+ },
  "summary": {
   "avg_days": null,
   "avg_return_pct": null,

@@ -534,3 +534,137 @@ def test_the_risk_view_weighs_the_book_with_cash_and_says_when_history_is_too_sh
     ] == pytest.approx(1.0)
     assert r["beta"] is None and r["volatility_pct"] is None  # two bars are not enough to say
     assert r["sectors"][0]["sector"] == "Unclassified"
+
+
+def test_the_impact_of_a_waiting_order_uses_the_account_the_stocks_risk_and_its_industry(env):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    day = TODAY - timedelta(days=1)
+    prices = {}
+    while len(prices) < 60:
+        if day.weekday() < 5:
+            prices[day] = D(100 + len(prices) % 5)
+        day -= timedelta(days=1)
+    put_bars(conn, ids["BBB"], prices)  # BBB has a history, AAA (two bars) does not
+    for sym in ("AAA", "BBB"):
+        conn.execute(
+            "INSERT INTO instrument_sector (instrument_id, sector, effective_from, source_sha256, ingested_at) VALUES (%s,'Banks',%s,'x',now())",
+            (ids[sym], date(2026, 1, 1)),
+        )
+    book.record_fill(
+        conn,
+        uid,
+        day=TODAY,
+        side="BUY",
+        iid=ids["AAA"],
+        qty=D(100),
+        price=D(200),
+        commission=D(0),
+        charges=[],
+        ref="r1",
+        now=START,
+    )  # Rs 21,000 of AAA, in Banks
+    big = order(
+        conn, uid, ids["BBB"], qty=3000
+    )  # 3000 x 200 (the helper's ref price) = Rs 6 lakh into a Rs 1 lakh account
+    got = c.get("/api/paper/orders/impact").json()["impacts"]
+    assert set(got) == {str(big)}
+    i = got[str(big)]
+    assert i["industry"] == "Banks" and i["industry_pct_before"] == pytest.approx(
+        100 * 21000 / 101000
+    )
+    assert (
+        i["pct_of_equity"] == pytest.approx(100 * 600000 / 101000)
+        and i["risk_if_stopped"] > 0
+        and i["stop_price"] < 200
+    )
+    assert any("would be" in w for w in i["warnings"]) and any(
+        "cash" in w for w in i["warnings"]
+    )  # far too big for this account
+    order(conn, uid, ids["AAA"], status="REJECTED")
+    assert set(c.get("/api/paper/orders/impact").json()["impacts"]) == {
+        str(big)
+    }  # only orders waiting for an answer
+    other, c2 = trader(conn, app, clock, "bob@example.com")
+    assert (
+        c2.get("/api/paper/orders/impact").status_code == 404
+    )  # no account: nothing to show, and never someone else's
+
+
+def test_the_impact_adds_the_phase_of_the_sector_indices_and_still_works_when_that_analysis_is_down(
+    env, monkeypatch
+):
+    from algo.api import zone_routes
+
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    waiting = order(conn, uid, ids["BBB"])
+    monkeypatch.setattr(
+        zone_routes,
+        "_groups",
+        lambda request, conn, by: (
+            {"PSU bank": [ids["BBB"]], "Bank": [ids["AAA"], ids["BBB"]], "IT": [ids["AAA"]]},
+            {"PSU bank": "NIFTY PSU BANK", "Bank": "NIFTY BANK", "IT": "NIFTY IT"},
+            [],
+        ),
+    )
+    rotation = {
+        "industries": [
+            {"name": "PSU bank", "phase": "Strong", "rank": 2},
+            {"name": "Bank", "phase": "Fading", "rank": 5},
+        ]
+    }
+    monkeypatch.setattr(zone_routes, "rotation_view", lambda request, who, conn, by: rotation)
+    got = c.get("/api/paper/orders/impact").json()["impacts"][str(waiting)]
+    assert got["sectors"] == [
+        {"name": "PSU bank", "symbol": "NIFTY PSU BANK", "phase": "Strong", "rank": 2, "of": 2},
+        {"name": "Bank", "symbol": "NIFTY BANK", "phase": "Fading", "rank": 5, "of": 2},
+    ]  # IT has no analysis (too few stocks) so it is not listed
+    monkeypatch.setattr(zone_routes, "rotation_view", lambda request, who, conn, by: 1 / 0)
+    down = c.get("/api/paper/orders/impact")
+    assert (
+        down.status_code == 200 and down.json()["impacts"][str(waiting)]["sectors"] == []
+    )  # the order can still be answered
+
+
+def test_a_rejection_can_carry_a_reason_and_the_journal_counts_why_orders_were_not_taken(env):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    a, b, d, e = (order(conn, uid, ids["AAA"]) for _ in range(4))
+    assert c.post(
+        f"/api/paper/orders/{a}/reject",
+        json={"reason": "too_big", "note": "Rs 2 lakh is too much for me"},
+    ).json() == {"ok": True}
+    assert c.post(f"/api/paper/orders/{b}/reject", json={"reason": "weak_sector"}).json() == {
+        "ok": True
+    }
+    assert c.post(f"/api/paper/orders/{d}/reject").json() == {
+        "ok": True
+    }  # no body at all still works: an older screen, a script
+    assert (
+        c.post(f"/api/paper/orders/{e}/reject", json={"reason": "because"}).status_code == 422
+    )  # not one of the offered reasons
+    assert conn.execute(
+        "SELECT decision_reason, decision_note FROM paper_order WHERE order_id=%s", (a,)
+    ).fetchone() == ("too_big", "Rs 2 lakh is too much for me")
+    assert conn.execute(
+        "SELECT status, decision_reason FROM paper_order WHERE order_id=%s", (e,)
+    ).fetchone() == ("PENDING", None)  # the bad request changed nothing
+    order(conn, uid, ids["BBB"], status="EXPIRED")
+    j = c.get("/api/paper/journal").json()["declined"]
+    assert j["rejected"] == 3 and j["expired"] == 1
+    assert {r["reason"]: r["count"] for r in j["reasons"]} == {
+        "too_big": 1,
+        "weak_sector": 1,
+        "none": 1,
+    }
+    other, c2 = trader(conn, app, clock, "bob@example.com")
+    accounts(conn, other)
+    assert c2.get("/api/paper/journal").json()["declined"] == {
+        "rejected": 0,
+        "expired": 0,
+        "reasons": [],
+    }  # never someone else's

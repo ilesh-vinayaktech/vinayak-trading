@@ -776,6 +776,28 @@ describe("answering orders", () => {
     );
   });
 
+  it("sends the reason chosen for a rejection, and none when none is chosen", async () => {
+    await open();
+    fireEvent.change(await screen.findByLabelText("Why not, for INFY (optional)"), { target: { value: "weak_sector" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject SELL INFY" }));
+    await waitFor(() => expect(posted().find((c) => c.path === "/api/paper/orders/o2/reject")?.body).toEqual({ reason: "weak_sector" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject BUY TCS" }));
+    await waitFor(() => expect(posted().find((c) => c.path === "/api/paper/orders/o1/reject")).toBeDefined());
+    expect(posted().find((c) => c.path === "/api/paper/orders/o1/reject")?.body).toBeUndefined(); // no reason chosen: an empty request, as before
+  });
+
+  it("shows what each waiting order does to the account, with its warnings and the phase of its sector", async () => {
+    const i = { value: 350000, pct_of_equity: 35, stop_price: 3300, risk_if_stopped: 7000, risk_pct_of_equity: 0.7, atr_pct: 2, round_trip_pct: 0.4, cost_vs_atr: 0.2, share_of_adv_pct: 0.1, stock_pct_before: 0, stock_pct_after: 35, industry: "IT", industry_pct_before: 10, industry_pct_after: 45, cash_pct_after: 30, warnings: ["TCS would be 35.0% of the account (over 20%)."], sectors: [{ name: "IT", symbol: "NIFTY IT", phase: "Fading", rank: 9, of: 20 }] };
+    backend(ready({}, { "GET /api/paper/orders/impact": { impacts: { o1: i } } }));
+    mount();
+    fireEvent.click(await screen.findByRole("tab", { name: /Orders/ }));
+    expect(await screen.findByText(/₹3,50,000 is 35.0% of the account/)).toBeInTheDocument();
+    expect(screen.getByText(/stop at ₹3,300: you lose ₹7,000 \(0.7%\) if it is hit/)).toBeInTheDocument();
+    expect(screen.getByText(/IT goes from 10.0% to 45.0% of the account/)).toBeInTheDocument();
+    expect(screen.getByText("IT: Fading")).toBeInTheDocument();
+    expect(screen.getByText(/TCS would be 35.0% of the account \(over 20%\)/)).toBeInTheDocument();
+  });
+
   it("lets the owner choose a limit price when approving, and sends a market order by default", async () => {
     await open();
     fireEvent.change(await screen.findByLabelText("Order type for TCS"), {

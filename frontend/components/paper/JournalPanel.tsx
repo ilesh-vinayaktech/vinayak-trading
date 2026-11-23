@@ -5,7 +5,7 @@ import { Alert } from "@/components/ui/Alert";
 import { DataTable, EmptyState, type Column } from "@/components/ui/DataTable";
 import { Panel } from "@/components/ui/Layout";
 import { api } from "@/lib/api/client";
-import type { Journal } from "@/lib/schemas";
+import { REJECT_REASONS, type Journal } from "@/lib/schemas";
 import { useVenue } from "@/lib/venue";
 
 type Trade = Journal["trades"][number];
@@ -25,8 +25,16 @@ export function JournalPanel() {
   const q = useQuery({ queryKey: ["paper", mode, "journal"], queryFn: () => api.paperJournal(mode) });
   if (q.isError) return <Alert tone="error" title="Could not load the journal">Try again in a moment.</Alert>;
   const s = q.data?.summary;
+  const d = q.data?.declined;
+  const label = (code: string) => REJECT_REASONS.find(([c]) => c === code)?.[1] ?? "No reason given";
   return (
     <Panel title="Decision journal">
+      {d && d.rejected + d.expired > 0 ? (
+        <p className="px-3 pt-2 text-sm text-ink-soft" data-testid="declined">
+          Orders not taken: {d.rejected} rejected{d.reasons.length ? ` (${d.reasons.map((r) => `${label(r.reason)} ${r.count}`).join(", ")})` : ""} and {d.expired} left to expire unanswered.
+          {d.expired > d.rejected ? " More orders expire than you answer: check that the alert reaches you in time." : ""}
+        </p>
+      ) : null}
       {s && s.trades > 0 ? (
         <p className="px-3 pt-2 text-sm text-ink-soft">
           {s.trades} closed trades: {s.wins} won ({s.win_rate_pct?.toFixed(0)}%), average {s.avg_return_pct?.toFixed(1)}% after costs, held {s.avg_days?.toFixed(0)} days on average, Rs {money(s.net_pnl)} in total.

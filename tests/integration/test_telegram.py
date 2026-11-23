@@ -873,3 +873,47 @@ def test_the_job_alert_goes_to_each_admin_found_in_the_database(env, monkeypatch
     )
     runner.telegram_alert({"ALGO_TELEGRAM_TOKEN": "t", "ALGO_DB_URL": pg_url})("job failed")
     assert sorted(__import__("json").loads(d)["chat_id"] for d in seen) == ["900", "901"]
+
+
+def test_each_waiting_order_message_says_how_big_it_is_and_warns_when_it_crosses_a_limit(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    small = order(
+        conn, a, iid
+    )  # 10 shares at the helper's reference price of 100: Rs 1,000 of a Rs 1 lakh account
+    sent = []
+    send = lambda c, t, m=None: sent.append((t, m)) or True  # noqa: E731
+    telegram.process_update(conn, msg(111, "/orders"), send, NOW)
+    text = next(t for t, m in sent if m)
+    assert (
+        text.startswith("Proposed: BUY 10 AAA")
+        and "1.0% of the account" in text
+        and "⚠" not in text
+    )
+    conn.execute(
+        "UPDATE paper_order SET qty=900 WHERE order_id=%s", (small,)
+    )  # Rs 90,000: 90% of the account
+    sent.clear()
+    telegram.process_update(conn, msg(111, "/orders"), send, NOW)
+    text = next(t for t, m in sent if m)
+    assert (
+        "90.0% of the account" in text
+        and "⚠" in text
+        and "AAA would be 90.0% of the account" in text
+    )
+
+
+def test_an_order_message_is_still_sent_when_its_impact_cannot_be_worked_out(env, monkeypatch):
+    from algo.paper import pending_impact
+
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    order(conn, a, iid)
+    monkeypatch.setattr(pending_impact, "for_pending", lambda *args, **kw: 1 / 0)
+    sent = []
+    telegram.process_update(
+        conn, msg(111, "/orders"), lambda c, t, m=None: sent.append((t, m)) or True, NOW
+    )
+    assert any(
+        t.startswith("Proposed: BUY 10 AAA") and m for t, m in sent
+    )  # the order still reaches the person who must answer it

@@ -7,6 +7,7 @@ formatted by the browser. UNVALIDATED research: nothing here can place a real or
 
 from __future__ import annotations
 
+import logging
 import os
 from decimal import Decimal
 from typing import Any, Literal, get_args
@@ -15,12 +16,13 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 
+from algo.api import zone_routes
 from algo.api.security import CurrentUser, PortalSettings, WConn
 from algo.data.corporate_actions import upcoming_within
 from algo.execution import live_gate, regulatory
 from algo.live import heartbeat
 from algo.live.market_calendar import IST
-from algo.paper import book, definitions, journal, orders
+from algo.paper import book, definitions, journal, orders, pending_impact, snapshot
 from algo.paper.universe import UNIVERSES
 from algo.portal import audit, kite_vault
 from algo.portfolio import risk_book, risk_view
@@ -30,6 +32,7 @@ from algo.strategies.trend_pullback import TrendPullbackParams
 from algo.strategies.trend_ride import TrendRideParams
 from algo.strategy import stage
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/paper", tags=["paper"])
 TIMEFRAMES = (("1D", "Daily", True), ("1h", "1 hour", False), ("15m", "15 minutes", False))
 STATUSES = {"PENDING", "APPROVED", "REJECTED", "EXPIRED", "FILLED", "FAILED"}
@@ -286,21 +289,7 @@ def summary(
     _own(conn, who, mode)
     ledger = book.load(conn, uid)
     held = ledger.quantities()
-    prices: dict[int, Decimal] = dict(
-        conn.execute(
-            "SELECT DISTINCT ON (instrument_id) instrument_id, close FROM bar_1d WHERE instrument_id = ANY(%s) AND ts <= %s ORDER BY instrument_id, ts DESC",
-            (list(held), _st(request).clock.now()),
-        ).fetchall()
-    )
-    symbols: dict[int, str] = dict(
-        conn.execute(
-            "SELECT instrument_id, symbol FROM instrument WHERE instrument_id = ANY(%s)",
-            (list(held),),
-        ).fetchall()
-    )
-    marks = {
-        iid: prices.get(iid, ledger.cost_basis(iid) / q) for iid, q in held.items()
-    }  # no price yet: valued at cost
+    marks, symbols = snapshot.marks(conn, ledger, _st(request).clock.now())
     equity, pnl = ledger.equity(marks), ledger.pnl(marks)
     heads_up = _heads_up(request, conn, list(held))
     positions = [
@@ -341,7 +330,16 @@ def journal_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[s
         ]
     )
     sm = journal.summary(done)
+    declined = conn.execute(
+        "SELECT status, coalesce(decision_reason, 'none'), count(*) FROM paper_order WHERE user_id=%s AND status IN ('REJECTED','EXPIRED') GROUP BY 1,2 ORDER BY 3 DESC, 2",
+        (uid,),
+    ).fetchall()
     return {
+        "declined": {
+            "rejected": sum(n for st, _, n in declined if st == "REJECTED"),
+            "expired": sum(n for st, _, n in declined if st == "EXPIRED"),
+            "reasons": [{"reason": r, "count": n} for st, r, n in declined if st == "REJECTED"],
+        },
         "summary": {**sm, "net_pnl": _s(sm["net_pnl"]), "win_rate_pct": sm["win_rate_pct"], "avg_return_pct": sm["avg_return_pct"], "avg_days": sm["avg_days"]},
         "trades": [
             {"symbol": t.symbol, "qty": _s(t.qty), "entry_day": t.entry_day.isoformat(), "exit_day": t.exit_day.isoformat(), "entry_price": _s(t.entry_price), "exit_price": _s(t.exit_price),
@@ -387,6 +385,58 @@ def _order(
     }  # fmt: skip
 
 
+@router.get("/orders/impact")
+def orders_impact(
+    request: Request, who: CurrentUser, conn: WConn, mode: Venue = "paper"
+) -> dict[str, Any]:
+    """For each order waiting for an answer: what approving it does to the account (size, loss if the stop is hit, cost, concentration after) with a warning for each limit crossed, and the phase
+    of the sector indices the stock belongs to. Facts only: it never blocks an order."""
+    uid = _key(who, mode)
+    _own(conn, who, mode)
+    now = _st(request).clock.now()
+    orders.expire_due(conn, now)
+    impacts = pending_impact.for_pending(conn, uid, now)
+    if impacts:
+        phases = _sector_phases(request, who, conn)
+        wanted = {
+            str(r[0]): int(r[1])
+            for r in conn.execute(
+                "SELECT order_id, instrument_id FROM paper_order WHERE order_id = ANY(%s)",
+                (list(impacts),),
+            ).fetchall()
+        }
+        for oid, imp in impacts.items():
+            imp["sectors"] = phases.get(wanted[oid], [])
+    return {"impacts": impacts}
+
+
+def _sector_phases(request: Request, who: Any, conn: Any) -> dict[int, list[dict[str, Any]]]:
+    """instrument id -> the sector indices it belongs to with each one's phase and rank among all sectors. Empty when the sector analysis is not available: it must never stop an order being answered."""
+    try:
+        members, symbol_of, _ = zone_routes._groups(request, conn, "index")
+        rot = zone_routes.rotation_view(request, who, conn, by="index")
+    except Exception:  # noqa: BLE001  the sector view is a nice-to-have beside an order
+        logger.warning("sector phases for the orders screen are not available", exc_info=True)
+        return {}
+    by_name = {g["name"]: g for g in rot["industries"]}
+    out: dict[int, list[dict[str, Any]]] = {}
+    for name, ids in members.items():
+        g = by_name.get(name)
+        if g is None:
+            continue
+        for i in ids:
+            out.setdefault(i, []).append(
+                {
+                    "name": name,
+                    "symbol": symbol_of.get(name),
+                    "phase": g["phase"],
+                    "rank": g["rank"],
+                    "of": len(by_name),
+                }
+            )
+    return out
+
+
 @router.get("/orders")
 def list_orders(
     request: Request,
@@ -410,6 +460,22 @@ def list_orders(
     return {"orders": [_order(o, heads_up, ticks) for o in rows]}
 
 
+class RejectBody(BaseModel):
+    reason: (
+        Literal[
+            "too_big",
+            "weak_sector",
+            "bad_chart",
+            "too_costly",
+            "already_exposed",
+            "changed_mind",
+            "other",
+        ]
+        | None
+    ) = None
+    note: str | None = Field(default=None, max_length=200)
+
+
 class ApproveBody(BaseModel):
     order_type: Literal["MARKET", "LIMIT"] = "MARKET"
     limit_price: Decimal | None = None
@@ -423,6 +489,7 @@ def _answer(
     conn: WConn,
     how: ApproveBody | None = None,
     mode: Venue = "paper",
+    why: RejectBody | None = None,
 ) -> dict[str, bool]:
     try:
         oid = UUID(order_id)
@@ -441,7 +508,14 @@ def _answer(
                 limit_price=how.limit_price,
             )
         else:
-            orders.reject(conn, oid, user_id=_key(who, mode), now=now)
+            orders.reject(
+                conn,
+                oid,
+                user_id=_key(who, mode),
+                now=now,
+                reason=why.reason if why else None,
+                note=why.note if why else None,
+            )
     except orders.OrderError as e:
         raise HTTPException(404 if str(e) == "no such order" else 400, str(e)) from e
     audit.record(
@@ -469,9 +543,14 @@ def approve_order(
 
 @router.post("/orders/{order_id}/reject")
 def reject_order(
-    order_id: str, request: Request, who: CurrentUser, conn: WConn, mode: Venue = "paper"
+    order_id: str,
+    request: Request,
+    who: CurrentUser,
+    conn: WConn,
+    body: RejectBody | None = None,
+    mode: Venue = "paper",
 ) -> dict[str, bool]:
-    return _answer("rejected", order_id, request, who, conn, None, mode)
+    return _answer("rejected", order_id, request, who, conn, None, mode, body)
 
 
 @router.get("/runs")

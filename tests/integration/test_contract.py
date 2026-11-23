@@ -719,6 +719,7 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     )
     shots["paper_summary"] = c.get("/api/paper/summary")
     shots["paper_risk"] = c.get("/api/paper/risk")
+    shots["paper_orders_impact"] = c.get("/api/paper/orders/impact")
     shots["paper_journal"] = c.get("/api/paper/journal")
     shots["paper_orders"] = c.get("/api/paper/orders")
     shots["paper_runs"] = c.get("/api/paper/runs")

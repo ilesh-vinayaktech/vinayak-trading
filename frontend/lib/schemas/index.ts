@@ -1120,6 +1120,7 @@ export const kiteRiskSchema = portfolioRiskSchema.omit({ equity: true, equity_dr
 });
 export type KiteRisk = z.infer<typeof kiteRiskSchema>;
 export const journalSchema = z.object({
+  declined: z.object({ rejected: z.number(), expired: z.number(), reasons: z.array(z.object({ reason: z.string(), count: z.number() })) }), // why orders were not taken
   summary: z.object({ trades: z.number(), wins: z.number(), win_rate_pct: z.number().nullable(), avg_return_pct: z.number().nullable(), avg_days: z.number().nullable(), net_pnl: z.string() }),
   trades: z.array(z.object({
     symbol: z.string(), qty: z.string(), entry_day: z.string(), exit_day: z.string(), entry_price: z.string(), exit_price: z.string(),
@@ -1127,6 +1128,37 @@ export const journalSchema = z.object({
   })),
 });
 export type Journal = z.infer<typeof journalSchema>;
+export const REJECT_REASONS = [
+  ["too_big", "Too big"],
+  ["weak_sector", "Weak sector"],
+  ["bad_chart", "Don't like the chart"],
+  ["too_costly", "Too costly"],
+  ["already_exposed", "Already exposed"],
+  ["changed_mind", "Changed my mind"],
+  ["other", "Other"],
+] as const;
+const impactNum = z.number().nullable();
+export const orderImpactSchema = z.object({
+  value: z.number(),
+  pct_of_equity: impactNum,
+  stop_price: impactNum,
+  risk_if_stopped: impactNum,
+  risk_pct_of_equity: impactNum,
+  atr_pct: impactNum,
+  round_trip_pct: impactNum,
+  cost_vs_atr: impactNum,
+  share_of_adv_pct: impactNum,
+  stock_pct_before: impactNum,
+  stock_pct_after: impactNum,
+  industry: z.string().nullable(),
+  industry_pct_before: impactNum,
+  industry_pct_after: impactNum,
+  cash_pct_after: impactNum,
+  warnings: z.array(z.string()),
+  sectors: z.array(z.object({ name: z.string(), symbol: z.string().nullable(), phase: z.string(), rank: z.number(), of: z.number() })).optional(),
+});
+export type OrderImpact = z.infer<typeof orderImpactSchema>;
+export const ordersImpactSchema = z.object({ impacts: z.record(z.string(), orderImpactSchema) });
 export type PaperSummary = z.infer<typeof paperSummarySchema>;
 export type PaperOrder = z.infer<typeof paperOrderSchema>;
 export type PaperRun = z.infer<typeof paperRunsSchema>["runs"][number];

@@ -1,6 +1,7 @@
 "use client";
 
 import { OrderContext } from "@/components/paper/OrderContext";
+import { OrderImpact } from "@/components/paper/OrderImpact";
 import { UpcomingNote } from "@/components/paper/UpcomingNote";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import { buttonClass } from "@/components/ui/styles";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, api } from "@/lib/api/client";
 import { fmtMoney } from "@/lib/formatting";
-import type { PaperOrder } from "@/lib/schemas";
+import { REJECT_REASONS, type PaperOrder } from "@/lib/schemas";
 import { PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
 import { HOLD_HEADER, HoldText, useHoldSignal } from "@/components/market/HoldCell";
@@ -34,10 +35,12 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const q = useQuery({ queryKey: ["paper", mode, "orders"], queryFn: () => api.paperOrders(undefined, mode), refetchInterval: 30_000 });
   const done = () => void qc.invalidateQueries({ queryKey: ["paper"] });
   const approve = useMutation({ mutationFn: ({ id, how }: { id: string; how?: { order_type: "MARKET" | "LIMIT"; limit_price?: string } }) => api.approvePaperOrder(id, how, mode), onSuccess: (_r, v) => { toast.success(mode === "live" ? "Approved. The live process sends it to your broker while live trading is allowed." : v.how?.order_type === "LIMIT" ? `Approved. It fills only at the limit (₹${v.how.limit_price}, rounded to the price step) or better.` : "Approved. It fills at the next live price."); done(); } });
-  const reject = useMutation({ mutationFn: (id: string) => api.rejectPaperOrder(id, mode), onSuccess: () => { toast.success("Rejected."); done(); } });
+  const reject = useMutation({ mutationFn: ({ id, reason }: { id: string; reason?: string }) => api.rejectPaperOrder(id, mode, reason ? { reason } : undefined), onSuccess: () => { toast.success("Rejected."); done(); } });
   const all = q.data?.orders ?? [];
   const pending = all.filter((o) => o.status === "PENDING");
   const history = all.filter((o) => o.status !== "PENDING");
+  const impact = useQuery({ queryKey: ["paper", mode, "orders-impact"], queryFn: () => api.paperOrdersImpact(mode), enabled: pending.length > 0, refetchInterval: 60_000, retry: false, staleTime: 30_000 });
+  const [why, setWhy] = useState<Record<string, string>>({}); // the optional reason chosen per order before rejecting it
   const quotes = useLiveQuotes(pending.map((o) => o.instrument_id));
   const rise = useRiseOdds(pending.map((o) => o.instrument_id));
   const hold = useHoldSignal(pending.map((o) => o.instrument_id));
@@ -47,7 +50,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const error = approve.error ?? reject.error;
 
   const pendingColumns: Column<PaperOrder>[] = [
-    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><span className="font-medium">{o.symbol}</span><span className="sm:hidden"><SidePill side={o.side} /></span></span><OrderContext symbol={o.symbol} side={o.side} /><UpcomingNote items={o.upcoming} /></div> },
+    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><span className="font-medium">{o.symbol}</span><span className="sm:hidden"><SidePill side={o.side} /></span></span><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /><UpcomingNote items={o.upcoming} /></div> },
     { key: "side", header: "Action", hideBelow: "sm", cell: (o) => <SidePill side={o.side} /> },
     { key: "qty", header: "Shares", className: "text-right", cell: (o) => fmtMoney(o.qty, 0) },
     { key: "value", header: "About", className: "text-right", hideBelow: "sm", cell: (o) => `₹${fmtMoney(o.ref_price)} each` },
@@ -71,7 +74,11 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
             {how[o.order_id]?.type === "LIMIT" ? <input aria-label={`Limit price for ${o.symbol}`} title={o.tick_size ? `Price step ₹${o.tick_size}: the limit is rounded to the nearest step` : "The limit is rounded to the nearest price step"} placeholder={o.tick_size ? `step ${o.tick_size}` : undefined} inputMode="decimal" value={how[o.order_id]?.price ?? ""} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: "LIMIT", price: e.target.value } }))} className="w-24 rounded border border-line px-2 py-1 text-right text-sm" /> : null}
           </span>
           <button type="button" disabled={busy || (how[o.order_id]?.type === "LIMIT" && !(Number(how[o.order_id]?.price) > 0))} onClick={() => approve.mutate({ id: o.order_id, how: how[o.order_id]?.type === "LIMIT" ? { order_type: "LIMIT", limit_price: how[o.order_id]?.price } : undefined })} className={buttonClass("primary", true)} aria-label={`Approve ${o.side} ${o.symbol}`}>Approve</button>
-          <button type="button" disabled={busy} onClick={() => reject.mutate(o.order_id)} className={buttonClass("secondary", true)} aria-label={`Reject ${o.side} ${o.symbol}`}>Reject</button>
+          <select aria-label={`Why not, for ${o.symbol} (optional)`} value={why[o.order_id] ?? ""} onChange={(e) => setWhy((w) => ({ ...w, [o.order_id]: e.target.value }))} className="rounded border border-line px-1 py-1 text-xs">
+            <option value="">Why not? (optional)</option>
+            {REJECT_REASONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select>
+          <button type="button" disabled={busy} onClick={() => reject.mutate({ id: o.order_id, reason: why[o.order_id] || undefined })} className={buttonClass("secondary", true)} aria-label={`Reject ${o.side} ${o.symbol}`}>Reject</button>
         </span>
       ),
     },

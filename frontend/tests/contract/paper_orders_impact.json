@@ -1,0 +1,23 @@
+{
+ "impacts": {
+  "f3e0cd87-010f-4b45-8d3e-11b3175e63d3": {
+   "atr_pct": null,
+   "cash_pct_after": 67.64999081757432,
+   "cost_vs_atr": null,
+   "industry": null,
+   "industry_pct_after": null,
+   "industry_pct_before": null,
+   "pct_of_equity": 3.483847142722766,
+   "risk_if_stopped": null,
+   "risk_pct_of_equity": null,
+   "round_trip_pct": null,
+   "sectors": [],
+   "share_of_adv_pct": null,
+   "stock_pct_after": 3.483847142722766,
+   "stock_pct_before": 0.0,
+   "stop_price": null,
+   "value": 35000.0,
+   "warnings": []
+  }
+ }
+}

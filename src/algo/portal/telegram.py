@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 import os
 import shutil
 import urllib.request
@@ -28,9 +29,11 @@ from algo.execution.kite_account import Account, HoldingRow, KiteAccount, KiteSe
 from algo.live import market_calendar
 from algo.market import stock_notes
 from algo.market.notes import Note
-from algo.paper import book, orders
+from algo.paper import book, orders, pending_impact
 from algo.portal import audit, kite_vault, stock_card, tokens, watchlist
 from algo.portal.crypto import KeyRing, VaultError
+
+logger = logging.getLogger(__name__)
 
 Send = Callable[..., bool]  # (chat id, text, optional inline buttons) -> Telegram accepted it
 RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
@@ -618,21 +621,41 @@ def watch_text(conn: psycopg.Connection, user_id: Any, symbols: list[str], now: 
     return "\n".join(lines)
 
 
+def _impact_line(i: dict[str, Any]) -> str:
+    """One short line about an order's size, risk and cost, and a warning line for each limit it crosses."""
+    bits = []
+    if i["pct_of_equity"] is not None:
+        bits.append(f"{i['pct_of_equity']:.1f}% of the account")
+    if i["risk_pct_of_equity"] is not None:
+        bits.append(f"loses {i['risk_pct_of_equity']:.1f}% if the stop is hit")
+    if i["round_trip_pct"] is not None:
+        bits.append(f"cost {i['round_trip_pct']:.2f}%")
+    if i["industry"] and i["industry_pct_after"] is not None:
+        bits.append(f"{i['industry']} {i['industry_pct_after']:.0f}% after")
+    text = " · ".join(bits)
+    return text + "".join(f"\n⚠ {w}" for w in i["warnings"])
+
+
 def send_orders(
     conn: psycopg.Connection, send: Send, chat: int, user_id: Any, now: datetime
 ) -> None:
-    """One message per order waiting for this user (with Approve / Reject unless it is a real-money order), then a count."""
+    """One message per order waiting for this user (with Approve / Reject unless it is a real-money order), then a count. Each carries a line on its size, risk and cost; if that cannot be worked out the order is sent without it."""
     rows = conn.execute(
-        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
+        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode, o.user_id FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
         " JOIN instrument i ON i.instrument_id = o.instrument_id WHERE a.owner_user_id=%s AND o.status='PENDING' AND o.expires_at > %s ORDER BY o.created_at",
         (user_id, now),
     ).fetchall()
-    for oid, symbol, side, qty, ref, mode in rows:
-        send(
-            chat,
-            _line("PENDING", symbol, side, qty, ref, None, None, mode),
-            order_buttons(oid) if mode != "LIVE" else None,
-        )
+    impacts: dict[str, dict[str, Any]] = {}
+    for key in {r[6] for r in rows}:
+        try:
+            impacts.update(pending_impact.for_pending(conn, key, now))
+        except Exception:  # noqa: BLE001  an order must reach the person who has to answer it
+            logger.warning("order impact for telegram failed", exc_info=True)
+    for oid, symbol, side, qty, ref, mode, _ in rows:
+        line = _line("PENDING", symbol, side, qty, ref, None, None, mode)
+        if str(oid) in impacts:
+            line += "\n" + _impact_line(impacts[str(oid)])
+        send(chat, line, order_buttons(oid) if mode != "LIVE" else None)
     day = now.astimezone(market_calendar.IST).date()
     filled = conn.execute(
         "SELECT count(*) FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id WHERE a.owner_user_id=%s AND o.status='FILLED'"

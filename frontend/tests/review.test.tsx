@@ -8,6 +8,7 @@ import { VenueContext } from "@/lib/venue";
 
 const RISK = { equity: "101000", cash_pct: 79.2, top: { symbol: "TANLA", pct: 20.8 }, effective_names: 1, sectors: [{ sector: "IT", pct: 35 }, { sector: "Unclassified", pct: 5 }], missing_history: ["NEW"], volatility_pct: 14.2, beta: 0.62, avg_correlation: null, days: 250, equity_drawdown_pct: -3.1 };
 const JOURNAL = {
+  declined: { rejected: 3, expired: 5, reasons: [{ reason: "too_big", count: 2 }, { reason: "none", count: 1 }] },
   summary: { trades: 1, wins: 1, win_rate_pct: 100, avg_return_pct: 8, avg_days: 10, net_pnl: "80" },
   trades: [{ symbol: "TANLA", qty: "10", entry_day: "2026-11-01", exit_day: "2026-11-11", entry_price: "100", exit_price: "110", entry_reason: "entry: breakout", exit_reason: "exit: stop", entry_odds_pct: 88, pnl: "80", return_pct: 8, days: 10 }],
 };
@@ -40,8 +41,22 @@ describe("portfolio risk and journal", () => {
     expect(screen.getByText("exit: stop")).toBeInTheDocument();
     expect(screen.getByText(/Too few trades/)).toBeInTheDocument();
   });
+  it("journal says why orders were not taken, and notices when more expire than are answered", async () => {
+    backend(JOURNAL);
+    wrap(<JournalPanel />);
+    const d = await screen.findByTestId("declined");
+    expect(d).toHaveTextContent("3 rejected (Too big 2, No reason given 1) and 5 left to expire unanswered");
+    expect(d).toHaveTextContent("More orders expire than you answer");
+    expect(screen.queryByTestId("declined")).not.toBeNull();
+  });
+  it("journal shows nothing about declined orders when there are none", async () => {
+    backend({ ...JOURNAL, declined: { rejected: 0, expired: 0, reasons: [] } });
+    wrap(<JournalPanel />);
+    await screen.findByText("entry: breakout");
+    expect(screen.queryByTestId("declined")).toBeNull();
+  });
   it("journal explains an empty book of trades", async () => {
-    backend({ summary: { ...JOURNAL.summary, trades: 0, wins: 0, win_rate_pct: null, avg_return_pct: null, avg_days: null }, trades: [] });
+    backend({ declined: JOURNAL.declined, summary: { ...JOURNAL.summary, trades: 0, wins: 0, win_rate_pct: null, avg_return_pct: null, avg_days: null }, trades: [] });
     wrap(<JournalPanel />);
     expect(await screen.findByText("No closed trades yet")).toBeInTheDocument();
   });

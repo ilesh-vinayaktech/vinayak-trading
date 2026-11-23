@@ -184,9 +184,34 @@ def approve(
         raise OrderError(sent.reason)
 
 
-def reject(conn: psycopg.Connection, order_id: UUID, *, user_id: UUID, now: datetime) -> None:
+REJECT_REASONS = (
+    "too_big",
+    "weak_sector",
+    "bad_chart",
+    "too_costly",
+    "already_exposed",
+    "changed_mind",
+    "other",
+)  # what the order screen offers; the table enforces the same list
+
+
+def reject(
+    conn: psycopg.Connection,
+    order_id: UUID,
+    *,
+    user_id: UUID,
+    now: datetime,
+    reason: str | None = None,
+    note: str | None = None,
+) -> None:
+    if reason is not None and reason not in REJECT_REASONS:
+        raise OrderError(f"unknown reason {reason}")
     _answerable(conn, order_id, user_id, now)
     _decide(conn, order_id, user_id, now, "REJECTED")
+    conn.execute(
+        "UPDATE paper_order SET decision_reason=%s, decision_note=%s WHERE order_id=%s",
+        (reason, (note or None), order_id),
+    )
 
 
 def expire_due(conn: psycopg.Connection, now: datetime) -> tuple[int, int]:
