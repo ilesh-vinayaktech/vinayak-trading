@@ -5,6 +5,7 @@ Both sides are therefore tested against what the API actually returns, not hand-
 
 import json
 import os
+import types
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
@@ -203,7 +204,7 @@ def test_the_sign_in_responses_match_the_fixtures_the_frontend_is_tested_against
         json={"email": "jane@example.com", "password": "violet-harbor-lantern-42"},
     )
     shots = {
-        "auth_login": login, "auth_me": c.get("/api/auth/me"), "auth_sessions": c.get("/api/auth/sessions"),
+        "auth_login": login, "auth_me": c.get("/api/auth/me"), "auth_lock": c.get("/api/auth/lock"), "auth_sessions": c.get("/api/auth/sessions"),
         "auth_mfa_enrol": enrol, "auth_mfa_confirm": confirm, "auth_mfa_required": mfa_step,
     }  # fmt: skip
 
@@ -719,7 +720,17 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     )
     shots["paper_summary"] = c.get("/api/paper/summary")
     shots["paper_risk"] = c.get("/api/paper/risk")
-    shots["paper_orders_impact"] = c.get("/api/paper/orders/impact")
+    impact = c.get("/api/paper/orders/impact")
+    shots["paper_orders_impact"] = (
+        types.SimpleNamespace(  # the order id is a random UUID and here a dictionary KEY: a fixed name keeps the fixture the same on every run
+            status_code=impact.status_code,
+            json=lambda: {
+                "impacts": {
+                    f"<order_id {i}>": v for i, v in enumerate(impact.json()["impacts"].values())
+                }
+            },
+        )
+    )
     shots["paper_journal"] = c.get("/api/paper/journal")
     shots["paper_orders"] = c.get("/api/paper/orders")
     shots["paper_runs"] = c.get("/api/paper/runs")

@@ -11,6 +11,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth";
 import { isPublicPath } from "@/lib/publicPaths";
+import { AppLockGate } from "@/components/security/AppLockGate";
 
 type Item = { href: string; label: string; icon: IconName; need?: string };
 // `need` hides what a role would be refused anyway; the server is what actually enforces it
@@ -193,6 +194,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <NavList groups={groups} path={path} label="Main" />
   );
   return (
+    <AppLockGate user={user} onSignOut={() => void signOut()}>
     <div className="flex min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:shadow">
         Skip to content
@@ -229,5 +231,6 @@ export function Shell({ children }: { children: ReactNode }) {
         <main id="main" className="w-full max-w-[1680px] min-w-0 flex-1 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:p-8">{children}</main>
       </div>
     </div>
+    </AppLockGate>
   );
 }

@@ -1,0 +1,13 @@
+{
+ "choices": [
+  120,
+  300,
+  900,
+  3600
+ ],
+ "lock": {
+  "after_s": null,
+  "enabled": false
+ },
+ "passkeys": []
+}

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { FingerprintLockSettings } from "@/components/security/FingerprintLockSettings";
 import { Badge } from "@/components/status/Badge";
 import { Alert } from "@/components/ui/Alert";
 import { Panel, SettingsSection } from "@/components/ui/Layout";
@@ -269,6 +270,7 @@ export default function SecurityPage() {
           {mustChange ? <PasswordCard /> : null}
           <TwoFactorCard />
           {mustChange ? null : restricted ? <OptionalPassword /> : <PasswordCard />}
+          {restricted ? null : <SettingsSection title="Fingerprint lock" description="Open the console with your fingerprint, on your phone."><FingerprintLockSettings /></SettingsSection>}
           {restricted ? null : <TelegramCard />}
           {restricted ? null : <SessionsCard />}
         </div>

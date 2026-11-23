@@ -124,6 +124,15 @@ ROUTE_PERMISSIONS = {
     ("POST", "/api/market/sessions/{session_id}/remove"): "ops:write",
     ("GET", "/api/dashboard/operations"): "ops:read",
     ("DELETE", "/api/auth/sessions/{session_id}"): SELF,
+    ("GET", "/api/auth/lock"): SELF,
+    ("POST", "/api/auth/lock"): SELF,
+    ("POST", "/api/auth/lock/enable"): SELF,
+    ("POST", "/api/auth/lock/disable"): SELF,
+    ("POST", "/api/auth/unlock/options"): SELF,
+    ("POST", "/api/auth/unlock"): SELF,
+    ("POST", "/api/auth/passkeys/options"): SELF,
+    ("POST", "/api/auth/passkeys"): SELF,
+    ("DELETE", "/api/auth/passkeys/{credential_id}"): SELF,
     ("GET", "/api/users/{user_id}/notes"): "crm:read",
     ("POST", "/api/users/{user_id}/notes"): "crm:write",
     ("POST", "/api/users/{user_id}/tags"): "crm:write",
@@ -172,6 +181,16 @@ ROUTE_PERMISSIONS = {
     ("GET", "/api/reviews/{item_id}/history"): "ops:read",
     ("POST", "/api/reviews/{item_id}/decisions"): "ops:write",
 }
+# the only routes a session can use while it is under the app lock: it can say who it is for, sign out, and unlock (2026-11-23, the fingerprint lock)
+LOCKED_OK = frozenset(
+    {
+        ("GET", "/api/auth/me"),
+        ("POST", "/api/auth/logout"),
+        ("POST", "/api/auth/lock"),
+        ("POST", "/api/auth/unlock/options"),
+        ("POST", "/api/auth/unlock"),
+    }
+)
 # the only routes an account can use while it still has to enrol a second factor or replace a temporary password
 RESTRICTED_OK = frozenset(
     {
@@ -253,6 +272,10 @@ def guard(request: Request) -> None:
         permissions_of(session.role),
         accounts.needs_enrolment(session.role, session.totp_enabled),
     )
+    if session.locked and key not in LOCKED_OK:
+        raise HTTPException(
+            423, "locked"
+        )  # the app lock: nothing is served until the passkey unlocks the session
     if principal.restricted and key not in RESTRICTED_OK:
         raise HTTPException(
             403,

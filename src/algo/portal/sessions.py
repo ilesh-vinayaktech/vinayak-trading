@@ -15,6 +15,17 @@ import psycopg
 
 IDLE = timedelta(minutes=30)
 ABSOLUTE = timedelta(hours=12)
+LOCK_CHOICES = (
+    120,
+    300,
+    900,
+    3600,
+)  # seconds away before the app lock engages (the first is "when I leave": the app also locks itself at once)
+LOCKED_IDLE = timedelta(
+    days=14
+)  # a session under an app lock is protected by the fingerprint, not by a short timeout, so it may live long
+LOCKED_ABSOLUTE = timedelta(days=30)
+MAX_UNLOCK_FAILURES = 5
 TOUCH_EVERY = timedelta(seconds=60)  # last_seen is written at most once a minute per session
 
 
@@ -34,6 +45,8 @@ class Session:
     must_change_password: bool
     csrf_token_hash: str
     expires_at: datetime
+    locked: bool = False
+    app_lock_after_s: int | None = None
 
 
 def create(
@@ -68,16 +81,84 @@ def create(
 def lookup(conn: psycopg.Connection, token: str, now: datetime) -> Session | None:
     row = conn.execute(
         "SELECT s.session_id, s.user_id, u.email, u.display_name, u.role, s.mfa_verified, u.totp_enabled,"
-        " u.must_change_password, s.csrf_token_hash, s.expires_at, s.last_seen_at"
+        " u.must_change_password, s.csrf_token_hash, s.expires_at, s.last_seen_at, s.app_lock_after_s, s.locked_at"
         " FROM portal_session s JOIN portal_user u USING (user_id)"
-        " WHERE s.token_hash=%s AND s.revoked_at IS NULL AND u.status='ACTIVE' AND s.expires_at > %s AND s.last_seen_at > %s",
-        (digest(token), now, now - IDLE),
+        " WHERE s.token_hash=%s AND s.revoked_at IS NULL AND u.status='ACTIVE' AND s.expires_at > %s"
+        " AND s.last_seen_at > %s - CASE WHEN s.app_lock_after_s IS NULL THEN %s::interval ELSE %s::interval END",
+        (digest(token), now, now, IDLE, LOCKED_IDLE),
     ).fetchone()
     if row is None:
         return None
-    if now - row[10] >= TOUCH_EVERY:
+    last_seen, after, locked_at = row[10], row[11], row[12]
+    locked = locked_at is not None
+    if after is not None and not locked and now - last_seen >= timedelta(seconds=after):
+        conn.execute(
+            "UPDATE portal_session SET locked_at=%s WHERE session_id=%s", (now, row[0])
+        )  # away too long: it stays locked until the passkey unlocks it
+        locked = True
+    if not locked and now - last_seen >= TOUCH_EVERY:
         conn.execute("UPDATE portal_session SET last_seen_at=%s WHERE session_id=%s", (now, row[0]))
-    return Session(*row[:10])
+    return Session(
+        row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9],
+        locked=locked, app_lock_after_s=after,
+    )  # fmt: skip
+
+
+def enable_app_lock(
+    conn: psycopg.Connection, session_id: UUID, after_s: int, now: datetime
+) -> None:
+    if after_s not in LOCK_CHOICES:
+        raise ValueError(f"after_s must be one of {LOCK_CHOICES}")
+    conn.execute(
+        "UPDATE portal_session SET app_lock_after_s=%s, locked_at=NULL, unlock_failures=0, last_seen_at=%s, expires_at=%s WHERE session_id=%s",
+        (after_s, now, now + LOCKED_ABSOLUTE, session_id),
+    )
+
+
+def disable_app_lock(conn: psycopg.Connection, session_id: UUID, now: datetime) -> None:
+    """Back to an ordinary session: the short idle timeout applies again from now, and its absolute life is shortened to what an ordinary session gets."""
+    conn.execute(
+        "UPDATE portal_session SET app_lock_after_s=NULL, locked_at=NULL, unlock_failures=0, last_seen_at=%s, expires_at=LEAST(expires_at, %s) WHERE session_id=%s",
+        (now, now + ABSOLUTE, session_id),
+    )
+
+
+def lock_now(conn: psycopg.Connection, session_id: UUID, now: datetime) -> bool:
+    """Lock at once (the app was left). False when the session has no app lock to apply."""
+    return (
+        conn.execute(
+            "UPDATE portal_session SET locked_at=COALESCE(locked_at, %s) WHERE session_id=%s AND app_lock_after_s IS NOT NULL",
+            (now, session_id),
+        ).rowcount
+        == 1
+    )
+
+
+def unlock(conn: psycopg.Connection, session_id: UUID, now: datetime) -> None:
+    conn.execute(
+        "UPDATE portal_session SET locked_at=NULL, unlock_failures=0, last_seen_at=%s WHERE session_id=%s",
+        (now, session_id),
+    )
+
+
+def record_unlock_failure(conn: psycopg.Connection, session_id: UUID, now: datetime) -> int:
+    """Count a failed unlock; at MAX_UNLOCK_FAILURES the session is ended, so only the password and the second factor can start another. Returns the count."""
+    n = conn.execute(
+        "UPDATE portal_session SET unlock_failures=unlock_failures+1 WHERE session_id=%s RETURNING unlock_failures",
+        (session_id,),
+    ).fetchone()
+    count = int(n[0]) if n else MAX_UNLOCK_FAILURES
+    if count >= MAX_UNLOCK_FAILURES:
+        revoke(conn, session_id, now)
+    return count
+
+
+def drop_app_lock_for_user(conn: psycopg.Connection, user_id: UUID, now: datetime) -> None:
+    """No passkey is left to unlock with: every one of the person's sessions leaves the lock rather than being stuck behind it."""
+    conn.execute(
+        "UPDATE portal_session SET app_lock_after_s=NULL, locked_at=NULL, unlock_failures=0, last_seen_at=%s, expires_at=LEAST(expires_at, %s) WHERE user_id=%s AND revoked_at IS NULL",
+        (now, now + ABSOLUTE, user_id),
+    )
 
 
 def csrf_ok(session: Session, provided: str | None) -> bool:

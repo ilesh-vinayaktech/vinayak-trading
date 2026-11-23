@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from algo.api.security import CSRF_COOKIE, CurrentUser, PortalSettings, Principal, WConn, client_ip
-from algo.portal import accounts, audit, sessions, users
+from algo.portal import accounts, audit, passkeys, sessions, users
 from algo.portal.passwords import PasswordPolicyError
 from algo.portal.rbac import permissions_of
 
@@ -43,8 +43,27 @@ class CodeBody(BaseModel):
     code: str = Field(max_length=32)
 
 
+class PasskeyBody(BaseModel):
+    credential: dict[str, Any]
+    label: str = Field(default="This phone", max_length=60)
+
+
+class UnlockBody(BaseModel):
+    credential: dict[str, Any]
+
+
+class LockBody(BaseModel):
+    after_s: Literal[
+        120, 300, 900, 3600
+    ]  # seconds away before the lock engages; must match sessions.LOCK_CHOICES
+
+
 def user_payload(p: Principal) -> dict[str, Any]:
     s = p.session
+    if (
+        s.locked
+    ):  # a session under the app lock shows only who it is for: no address, no permissions
+        return {"id": str(s.user_id), "name": s.display_name, "locked": True}
     return {
         "id": str(s.user_id),
         "email": s.email,
@@ -54,11 +73,20 @@ def user_payload(p: Principal) -> dict[str, Any]:
         "mfa_enabled": s.totp_enabled,
         "enrolment_required": p.enrolment_required,
         "must_change_password": s.must_change_password,
+        "locked": False,
     }
 
 
-def _set_cookies(response: Response, settings: PortalSettings, token: str, csrf: str) -> None:
-    life = int(sessions.ABSOLUTE.total_seconds())
+def _set_cookies(
+    response: Response,
+    settings: PortalSettings,
+    token: str,
+    csrf: str,
+    *,
+    locked_life: bool = False,
+) -> None:
+    """`locked_life`: a session under the app lock lives as long as the lock allows (the fingerprint protects it), not 12 hours."""
+    life = int((sessions.LOCKED_ABSOLUTE if locked_life else sessions.ABSOLUTE).total_seconds())
     response.set_cookie(
         settings.cookie_name,
         token,
@@ -253,4 +281,162 @@ def reset_password(body: TokenPasswordBody, request: Request, conn: WConn) -> di
     except (users.UserError, PasswordPolicyError) as e:
         conn.commit()
         raise HTTPException(getattr(e, "status", 422), str(e)) from e
+    return {"ok": True}
+
+
+# ---- the fingerprint lock (2026-11-23) ------------------------------------------------------------------------------
+
+
+def _public_url(request: Request) -> str:
+    return str(request.app.state.portal.public_url)
+
+
+def _who(request: Request, who: Principal, action: str, conn: Any, **extra: Any) -> None:
+    st: PortalSettings = request.app.state.portal
+    audit.record(
+        conn,
+        now=st.clock.now(),
+        action=action,
+        actor_user_id=who.session.user_id,
+        actor_label=who.session.email,
+        ip=client_ip(request),
+        **extra,
+    )
+
+
+@router.get("/lock")
+def lock_status(who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    after = who.session.app_lock_after_s
+    return {
+        "passkeys": passkeys.listing(conn, who.session.user_id),
+        "lock": {"enabled": after is not None, "after_s": after},
+        "choices": list(sessions.LOCK_CHOICES),
+    }
+
+
+@router.post("/passkeys/options")
+def passkey_options(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    st: PortalSettings = request.app.state.portal
+    s = who.session
+    return passkeys.registration_options(
+        conn,
+        s.user_id,
+        s.email,
+        s.display_name,
+        public_url=_public_url(request),
+        now=st.clock.now(),
+    )
+
+
+@router.post("/passkeys")
+def passkey_add(
+    body: PasskeyBody, request: Request, who: CurrentUser, conn: WConn
+) -> dict[str, bool]:
+    st: PortalSettings = request.app.state.portal
+    try:
+        passkeys.register(
+            conn,
+            who.session.user_id,
+            body.credential,
+            body.label,
+            public_url=_public_url(request),
+            now=st.clock.now(),
+        )
+    except passkeys.PasskeyError as e:
+        conn.commit()  # the challenge is spent even though this answer was refused
+        raise HTTPException(400, str(e)) from e
+    _who(request, who, "auth.passkey_added", conn)
+    return {"ok": True}
+
+
+@router.delete("/passkeys/{credential_id}")
+def passkey_remove(
+    credential_id: str, request: Request, who: CurrentUser, conn: WConn
+) -> dict[str, bool]:
+    st: PortalSettings = request.app.state.portal
+    if not passkeys.remove(conn, who.session.user_id, credential_id):
+        raise HTTPException(404, "No such passkey")
+    if passkeys.count(conn, who.session.user_id) == 0:
+        sessions.drop_app_lock_for_user(
+            conn, who.session.user_id, st.clock.now()
+        )  # nothing left to unlock with: leave the lock rather than be stuck behind it
+    _who(request, who, "auth.passkey_removed", conn)
+    return {"ok": True}
+
+
+@router.post("/lock/enable")
+def lock_enable(
+    body: LockBody, request: Request, response: Response, who: CurrentUser, conn: WConn
+) -> dict[str, bool]:
+    st: PortalSettings = request.app.state.portal
+    if passkeys.count(conn, who.session.user_id) == 0:
+        raise HTTPException(400, "Add a fingerprint on this phone first.")
+    sessions.enable_app_lock(conn, who.session.session_id, body.after_s, st.clock.now())
+    token, csrf = request.cookies.get(st.cookie_name), request.cookies.get(CSRF_COOKIE)
+    if token and csrf:
+        _set_cookies(response, st, token, csrf, locked_life=True)
+    _who(request, who, "auth.lock_enabled", conn)
+    return {"ok": True}
+
+
+@router.post("/lock/disable")
+def lock_disable(
+    request: Request, response: Response, who: CurrentUser, conn: WConn
+) -> dict[str, bool]:
+    st: PortalSettings = request.app.state.portal
+    sessions.disable_app_lock(conn, who.session.session_id, st.clock.now())
+    token, csrf = request.cookies.get(st.cookie_name), request.cookies.get(CSRF_COOKIE)
+    if token and csrf:
+        _set_cookies(response, st, token, csrf)
+    _who(request, who, "auth.lock_disabled", conn)
+    return {"ok": True}
+
+
+@router.post("/lock")
+def lock_now(request: Request, who: CurrentUser, conn: WConn) -> dict[str, bool]:
+    st: PortalSettings = request.app.state.portal
+    if not sessions.lock_now(conn, who.session.session_id, st.clock.now()):
+        raise HTTPException(400, "The lock is not turned on for this session.")
+    return {"ok": True}
+
+
+@router.post("/unlock/options")
+def unlock_options(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    st: PortalSettings = request.app.state.portal
+    try:
+        return passkeys.authentication_options(
+            conn,
+            who.session.user_id,
+            who.session.session_id,
+            public_url=_public_url(request),
+            now=st.clock.now(),
+        )
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/unlock")
+def unlock(body: UnlockBody, request: Request, who: CurrentUser, conn: WConn) -> dict[str, bool]:
+    st: PortalSettings = request.app.state.portal
+    now = st.clock.now()
+    try:
+        passkeys.verify_unlock(
+            conn,
+            who.session.user_id,
+            who.session.session_id,
+            body.credential,
+            public_url=_public_url(request),
+            now=now,
+        )
+    except passkeys.PasskeyError as e:
+        failures = sessions.record_unlock_failure(conn, who.session.session_id, now)
+        _who(request, who, "auth.unlock_failed", conn)
+        conn.commit()  # the failure count and the spent challenge must survive the error below
+        raise HTTPException(
+            401,
+            "Fingerprint not accepted."
+            + (" Sign in again." if failures >= sessions.MAX_UNLOCK_FAILURES else ""),
+        ) from e
+    sessions.unlock(conn, who.session.session_id, now)
+    _who(request, who, "auth.unlocked", conn)
     return {"ok": True}

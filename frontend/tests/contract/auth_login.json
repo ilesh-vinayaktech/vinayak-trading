@@ -3,6 +3,7 @@
   "email": "jane@example.com",
   "enrolment_required": false,
   "id": "<id>",
+  "locked": false,
   "mfa_enabled": false,
   "must_change_password": false,
   "name": "Jane Roe",

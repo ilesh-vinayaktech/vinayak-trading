@@ -457,12 +457,31 @@ export const userSchema = z.object({
   mfa_enabled: z.boolean(),
   enrolment_required: z.boolean(), // an admin/operator who has not set up a second factor yet
   must_change_password: z.boolean(),
+  locked: z.boolean().default(false), // under the fingerprint lock: nothing is served until the phone unlocks it (an older answer without it is not locked)
 });
-export const meSchema = z.object({ user: userSchema });
+/** A session under the lock answers with only who it is for. It becomes a User with no permissions, so nothing in the console shows or allows anything. */
+const lockedUserSchema = z
+  .object({ id: z.string(), name: z.string(), locked: z.literal(true) })
+  .transform((u) => ({ ...u, email: "", role: "VIEWER" as const, permissions: [] as string[], mfa_enabled: false, enrolment_required: false, must_change_password: false }));
+export const meSchema = z.object({ user: z.union([userSchema, lockedUserSchema]) });
 export const loginSchema = z.union([z.object({ mfa_required: z.literal(true) }), meSchema]);
 export const telegramSchema = z.object({ enabled: z.boolean(), linked: z.boolean() });
 export const telegramLinkSchema = z.object({ url: z.string() });
 export const okSchema = z.object({ ok: z.boolean() });
+export const LOCK_CHOICES = [
+  [120, "As soon as I leave the app"],
+  [300, "After 5 minutes away"],
+  [900, "After 15 minutes away"],
+  [3600, "After 1 hour away"],
+] as const;
+export const lockStatusSchema = z.object({
+  passkeys: z.array(z.object({ id: z.string(), label: z.string(), created_at: z.string(), last_used_at: z.string().nullable() })),
+  lock: z.object({ enabled: z.boolean(), after_s: z.number().nullable() }),
+  choices: z.array(z.number()),
+});
+export type LockStatus = z.infer<typeof lockStatusSchema>;
+/** WebAuthn options are handed to the browser as they came; the server's library produced them. */
+export const webauthnOptionsSchema = z.record(z.string(), z.unknown());
 export const mfaEnrolSchema = z.object({ secret: z.string(), uri: z.string() });
 export const recoverySchema = z.object({ recovery_codes: z.array(z.string()) });
 export const sessionListSchema = z.object({

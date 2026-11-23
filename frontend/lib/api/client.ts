@@ -114,6 +114,8 @@ import {
   meSchema,
   mfaEnrolSchema,
   okSchema,
+  lockStatusSchema,
+  webauthnOptionsSchema,
   watchlistSchema,
   liveQuotesSchema,
   liveIndicesSchema,
@@ -178,7 +180,11 @@ export async function get<T>(
   return parsed.data;
 }
 
+/** The page listens for this to put the lock screen over everything: the server answers 423 to every request of a locked session. */
+export const LOCKED_EVENT = "app:locked";
+
 async function failure(res: Response): Promise<ApiError> {
+  if (res.status === 423 && typeof window !== "undefined") window.dispatchEvent(new Event(LOCKED_EVENT));
   let detail = res.statusText;
   try {
     const j = (await res.json()) as { detail?: unknown };
@@ -209,6 +215,15 @@ export async function send<T>(
   return parsed.data;
 }
 
+/** Lock the session as the app goes to the background. keepalive lets the request finish even though the page is being hidden; a failure is harmless (the server also locks after the time away). */
+export function lockOnLeave(): void {
+  try {
+    void fetch(new URL("/api/auth/lock", API_URL).toString(), { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() }, credentials: "same-origin", keepalive: true }).catch(() => undefined);
+  } catch {
+    /* nothing to do: the server's own timer still applies */
+  }
+}
+
 /** POST whose answer is not used (review decisions). */
 export async function post(path: string, body: unknown, fetcher: typeof fetch = fetch): Promise<void> {
   const res = await fetcher(new URL(path, API_URL).toString(), { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() }, credentials: "same-origin", body: JSON.stringify(body) });
@@ -226,6 +241,16 @@ const modeQuery = (mode: Venue) => (mode === "live" ? "?mode=live" : "");
 export const api = {
   login: (email: string, password: string, totpCode?: string) => send("POST", "/api/auth/login", { email, password, totp_code: totpCode || undefined }, loginSchema),
   logout: () => send("POST", "/api/auth/logout", undefined, okSchema),
+  // the fingerprint lock
+  lockStatus: () => get("/api/auth/lock", lockStatusSchema),
+  passkeyOptions: () => send("POST", "/api/auth/passkeys/options", undefined, webauthnOptionsSchema),
+  addPasskey: (credential: unknown, label: string) => send("POST", "/api/auth/passkeys", { credential, label }, okSchema),
+  removePasskey: (id: string) => send("DELETE", `/api/auth/passkeys/${encodeURIComponent(id)}`, undefined, okSchema),
+  lockEnable: (afterS: number) => send("POST", "/api/auth/lock/enable", { after_s: afterS }, okSchema),
+  lockDisable: () => send("POST", "/api/auth/lock/disable", undefined, okSchema),
+  lockNow: () => send("POST", "/api/auth/lock", undefined, okSchema),
+  unlockOptions: () => send("POST", "/api/auth/unlock/options", undefined, webauthnOptionsSchema),
+  unlock: (credential: unknown) => send("POST", "/api/auth/unlock", { credential }, okSchema),
   me: () => get("/api/auth/me", meSchema),
   changePassword: (current: string, next: string) => send("POST", "/api/auth/password", { current, new: next }, okSchema),
   mfaEnrol: () => send("POST", "/api/auth/mfa/enrol", undefined, mfaEnrolSchema),

@@ -8,6 +8,7 @@ import { Field, PasswordInput } from "@/components/ui/Field";
 import { inputFull } from "@/components/ui/styles";
 import { PublicCard, primaryClass } from "@/components/users/PublicCard";
 import { ApiError, api } from "@/lib/api/client";
+import { clearDeviceLock, readDeviceLock } from "@/lib/appLock";
 import { safeNext, useAuth } from "@/lib/auth";
 
 function SignIn() {
@@ -32,6 +33,8 @@ function SignIn() {
         return;
       }
       signedIn(r.user);
+      const device = readDeviceLock();
+      if (device) void api.lockEnable(device.afterS).catch((e) => { if (e instanceof ApiError && e.status === 400) clearDeviceLock(); }); // this phone has the lock on: put the new session under it (400: this account has no fingerprint here)
       router.replace(r.user.enrolment_required || r.user.must_change_password ? "/account/security" : safeNext(params.get("next")));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not reach the server. Try again.");
