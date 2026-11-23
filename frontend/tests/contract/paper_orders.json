@@ -17,6 +17,7 @@
    "ref_price": "3500",
    "side": "SELL",
    "status": "FAILED",
+   "strategy": "Cautious",
    "symbol": "TCS",
    "tick_size": null,
    "upcoming": []
@@ -38,6 +39,7 @@
    "ref_price": "3500",
    "side": "BUY",
    "status": "FILLED",
+   "strategy": "Cautious",
    "symbol": "RELIANCE",
    "tick_size": null,
    "upcoming": []
@@ -59,6 +61,7 @@
    "ref_price": "3500",
    "side": "BUY",
    "status": "PENDING",
+   "strategy": "Cautious",
    "symbol": "TCS",
    "tick_size": null,
    "upcoming": []

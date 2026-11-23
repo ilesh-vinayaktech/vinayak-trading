@@ -716,6 +716,7 @@ export const paperOrderSchema = z.object({
   limit_price: decimal.nullable(),
   tick_size: decimal.nullable(), // the exchange price step of an open order's stock (a limit is rounded to it by the server)
   upcoming: z.array(actionSchema), // announced actions within days of an order that is still open
+  strategy: z.string(), // the name of the strategy that proposed it (the account's saved strategy, its definition, or its kind)
 });
 export const marketZoneSchema = z.object({
   latest: z
@@ -1142,7 +1143,7 @@ export const journalSchema = z.object({
   declined: z.object({ rejected: z.number(), expired: z.number(), reasons: z.array(z.object({ reason: z.string(), count: z.number() })) }), // why orders were not taken
   summary: z.object({ trades: z.number(), wins: z.number(), win_rate_pct: z.number().nullable(), avg_return_pct: z.number().nullable(), avg_days: z.number().nullable(), net_pnl: z.string() }),
   trades: z.array(z.object({
-    symbol: z.string(), qty: z.string(), entry_day: z.string(), exit_day: z.string(), entry_price: z.string(), exit_price: z.string(),
+    symbol: z.string(), instrument_id: z.number(), qty: z.string(), entry_day: z.string(), exit_day: z.string(), entry_price: z.string(), exit_price: z.string(),
     entry_reason: z.string(), exit_reason: z.string(), entry_odds_pct: z.number().nullable(), pnl: z.string(), return_pct: z.number(), days: z.number(),
   })),
 });

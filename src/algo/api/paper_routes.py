@@ -22,7 +22,7 @@ from algo.data.corporate_actions import upcoming_within
 from algo.execution import live_gate, regulatory
 from algo.live import heartbeat
 from algo.live.market_calendar import IST
-from algo.paper import book, definitions, journal, orders, pending_impact, snapshot
+from algo.paper import book, definitions, journal, orders, pending_impact, snapshot, strategy_name
 from algo.paper.universe import UNIVERSES
 from algo.portal import audit, kite_vault
 from algo.portfolio import risk_book, risk_view
@@ -342,7 +342,7 @@ def journal_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[s
         },
         "summary": {**sm, "net_pnl": _s(sm["net_pnl"]), "win_rate_pct": sm["win_rate_pct"], "avg_return_pct": sm["avg_return_pct"], "avg_days": sm["avg_days"]},
         "trades": [
-            {"symbol": t.symbol, "qty": _s(t.qty), "entry_day": t.entry_day.isoformat(), "exit_day": t.exit_day.isoformat(), "entry_price": _s(t.entry_price), "exit_price": _s(t.exit_price),
+            {"symbol": t.symbol, "instrument_id": t.instrument_id, "qty": _s(t.qty), "entry_day": t.entry_day.isoformat(), "exit_day": t.exit_day.isoformat(), "entry_price": _s(t.entry_price), "exit_price": _s(t.exit_price),
              "entry_reason": t.entry_reason, "exit_reason": t.exit_reason, "entry_odds_pct": t.entry_odds_pct, "pnl": _s(t.pnl), "return_pct": float(t.return_pct), "days": t.days}
             for t in reversed(done)  # newest first
         ],
@@ -457,7 +457,8 @@ def list_orders(
         i: orders.tick_size(conn, i)
         for i in {o["instrument_id"] for o in rows if o["status"] in OPEN}
     }
-    return {"orders": [_order(o, heads_up, ticks) for o in rows]}
+    strategy = strategy_name.of_account(conn, _key(who, mode)) or ""
+    return {"orders": [{**_order(o, heads_up, ticks), "strategy": strategy} for o in rows]}
 
 
 class RejectBody(BaseModel):

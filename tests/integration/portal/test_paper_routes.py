@@ -339,7 +339,7 @@ def test_orders_are_listed_filtered_and_answered_by_their_owner_only(env):
         "reason": "entry: oversold in an uptrend", "status": "PENDING", "decision_day": "2026-11-11",
         "created_at": START.isoformat(), "expires_at": (START + timedelta(hours=20)).isoformat(),
         "fill_price": None, "fill_commission": None, "fill_day": None, "failure": None, "order_type": "MARKET", "limit_price": None, "tick_size": "0.05",
-        "upcoming": [],
+        "upcoming": [], "strategy": "Trend pullback",
     }  # fmt: skip
     assert c.get("/api/paper/orders?status=FILLED,REJECTED").json()["orders"] == []
     assert (
@@ -493,6 +493,7 @@ def test_the_journal_pairs_fills_into_closed_trades_with_their_reasons_and_total
         and j["summary"]["win_rate_pct"] == 100.0
     )
     t = j["trades"][0]
+    assert t["instrument_id"] == ids["AAA"]
     assert (t["symbol"], t["days"], t["entry_reason"], t["exit_reason"], t["pnl"]) == (
         "AAA",
         10,
@@ -668,3 +669,21 @@ def test_a_rejection_can_carry_a_reason_and_the_journal_counts_why_orders_were_n
         "expired": 0,
         "reasons": [],
     }  # never someone else's
+
+
+def test_every_order_says_which_strategy_proposed_it(env):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)  # a trend_pullback account with no saved strategy
+    order(conn, uid, ids["AAA"])
+    assert [o["strategy"] for o in c.get("/api/paper/orders").json()["orders"]] == [
+        "Trend pullback"
+    ]
+    cfg = conn.execute(
+        "INSERT INTO strategy_config (owner_user_id, name, strategy_id, universe, max_instruments, timeframe, params, created_at) VALUES (%s,'Momentum 12-1 daily','trend_pullback','nifty100',50,'1D','{}'::jsonb,%s) RETURNING config_id",
+        (uid, START),
+    ).fetchone()[0]
+    conn.execute("UPDATE paper_account SET config_id=%s WHERE user_id=%s", (cfg, uid))
+    assert [o["strategy"] for o in c.get("/api/paper/orders").json()["orders"]] == [
+        "Momentum 12-1 daily"
+    ]  # a saved name wins

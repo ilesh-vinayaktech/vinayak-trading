@@ -29,7 +29,7 @@ from algo.execution.kite_account import Account, HoldingRow, KiteAccount, KiteSe
 from algo.live import market_calendar
 from algo.market import stock_notes
 from algo.market.notes import Note
-from algo.paper import book, orders, pending_impact
+from algo.paper import book, orders, pending_impact, strategy_name
 from algo.portal import audit, kite_vault, stock_card, tokens, watchlist
 from algo.portal.crypto import KeyRing, VaultError
 
@@ -138,10 +138,7 @@ def is_linked(conn: psycopg.Connection, user_id: UUID) -> bool:
     )
 
 
-def _strategy_name(config_name: str | None, definition_name: str | None, strategy_id: str) -> str:
-    """What the person calls the strategy that proposed an order: the saved strategy's name, else its definition's own name, else the id as words. Cut to 40 characters: this is a chat message."""
-    name = config_name or definition_name or strategy_id.replace("_", " ").capitalize()
-    return name if len(name) <= 40 else name[:39] + "…"
+_strategy_name = strategy_name.display  # one wording for the portal and for Telegram
 
 
 def _line(

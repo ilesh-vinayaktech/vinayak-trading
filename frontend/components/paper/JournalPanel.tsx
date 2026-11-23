@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
+import { StockLink } from "@/components/paper/StockLink";
 import { DataTable, EmptyState, type Column } from "@/components/ui/DataTable";
 import { Panel } from "@/components/ui/Layout";
 import { api } from "@/lib/api/client";
@@ -11,7 +12,7 @@ import { useVenue } from "@/lib/venue";
 type Trade = Journal["trades"][number];
 const money = (s: string) => Number(s).toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const columns: Column<Trade>[] = [
-  { key: "symbol", header: "Stock", cell: (t) => <span className="font-medium">{t.symbol}</span> },
+  { key: "symbol", header: "Stock", cell: (t) => <StockLink symbol={t.symbol} id={t.instrument_id} /> },
   { key: "held", header: "Held", cell: (t) => <span className="whitespace-nowrap text-ink-soft">{t.entry_day} to {t.exit_day} ({t.days} d)</span> },
   { key: "ret", header: "Return after costs", className: "text-right", cell: (t) => <span className={`tabular-nums ${t.return_pct >= 0 ? "text-emerald-700" : "text-red-700"}`}>{t.return_pct.toFixed(1)}% (Rs {money(t.pnl)})</span> },
   { key: "odds", header: "Rise odds at entry", className: "text-right", hideBelow: "md", cell: (t) => (t.entry_odds_pct === null ? "n/a" : `${t.entry_odds_pct.toFixed(0)}th pct`) },

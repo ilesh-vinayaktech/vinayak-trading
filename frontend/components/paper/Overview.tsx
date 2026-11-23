@@ -12,6 +12,7 @@ import { PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
 import { HOLD_HEADER, HoldText, useHoldSignal } from "@/components/market/HoldCell";
 import { ManualHoldingsPanel } from "@/components/paper/ManualHoldingsPanel";
+import { StockLink } from "@/components/paper/StockLink";
 import { useVenue } from "@/lib/venue";
 
 const sign = (s: string) => (s.startsWith("-") ? "bad" : /^0(\.0+)?$/.test(s) ? undefined : "good");
@@ -41,7 +42,7 @@ function Curve({ points }: { points: PaperSummary["equity_curve"] }) {
 }
 
 const columns = (quotes: Record<string, LiveQuote>, rise: Record<string, Parameters<typeof RiseText>[0]["odds"] & object>, hold: Record<string, Parameters<typeof HoldText>[0]["signal"] & object>): Column<PaperSummary["positions"][number]>[] => [
-  { key: "symbol", header: "Stock", cell: (p) => <div><span className="font-medium">{p.symbol}</span><UpcomingNote items={p.upcoming} /></div> },
+  { key: "symbol", header: "Stock", cell: (p) => <div><StockLink symbol={p.symbol} id={p.instrument_id} /><UpcomingNote items={p.upcoming} /></div> },
   { key: "qty", header: "Shares", className: "text-right", cell: (p) => fmtMoney(p.qty, 0) },
   { key: "avg", header: "Average cost", className: "text-right", hideBelow: "sm", cell: (p) => rupees(p.avg_cost) },
   { key: "last", header: "Live price", className: "text-right", cell: (p) => <PriceText quote={quotes[String(p.instrument_id)]} /> },

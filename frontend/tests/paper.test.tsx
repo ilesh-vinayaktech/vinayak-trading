@@ -105,6 +105,7 @@ const order = (over: Record<string, unknown>) => ({
   limit_price: null,
   tick_size: "0.05",
   upcoming: [],
+  strategy: "Momentum 12-1 daily",
   ...over,
 });
 const COMING = (
@@ -796,6 +797,14 @@ describe("answering orders", () => {
     expect(screen.getByText(/IT goes from 10.0% to 45.0% of the account/)).toBeInTheDocument();
     expect(screen.getByText("IT: Fading")).toBeInTheDocument();
     expect(screen.getByText(/TCS would be 35.0% of the account \(over 20%\)/)).toBeInTheDocument();
+  });
+
+  it("says which strategy proposed each waiting order, and opens the stock's page from its symbol", async () => {
+    await open();
+    const waiting = within(await screen.findByRole("table", { name: "Orders waiting for your answer" }));
+    await waiting.findByText("TCS");
+    expect(waiting.getAllByTestId("order-strategy").map((e) => e.textContent)).toContain("by Momentum 12-1 daily");
+    expect(waiting.getByRole("link", { name: "Open TCS" })).toHaveAttribute("href", "/data/instruments?id=11");
   });
 
   it("lets the owner choose a limit price when approving, and sends a market order by default", async () => {

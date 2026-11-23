@@ -2,6 +2,7 @@
 
 import { OrderContext } from "@/components/paper/OrderContext";
 import { OrderImpact } from "@/components/paper/OrderImpact";
+import { StockLink } from "@/components/paper/StockLink";
 import { UpcomingNote } from "@/components/paper/UpcomingNote";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -50,7 +51,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const error = approve.error ?? reject.error;
 
   const pendingColumns: Column<PaperOrder>[] = [
-    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><span className="font-medium">{o.symbol}</span><span className="sm:hidden"><SidePill side={o.side} /></span></span><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /><UpcomingNote items={o.upcoming} /></div> },
+    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><StockLink symbol={o.symbol} id={o.instrument_id} /><span className="sm:hidden"><SidePill side={o.side} /></span></span><div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /><UpcomingNote items={o.upcoming} /></div> },
     { key: "side", header: "Action", hideBelow: "sm", cell: (o) => <SidePill side={o.side} /> },
     { key: "qty", header: "Shares", className: "text-right", cell: (o) => fmtMoney(o.qty, 0) },
     { key: "value", header: "About", className: "text-right", hideBelow: "sm", cell: (o) => `₹${fmtMoney(o.ref_price)} each` },
@@ -85,7 +86,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   ];
   const historyColumns: Column<PaperOrder>[] = [
     { key: "when", header: "Proposed", cell: (o) => <span className="whitespace-nowrap text-ink-soft"><RelativeTime iso={o.created_at} /></span> },
-    { key: "symbol", header: "Stock", cell: (o) => <div><span className="font-medium">{o.symbol}</span><UpcomingNote items={o.upcoming} /></div> },
+    { key: "symbol", header: "Stock", cell: (o) => <div><StockLink symbol={o.symbol} id={o.instrument_id} />{o.strategy ? <div className="text-xs text-ink-soft">by {o.strategy}</div> : null}<UpcomingNote items={o.upcoming} /></div> },
     { key: "side", header: "Action", cell: (o) => <SidePill side={o.side} /> },
     { key: "qty", header: "Shares", className: "text-right", cell: (o) => fmtMoney(o.qty, 0) },
     { key: "type", header: "Type", hideBelow: "md", cell: (o) => (o.order_type === "LIMIT" ? `Limit ₹${fmtMoney(o.limit_price ?? "0")}` : "Market") },
