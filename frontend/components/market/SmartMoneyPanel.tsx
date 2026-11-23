@@ -131,6 +131,7 @@ const insiderColumns: Column<Insider>[] = [
   { key: "person", header: "Person", cell: (r) => <span>{r.person} <span className="text-xs text-ink-soft">{r.category ?? ""}</span></span> },
   { key: "type", header: "Type", cell: (r) => <span className={r.type === "Buy" ? "text-emerald-700" : r.type === "Sell" ? "text-red-700" : ""}>{r.type ?? "–"}</span> },
   { key: "qty", header: "Shares", hideBelow: "sm", cell: (r) => inr(r.quantity, 0) },
+  { key: "price", header: "Avg price", hideBelow: "sm", cell: (r) => (r.value && r.quantity ? inr(r.value / r.quantity) : "–") },
   { key: "value", header: "Value", cell: (r) => (r.value === null ? "–" : cr(r.value / 1e7)) },
   { key: "after", header: "Holding after", hideBelow: "md", cell: (r) => pct(r.pct_after) },
 ];

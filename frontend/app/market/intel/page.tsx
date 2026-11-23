@@ -177,6 +177,7 @@ function Insider() {
     { key: "p", header: "Person", cell: (r) => <span>{r.person} <span className="text-xs text-ink-soft">{r.category ?? ""}</span></span> },
     { key: "t", header: "Type", cell: (r) => <span className={r.type === "Buy" ? "text-emerald-700" : r.type === "Sell" ? "text-red-700" : ""}>{r.type ?? "–"}</span> },
     { key: "q", header: "Shares", hideBelow: "md", cell: (r) => inr(r.quantity, 0) },
+    { key: "pr", header: "Avg price", hideBelow: "md", cell: (r) => (r.value && r.quantity ? inr(r.value / r.quantity) : "–") },
     { key: "v", header: "Value", cell: (r) => (r.value === null ? "–" : cr(r.value / 1e7)) },
     { key: "a", header: "Holding after", hideBelow: "md", cell: (r) => (r.pct_after === null ? "–" : `${signed(r.pct_after)}%`) },
   ];
