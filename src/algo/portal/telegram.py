@@ -24,6 +24,26 @@ from algo.portal import tokens
 Send = Callable[[int, str], bool]
 RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
 
+# what the bot can do: the Telegram menu (setMyCommands), the help text and the buttons all come from here
+COMMANDS_MENU = (
+    {"command": "status", "description": "Orders waiting for your approval"},
+    {"command": "pnl", "description": "Profit and loss of your accounts"},
+    {"command": "positions", "description": "Your open positions"},
+    {"command": "help", "description": "What this bot can do"},
+    {"command": "stop", "description": "Disconnect Telegram and stop alerts"},
+)
+HELP = "What I can do:\n" + "\n".join(
+    f"/{c['command']} - {c['description']}" for c in COMMANDS_MENU
+)
+KEYBOARD = {  # buttons under the message box: a tap sends the command as text
+    "keyboard": [
+        [{"text": "/status"}, {"text": "/pnl"}],
+        [{"text": "/positions"}, {"text": "/help"}],
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True,
+}
+
 
 def start_link(conn: psycopg.Connection, user_id: UUID, now: datetime) -> str:
     return tokens.issue(conn, user_id, "TELEGRAM", now)
@@ -228,7 +248,7 @@ def sender(token: str) -> Send:
     """A `Send` that posts to the Bot API; False when Telegram refuses or cannot be reached."""
     api = make_api(token)
     return lambda chat, text: bool(
-        api("sendMessage", {"chat_id": chat, "text": text}, 20).get("ok")
+        api("sendMessage", {"chat_id": chat, "text": text, "reply_markup": KEYBOARD}, 20).get("ok")
     )
 
 
@@ -252,10 +272,12 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
         if user is None:
             return "This link is not valid any more. Open the portal, go to Account, and connect Telegram again."
         who = linked_user(conn, chat_id)
-        return f"Connected as {who[1] if who else 'you'}. You will get alerts about your own paper orders here. /stop disconnects."
+        return f"Connected as {who[1] if who else 'you'}. You will get alerts about your own paper orders here.\n\n{HELP}"
     who = linked_user(conn, chat_id)
     if who is None:
         return "This chat is not connected. Sign in to the portal, open Account, and choose Connect Telegram."
+    if cmd in ("/start", "/help"):
+        return HELP
     if cmd == "/stop":
         unlink(conn, chat_id=chat_id)
         return "Disconnected. No more alerts."
@@ -271,4 +293,4 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
             head, rows = account_text(conn, key, now)
             out.append(f"{mode.title()}: {head if cmd == '/pnl' else rows}")
         return "\n\n".join(out) or "You have no paper or live account yet."
-    return "Commands: /status, /pnl, /positions, /stop."
+    return HELP

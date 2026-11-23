@@ -32,6 +32,9 @@ def main() -> int:
     if base and not secret:
         print("telegram bot: ALGO_TELEGRAM_WEBHOOK_URL needs ALGO_TELEGRAM_WEBHOOK_SECRET")
         return 1
+    api(
+        "setMyCommands", {"commands": list(telegram.COMMANDS_MENU)}, 20
+    )  # the "Menu" button next to the message box
     hooked = False
     offset, last_sweep = 0, 0.0
     with psycopg.connect(db, autocommit=True) as conn:

@@ -111,6 +111,22 @@ def test_the_bot_answers_only_linked_chats_and_stop_disconnects(env):
     assert "not connected" in telegram.handle(conn, 111, "/status", NOW)
 
 
+def test_a_linked_chat_is_told_what_it_can_do(env):
+    conn, (a, _), _ = env
+    assert "/help" not in telegram.handle(
+        conn, 999, "/help", NOW
+    )  # an unlinked chat is only told how to connect
+    raw = telegram.start_link(conn, a, NOW)
+    connected = telegram.handle(conn, 111, f"/start {raw}", NOW)
+    for cmd in ("/status", "/pnl", "/positions", "/help", "/stop"):
+        assert cmd in connected  # the connect reply carries the command list
+        assert cmd in telegram.handle(conn, 111, "/help", NOW)
+        assert cmd in telegram.handle(conn, 111, "/start", NOW)  # a bare /start is "what can I do"
+        assert cmd in telegram.handle(
+            conn, 111, "hello?", NOW
+        )  # so is anything it does not understand
+
+
 def test_kill_switch_changes_reach_everyone_it_affects_and_only_once(env):
     conn, (a, b), _ = env
     link(conn, a, 111)
