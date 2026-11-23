@@ -7,6 +7,8 @@ only the latest of (deals, FII/DII), cannot catch up this way."""
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+
 from algo.jobs.runner import Job
 
 _PY = ("uv", "run", "python")
@@ -411,6 +413,7 @@ Description=Algo scheduled job %i
 
 [Service]
 Type=oneshot
+Environment=PATH={uvdir}:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory={app}
 TimeoutStartSec=infinity
 ExecStart=/bin/bash -c 'set -a; . ./.env; set +a; exec {uv} run python scripts/run_job.py %i'
@@ -431,7 +434,7 @@ WantedBy=timers.target
 
 def render_units(app: str, uv: str, jobs: tuple[Job, ...] = JOBS) -> dict[str, str]:
     """File name -> content: one service template and one timer per job."""
-    out = {"algo-job@.service": SERVICE.format(app=app, uv=uv)}
+    out = {"algo-job@.service": SERVICE.format(app=app, uv=uv, uvdir=str(PurePosixPath(uv).parent))}
     for j in jobs:
         calendar = "\nOnCalendar=".join(
             c.strip() for c in j.calendar.split(";")

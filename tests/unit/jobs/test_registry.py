@@ -14,6 +14,12 @@ def test_unique_names_and_units_rendered():
     )
 
 
+def test_a_job_can_find_uv_because_the_unit_puts_its_folder_on_path():
+    # run_job.py starts `uv` itself; a systemd unit has a bare PATH, so without this every job fails with "No such file: uv"
+    svc = render_units("/app", "/home/algo/.local/bin/uv")["algo-job@.service"]
+    assert "Environment=PATH=/home/algo/.local/bin:/usr/local/bin:/usr/bin:/bin" in svc
+
+
 def test_every_script_a_job_runs_exists():
     from pathlib import Path
 
