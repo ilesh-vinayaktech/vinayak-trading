@@ -8,7 +8,7 @@ describe("page gate", () => {
   it("sends a browser without a session cookie to sign in, remembering where it was going", () => {
     const res = middleware(req("/data/instruments?x=1"));
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("/login?next=%2Fdata%2Finstruments%3Fx%3D1");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/login?next=%2Fdata%2Finstruments%3Fx%3D1");
   });
 
   it("lets through the sign-in page and any browser that holds a session cookie (plain or host-prefixed)", () => {
