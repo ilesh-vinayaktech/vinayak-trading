@@ -78,9 +78,9 @@ def test_an_alert_goes_only_to_the_owners_chat_once(env):
     link(conn, b, 222)
     order(conn, a, iid)
     sent = []
-    assert telegram.sweep(conn, lambda c, t: sent.append((c, t)) or True, NOW) == 1
+    assert telegram.sweep(conn, lambda c, t, m=None: sent.append((c, t)) or True, NOW) == 1
     assert [c for c, _ in sent] == [111] and "BUY 10 AAA" in sent[0][1]  # never user B's chat
-    assert telegram.sweep(conn, lambda c, t: True, NOW) == 0  # not repeated
+    assert telegram.sweep(conn, lambda c, t, m=None: True, NOW) == 0  # not repeated
 
 
 def test_an_unlinked_user_gets_nothing_and_a_failed_send_is_retried(env):
@@ -88,8 +88,8 @@ def test_an_unlinked_user_gets_nothing_and_a_failed_send_is_retried(env):
     link(conn, a, 111)
     order(conn, a, iid)
     order(conn, b, iid)  # b never linked
-    assert telegram.sweep(conn, lambda c, t: False, NOW) == 0  # Telegram down
-    assert telegram.sweep(conn, lambda c, t: True, NOW) == 1
+    assert telegram.sweep(conn, lambda c, t, m=None: False, NOW) == 0  # Telegram down
+    assert telegram.sweep(conn, lambda c, t, m=None: True, NOW) == 1
 
 
 def test_orders_before_the_link_and_old_ones_are_not_sent(env):
@@ -97,7 +97,7 @@ def test_orders_before_the_link_and_old_ones_are_not_sent(env):
     order(conn, a, iid, at=NOW - timedelta(hours=1))
     link(conn, a, 111)
     order(conn, a, iid, "FILLED", at=NOW - timedelta(days=3))
-    assert telegram.sweep(conn, lambda c, t: True, NOW) == 0
+    assert telegram.sweep(conn, lambda c, t, m=None: True, NOW) == 0
 
 
 def test_the_bot_answers_only_linked_chats_and_stop_disconnects(env):
@@ -141,7 +141,7 @@ def test_kill_switch_changes_reach_everyone_it_affects_and_only_once(env):
         (NOW,),
     )
     sent = []
-    send = lambda c, t: sent.append((c, t)) or True  # noqa: E731
+    send = lambda c, t, m=None: sent.append((c, t)) or True  # noqa: E731
     assert (
         telegram.sweep_alerts(conn, send, NOW) == 3
     )  # global to both, the strategy one only to the owner of an 's' account
@@ -162,7 +162,7 @@ def test_an_account_that_needs_attention_alerts_its_owner_only(env):
         (a,),
     )
     sent = []
-    assert telegram.sweep_alerts(conn, lambda c, t: sent.append((c, t)) or True, NOW) == 1
+    assert telegram.sweep_alerts(conn, lambda c, t, m=None: sent.append((c, t)) or True, NOW) == 1
     assert sent[0][0] == 111 and "rights issue" in sent[0][1]
 
 
@@ -172,7 +172,7 @@ def test_live_account_orders_are_marked_live(env):
     conn.execute("UPDATE paper_account SET mode='LIVE' WHERE user_id=%s", (a,))
     order(conn, a, iid)
     sent = []
-    telegram.sweep(conn, lambda c, t: sent.append(t) or True, NOW)
+    telegram.sweep(conn, lambda c, t, m=None: sent.append(t) or True, NOW)
     assert sent[0].startswith("Proposed: [LIVE] BUY 10 AAA")
 
 
@@ -187,7 +187,7 @@ def test_the_daily_summary_comes_once_after_the_close_and_not_before(env):
     conn, (a, _), _ = env
     link(conn, a, 111)
     sent = []
-    send = lambda c, t: sent.append((c, t)) or True  # noqa: E731
+    send = lambda c, t, m=None: sent.append((c, t)) or True  # noqa: E731
     assert (
         telegram.daily_summary(conn, send, datetime(2026, 11, 23, 9, 50, tzinfo=UTC)) == 0
     )  # 15:20 IST: session still open
@@ -214,7 +214,7 @@ def test_the_webhook_needs_the_secret_and_answers_a_start_message(
     monkeypatch.setenv("ALGO_TELEGRAM_WEBHOOK_SECRET", "s3cret")
     app = make_app(pg_url, tmp_path, portal=settings(SimClock(NOW)))
     sent = []
-    app.state.telegram_send = lambda c, t: sent.append((c, t)) or True
+    app.state.telegram_send = lambda c, t, m=None: sent.append((c, t)) or True
     c = TestClient(app)
     raw = telegram.start_link(conn, a, NOW)
     update = {"message": {"chat": {"id": 555, "type": "private"}, "text": f"/start {raw}"}}
@@ -238,3 +238,85 @@ def test_the_webhook_needs_the_secret_and_answers_a_start_message(
         "/api/telegram/webhook", json=group, headers={"x-telegram-bot-api-secret-token": "s3cret"}
     )
     assert len(sent) == 1  # groups are ignored
+
+
+def test_a_proposed_order_comes_with_approve_and_reject_buttons_and_a_filled_one_does_not(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    pending, filled = order(conn, a, iid), order(conn, a, iid, "FILLED")
+    sent = []
+    telegram.sweep(conn, lambda c, t, m=None: sent.append((t, m)) or True, NOW)
+    by_text = {t.split(":")[0]: m for t, m in sent}
+    buttons = [b["callback_data"] for row in by_text["Proposed"]["inline_keyboard"] for b in row]
+    assert buttons == [f"ap:{pending}", f"rj:{pending}"]
+    assert by_text["Filled"] is None and filled
+
+
+def update(chat, data, qid="q1", mid=7):
+    msg = {"chat": {"id": chat, "type": "private"}, "message_id": mid}
+    return {"callback_query": {"id": qid, "from": {"id": chat}, "message": msg, "data": data}}
+
+
+def test_tapping_a_button_decides_for_the_owner_only_audits_it_and_clears_the_buttons(env):
+    conn, (a, b), iid = env
+    link(conn, a, 111)
+    link(conn, b, 222)
+    oid = order(conn, a, iid)
+    sent, calls = [], []
+
+    def api(method, payload, timeout=20):
+        calls.append((method, payload))
+        return {"ok": True}
+
+    def tap(chat, data):
+        telegram.process_update(
+            conn, update(chat, data), lambda c, t, m=None: sent.append((c, t)) or True, NOW, api
+        )
+
+    def status():
+        return conn.execute("SELECT status FROM paper_order WHERE order_id=%s", (oid,)).fetchone()[
+            0
+        ]
+
+    tap(222, f"ap:{oid}")  # someone else's chat
+    assert status() == "PENDING" and "No such order" in sent[-1][1]
+    tap(111, f"rj:{oid}")
+    assert status() == "REJECTED" and sent[-1] == (111, "BUY 10 AAA: rejected.")
+    assert (
+        "answerCallbackQuery",
+        {"callback_query_id": "q1", "text": "BUY 10 AAA: rejected."},
+    ) in calls
+    assert any(
+        m == "editMessageReplyMarkup" and p["reply_markup"] == {"inline_keyboard": []}
+        for m, p in calls
+    )
+    row = conn.execute(
+        "SELECT actor_user_id FROM portal_audit WHERE action='paper.order_rejected' AND target_id=%s",
+        (str(oid),),
+    ).fetchone()
+    assert row[0] == a
+    tap(111, f"ap:{oid}")  # a second tap, or a stale button
+    assert "already rejected" in sent[-1][1]
+    tap(111, "ap:not-a-uuid")
+    assert sent[-1][1] == "Unknown button."
+
+
+def test_approving_from_the_chat_runs_the_same_risk_and_order_path_as_the_portal(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    oid = order(conn, a, iid)
+    sent = []
+    telegram.process_update(
+        conn, update(111, f"ap:{oid}"), lambda c, t, m=None: sent.append(t) or True, NOW
+    )
+    status = conn.execute("SELECT status FROM paper_order WHERE order_id=%s", (oid,)).fetchone()[0]
+    assert (status, sent[-1]) in {
+        ("APPROVED", "BUY 10 AAA: approved."),
+        ("FILLED", "BUY 10 AAA: approved."),
+    }
+    live = order(conn, a, iid)
+    conn.execute("UPDATE paper_account SET mode='LIVE' WHERE user_id=%s", (a,))
+    telegram.process_update(
+        conn, update(111, f"ap:{live}"), lambda c, t, m=None: sent.append(t) or True, NOW
+    )
+    assert "in the portal" in sent[-1]  # a real-money order is never approved from a chat

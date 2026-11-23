@@ -18,10 +18,10 @@ from uuid import UUID
 import psycopg
 
 from algo.live import market_calendar
-from algo.paper import book
-from algo.portal import tokens
+from algo.paper import book, orders
+from algo.portal import audit, tokens
 
-Send = Callable[[int, str], bool]
+Send = Callable[..., bool]  # (chat id, text, optional inline buttons) -> Telegram accepted it
 RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
 
 # what the bot can do: the Telegram menu (setMyCommands), the help text and the buttons all come from here
@@ -43,6 +43,17 @@ KEYBOARD = {  # buttons under the message box: a tap sends the command as text
     "resize_keyboard": True,
     "is_persistent": True,
 }
+
+
+def order_buttons(order_id: Any) -> dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "Approve", "callback_data": f"ap:{order_id}"},
+                {"text": "Reject", "callback_data": f"rj:{order_id}"},
+            ]
+        ]
+    }
 
 
 def start_link(conn: psycopg.Connection, user_id: UUID, now: datetime) -> str:
@@ -99,7 +110,8 @@ def _line(
 ) -> str:
     n = f"{'[LIVE] ' if mode == 'LIVE' else ''}{side} {qty:f} {symbol}"
     if status == "PENDING":
-        return f"Proposed: {n} near {ref:f}. Approve or reject it in the portal."
+        how = "Approve it in the portal." if mode == "LIVE" else "Approve or reject it below."
+        return f"Proposed: {n} near {ref:f}. {how}"
     if status == "FILLED":
         return f"Filled: {n} at {fill:f}."
     return f"Order not filled: {n}. {failure or ''}".strip()
@@ -118,7 +130,9 @@ def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
     ).fetchall()
     sent = 0
     for order_id, status, chat, symbol, side, qty, ref, fill, failure, mode in rows:
-        if send(chat, _line(status, symbol, side, qty, ref, fill, failure, mode)):
+        text = _line(status, symbol, side, qty, ref, fill, failure, mode)
+        buttons = order_buttons(order_id) if status == "PENDING" and mode != "LIVE" else None
+        if send(chat, text, buttons) if buttons else send(chat, text):
             conn.execute(
                 "INSERT INTO telegram_sent (ref, sent_at) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                 (f"{order_id}:{status}", now),
@@ -247,15 +261,86 @@ def make_api(token: str) -> Callable[[str, dict[str, Any], int], dict[str, Any]]
 def sender(token: str) -> Send:
     """A `Send` that posts to the Bot API; False when Telegram refuses or cannot be reached."""
     api = make_api(token)
-    return lambda chat, text: bool(
-        api("sendMessage", {"chat_id": chat, "text": text, "reply_markup": KEYBOARD}, 20).get("ok")
+    return lambda chat, text, buttons=None: bool(
+        api(
+            "sendMessage", {"chat_id": chat, "text": text, "reply_markup": buttons or KEYBOARD}, 20
+        ).get("ok")
     )
 
 
+def decide(conn: psycopg.Connection, chat_id: int, data: str, now: datetime) -> str:
+    """A tap on Approve or Reject: the same `orders` path (risk checks, paper OMS) and audit as the portal; the reply says what happened.
+    Only the account's owner can decide, and a real-money (LIVE) order is never decided from a chat."""
+    who = linked_user(conn, chat_id)
+    if who is None:
+        return "This chat is not connected."
+    action, _, raw = data.partition(":")
+    try:
+        oid = UUID(raw)
+    except ValueError:
+        return "Unknown button."
+    if action not in ("ap", "rj"):
+        return "Unknown button."
+    row = conn.execute(
+        "SELECT o.user_id, a.mode, i.symbol, o.side, o.qty FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
+        " JOIN instrument i ON i.instrument_id = o.instrument_id WHERE o.order_id=%s AND a.owner_user_id=%s",
+        (oid, who[0]),
+    ).fetchone()
+    if row is None:
+        return "No such order."
+    key, mode, symbol, side, qty = row
+    if mode == "LIVE":
+        return "Real-money orders are approved in the portal, not here."
+    verb = "approved" if action == "ap" else "rejected"
+    try:
+        (orders.approve if action == "ap" else orders.reject)(conn, oid, user_id=key, now=now)
+    except orders.OrderError as e:
+        return f"Not done: {e}."
+    audit.record(
+        conn,
+        now=now,
+        action=f"paper.order_{verb}",
+        actor_user_id=who[0],
+        actor_label=f"{who[1]} (telegram)",
+        target_type="paper_order",
+        target_id=str(oid),
+    )
+    return f"{side} {qty:f} {symbol}: {verb}."
+
+
 def process_update(
-    conn: psycopg.Connection, update: dict[str, Any], send: Send, now: datetime
+    conn: psycopg.Connection,
+    update: dict[str, Any],
+    send: Send,
+    now: datetime,
+    api: Callable[..., dict[str, Any]] | None = None,
 ) -> None:
-    """One Telegram update (from a webhook or from polling): a private text message gets the reply `handle` gives."""
+    """One Telegram update (from a webhook or from polling): a private text message gets the reply `handle` gives; a button tap is decided
+    by `decide`, answered, and its buttons removed (so a second tap cannot repeat it)."""
+    tap = update.get("callback_query")
+    if tap:
+        msg = tap.get("message") or {}
+        chat = msg.get("chat") or {}
+        cid = chat.get("id")
+        if (
+            chat.get("type") == "private"
+            and isinstance(cid, int)
+            and (tap.get("from") or {}).get("id") == cid
+            and isinstance(tap.get("data"), str)
+        ):
+            answer = decide(conn, cid, tap["data"], now)
+            if api:
+                api("answerCallbackQuery", {"callback_query_id": tap.get("id"), "text": answer})
+                api(
+                    "editMessageReplyMarkup",
+                    {
+                        "chat_id": cid,
+                        "message_id": msg.get("message_id"),
+                        "reply_markup": {"inline_keyboard": []},
+                    },
+                )
+            send(cid, answer)
+        return
     m = update.get("message") or {}
     chat, text = m.get("chat") or {}, m.get("text")
     if chat.get("type") == "private" and isinstance(text, str) and isinstance(chat.get("id"), int):

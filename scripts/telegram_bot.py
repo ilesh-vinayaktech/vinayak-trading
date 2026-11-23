@@ -48,7 +48,7 @@ def main() -> int:
                         {
                             "url": f"{base}/api/telegram/webhook",
                             "secret_token": secret,
-                            "allowed_updates": ["message"],
+                            "allowed_updates": ["message", "callback_query"],
                         },
                         20,
                     ).get("ok")
@@ -66,14 +66,18 @@ def main() -> int:
             else:
                 got = api(
                     "getUpdates",
-                    {"offset": offset, "timeout": 20, "allowed_updates": ["message"]},
+                    {
+                        "offset": offset,
+                        "timeout": 20,
+                        "allowed_updates": ["message", "callback_query"],
+                    },
                     30,
                 )
                 if not got.get("ok"):
                     time.sleep(5)  # Telegram or the network is down: wait, do not spin
                 for u in got.get("result", []):
                     offset = u["update_id"] + 1
-                    telegram.process_update(conn, u, send, datetime.now(UTC))
+                    telegram.process_update(conn, u, send, datetime.now(UTC), api)
             if time.monotonic() - last_sweep >= SWEEP_EVERY:
                 last_sweep = time.monotonic()
                 now = datetime.now(UTC)

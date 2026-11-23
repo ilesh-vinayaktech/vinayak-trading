@@ -58,8 +58,11 @@ async def webhook(request: Request, conn: WConn) -> dict[str, bool]:
     send = getattr(request.app.state, "telegram_send", None)
     if send is None:
         send = telegram.sender(os.environ.get("ALGO_TELEGRAM_TOKEN", ""))
+    api = getattr(request.app.state, "telegram_api", None) or telegram.make_api(
+        os.environ.get("ALGO_TELEGRAM_TOKEN", "")
+    )
     st: PortalSettings = request.app.state.portal
     update = await request.json()
     if isinstance(update, dict):
-        telegram.process_update(conn, update, send, st.clock.now())
+        telegram.process_update(conn, update, send, st.clock.now(), api)
     return {"ok": True}
