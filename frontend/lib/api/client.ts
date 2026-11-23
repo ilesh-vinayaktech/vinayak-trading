@@ -380,7 +380,7 @@ export const api = {
     get(`/api/instruments/${id}/bars`, barsSchema, { start, end, adjust, ...(timeframe === "1d" ? {} : { timeframe }) }),
   riskState: () => get("/api/risk", riskStateSchema),
   riskSwitch: (scope: "own" | "global", action: SwitchAction, reason: string, emergencyOverride = false) => send("POST", scope === "global" ? "/api/risk/switch/global" : "/api/risk/switch", { action, reason, emergency_override: emergencyOverride }, z.object({ effective: z.string() })),
-  setRiskLimits: (limits: Record<string, unknown>) => send("PUT", "/api/risk/limits", { limits }, z.object({ limits: z.record(z.unknown()) })),
+  setRiskLimits: (limits: Record<string, unknown>) => send("PUT", "/api/risk/limits", { limits }, z.object({ limits: z.record(z.string(), z.unknown()) })),
   regulatory: () => get("/api/regulatory", regulatorySchema),
   recordRegulatory: (body: { topic: string; value: unknown; source: string; effective_from: string }) => send("POST", "/api/regulatory", body, z.object({ topic: z.string() })),
   verifyRegulatory: (topic: string) => send("POST", `/api/regulatory/${topic}/verify`, undefined, z.object({ topic: z.string() })),

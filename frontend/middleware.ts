@@ -6,10 +6,8 @@ import { isPublicPath } from "@/lib/publicPaths";
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (isPublicPath(pathname) || req.cookies.has("session") || req.cookies.has("__Host-session")) return NextResponse.next();
-  const url = req.nextUrl.clone();
-  url.pathname = "/login";
-  url.search = `?next=${encodeURIComponent(pathname + search)}`;
-  return NextResponse.redirect(url);
+  // relative Location: behind the reverse proxy Next would otherwise build the redirect from its own bind address (localhost:3000)
+  return new NextResponse(null, { status: 307, headers: { Location: `/login?next=${encodeURIComponent(pathname + search)}` } });
 }
 
 // not for the API (it answers 401 itself), framework files or the icon

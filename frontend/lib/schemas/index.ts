@@ -43,9 +43,9 @@ export const dashboardSchema = z.object({
     last_date: z.string().nullable(),
     bars_on_last_date: z.number(),
     bars_on_previous_date: z.number().nullable(),
-    partitions: z.record(z.number()),
+    partitions: z.record(z.string(), z.number()),
     quarantined_partitions: z.array(z.string()),
-    instruments: z.record(z.number()),
+    instruments: z.record(z.string(), z.number()),
     freshness: z
       .object({
         latest_bar_session: z.string(),
@@ -63,8 +63,8 @@ export const dashboardSchema = z.object({
     series: z.array(seriesStatusSchema),
   }),
   corporate_actions: z.object({
-    actions_by_status: z.record(z.number()),
-    resolutions_by_status: z.record(z.number()),
+    actions_by_status: z.record(z.string(), z.number()),
+    resolutions_by_status: z.record(z.string(), z.number()),
     total_events: z.number(),
     verified: z.number(),
     pending_review: z.number(),
@@ -213,13 +213,13 @@ export const indexBarsSchema = z.object({
 });
 export type IndexBars = z.infer<typeof indexBarsSchema>;
 
-const uses = z.record(z.object({ eligible: z.boolean(), blockers: z.array(z.string()) }));
+const uses = z.record(z.string(), z.object({ eligible: z.boolean(), blockers: z.array(z.string()) }));
 
 export const eligibilitySchema = z.object({
   series: z.string(),
   state: z.string(),
   uses,
-  disclosed_check_findings: z.record(z.string()).optional(),
+  disclosed_check_findings: z.record(z.string(), z.string()).optional(),
 });
 
 export const benchmarkSummarySchema = z.object({
@@ -258,7 +258,7 @@ export const validationSchema = z.object({
   covers_current_dataset: z.boolean(),
   report_version: z.string(),
   technical_validation_passed: z.boolean(),
-  check_states: z.record(z.string()).nullable(),
+  check_states: z.record(z.string(), z.string()).nullable(),
   owner_accepted_findings: z.array(z.object({ check: z.string(), state: z.string(), label: z.string() })),
   unresolved: z.array(z.string()),
 });
@@ -281,7 +281,7 @@ export const benchmarkDetailSchema = benchmarkSummarySchema.extend({
   validations: z.array(validationSchema),
   session_calendar: z
     .object({
-      calendar_version: z.record(z.unknown()),
+      calendar_version: z.record(z.string(), z.unknown()),
       evidence: z.array(z.string()),
       all_series: z.array(outcomeSchema),
       this_series: z
@@ -294,9 +294,9 @@ export const benchmarkDetailSchema = benchmarkSummarySchema.extend({
       listed_special_sessions: z
         .object({
           listed_sessions: z.number(),
-          kind: z.record(z.number()),
-          opening_time: z.record(z.number()),
-          closing_time: z.record(z.number()),
+          kind: z.record(z.string(), z.number()),
+          opening_time: z.record(z.string(), z.number()),
+          closing_time: z.record(z.string(), z.number()),
         })
         .nullable(),
       historical_session_hours: z.string(),
@@ -319,7 +319,7 @@ export const backtestRowSchema = z.object({
   strategy_version: z.string(),
   reader_mode: z.string(),
   created_at: z.string(),
-  metrics: z.record(z.unknown()),
+  metrics: z.record(z.string(), z.unknown()),
   accounting_complete: z.boolean(),
   ledger_reconciled: z.boolean(),
   result_hash: z.string(),
@@ -378,7 +378,7 @@ export const indicatorSeriesSchema = z.object({
       name: z.string(),
       label: z.string(),
       pane: z.enum(["overlay", "pane"]),
-      params: z.record(z.string()),
+      params: z.record(z.string(), z.string()),
       levels: z.array(z.string()),
       outputs: z.array(indicatorOutput.extend({ values: z.array(z.string().nullable()) })),
     }),
@@ -434,7 +434,7 @@ export const reviewListSchema = z.object({
       title: z.string(),
       question: z.string(),
       category: z.string(),
-      context: z.record(z.string()),
+      context: z.record(z.string(), z.string()),
       leads: z.array(z.string()),
       options: z.array(reviewOption),
       latest: reviewDecision.nullable(),
@@ -518,7 +518,7 @@ export const auditSchema = z.object({
       action: z.string(),
       target_type: z.string().nullable(),
       target_id: z.string().nullable(),
-      detail: z.record(z.unknown()),
+      detail: z.record(z.string(), z.unknown()),
       ip: z.string().nullable(),
     }),
   ),
@@ -1262,7 +1262,7 @@ export const backtestReportSchema = z.object({
   strategy_id: z.string(),
   strategy_version: z.string(),
   label: z.string().nullable(),
-  params: z.record(z.unknown()),
+  params: z.record(z.string(), z.unknown()),
   start: z.string().nullable(),
   end: z.string().nullable(),
   created_at: z.string(),
@@ -1352,7 +1352,7 @@ export type ScreenerCondition = { field: string; op: string; value?: unknown };
 
 export const actionWorklistSchema = z.object({
   total: z.number(),
-  by_kind: z.record(z.number()),
+  by_kind: z.record(z.string(), z.number()),
   items: z.array(
     z.object({
       symbol: z.string(),
@@ -1378,7 +1378,7 @@ export const riskStateSchema = z.object({
   account: z.object({ strategy_id: z.string() }).nullable(),
   switch: z.object({ effective: z.enum(["RUNNING", "PAUSE", "CANCEL", "FLATTEN"]), global: riskScope.nullable(), strategy: riskScope.nullable() }),
   events: z.array(riskEvent),
-  limits: z.record(z.unknown()).nullable(),
+  limits: z.record(z.string(), z.unknown()).nullable(),
   limit_keys: z.array(z.object({ key: z.string(), kind: z.string(), help: z.string() })),
   can_global: z.boolean(),
 });
@@ -1389,7 +1389,7 @@ const regulatoryItem = z.object({
   topic: z.string(),
   label: z.string(),
   help: z.string(),
-  example: z.record(z.unknown()),
+  example: z.record(z.string(), z.unknown()),
   status: z.enum(["ok", "stale", "missing"]),
   value: z.unknown().nullable(),
   source: z.string().nullable(),
