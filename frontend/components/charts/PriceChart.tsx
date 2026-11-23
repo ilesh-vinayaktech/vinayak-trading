@@ -363,7 +363,9 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
     return m;
   }, [signals, bars, timeframe]);
   const hoveredDecisions = hover ? (decisionByBar.get(hover.date) ?? []) : [];
-  const shown = hover ?? liveBar ?? bars[bars.length - 1];
+  // the forming candle: the stored copy of today's bar can be an older snapshot, so the feed's own candle is what the legend reads
+  const hovered = hover && liveBar && barTime(hover) === barTime(liveBar) ? liveBar : hover;
+  const shown = hovered ?? liveBar ?? bars[bars.length - 1];
   const hoverIndex = hover && data ? data.dates.indexOf(hover.date) : -1;
   const index = hoverIndex >= 0 ? hoverIndex : null;
   const rowsOf = (pane: "overlay" | "pane") =>

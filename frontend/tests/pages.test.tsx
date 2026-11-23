@@ -498,8 +498,8 @@ describe("Data Explorer", () => {
     const dayCandle = { time: "2026-11-12", open: "2860", high: "2880", low: "2855", close: "2875.5", volume: "1234567" };
     const live = (over: Record<string, unknown> = {}) => ({ today: "2026-11-12", candle: dayCandle, live: true, feed: { state: "CONNECTED", last_tick_at: "2026-11-12T04:30:00+00:00" }, depth: null, session_date: "2026-11-12", quote, ...over });
     const liveCalls = (urls: string[]) => urls.filter((u) => u.includes("/api/live/7"));
-    const open = async (liveBody: unknown, urls: string[] = []) => {
-      const respond = route({ "/api/instruments": [inst], "/api/instruments/7": detail, "/api/instruments/7/bars": bars, "/api/live/7": liveBody });
+    const open = async (liveBody: unknown, urls: string[] = [], stored: unknown = bars) => {
+      const respond = route({ "/api/instruments": [inst], "/api/instruments/7": detail, "/api/instruments/7/bars": stored, "/api/live/7": liveBody });
       vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
         urls.push(String(input));
         return respond(input);
@@ -532,6 +532,21 @@ describe("Data Explorer", () => {
       expect(liveCalls(urls)[0]).toContain("adjust=none");
       expect(screen.getByTestId("live-badge")).toHaveTextContent("LIVE");
       expect(screen.getByTestId("ohlc-legend")).toHaveTextContent("C 2875.5");
+    });
+
+    it("shows the live values, not an older stored copy of today's bar, when the mouse is on today's candle", async () => {
+      // the stored daily bar of a day still in session can be a snapshot taken earlier (here close 2870, volume 300000); the live candle is the truth
+      const stale = { date: "2026-11-12", open: "2860", high: "2880", low: "2860", close: "2870", volume: "300000", factor: "1" };
+      await open(live(), [], { ...bars, bars: [...bars.bars, stale] });
+      const move = () => (globalThis as unknown as { __crosshairMove: (p: { time: string }) => void }).__crosshairMove;
+      await waitFor(() => expect(typeof move()).toBe("function"));
+      act(() => move()({ time: "2026-11-12" }));
+      const legend = screen.getByTestId("ohlc-legend");
+      expect(legend).toHaveTextContent("C 2875.5");
+      expect(legend).not.toHaveTextContent("C 2870");
+      expect(screen.getByTestId("live-badge")).toHaveTextContent("LIVE");
+      act(() => move()({ time: "2024-06-10" })); // an older bar is still its own stored values
+      expect(screen.getByTestId("ohlc-legend")).toHaveTextContent("C 99.5");
     });
 
     it("asks for this week's candle on the weekly chart and draws it on the week's first day", async () => {
