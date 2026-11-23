@@ -462,7 +462,7 @@ export function DrawingTools({ handles, ready, tick, bars, instrumentId, adjust,
               ))}
             </svg>
           </div>
-          <div className="pointer-events-none absolute left-3 top-2 z-20">{above}</div>
+          <div className="pointer-events-none absolute left-3 top-2 z-20 max-w-[calc(100%-5rem)] md:max-w-none">{above}</div>
           <button type="button" aria-label={toolsOpen ? "Hide drawing tools" : "Show drawing tools"} aria-expanded={toolsOpen} onClick={() => { setToolsOpen((v) => !v); setOpenGroup(null); }} className={`absolute bottom-10 left-2 z-20 flex h-10 items-center gap-1.5 rounded-lg border border-line px-3 text-[13px] font-medium shadow md:hidden ${toolsOpen ? "bg-blue-50 text-blue-700" : "bg-white/95 text-slate-700"}`}>
             <span aria-hidden="true">✎</span>
             <span>{toolsOpen ? "Done" : "Draw"}</span>

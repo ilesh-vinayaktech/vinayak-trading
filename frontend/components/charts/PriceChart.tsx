@@ -463,11 +463,11 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   };
   const viewBtn = "flex h-7 min-w-7 items-center justify-center rounded px-1.5 text-sm text-slate-700 hover:bg-slate-100";
   const controls = (
-    <div className="absolute bottom-10 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-line bg-white/95 p-0.5 shadow" role="group" aria-label="Move the chart">
-      <button type="button" aria-label="Move left" title="Move left (earlier)" onClick={() => view("left")} className={viewBtn}>‹</button>
+    <div className="absolute bottom-10 right-16 z-20 flex items-center gap-0.5 rounded-lg border border-line bg-white/95 p-0.5 shadow md:left-1/2 md:right-auto md:-translate-x-1/2" role="group" aria-label="Move the chart">
+      <button type="button" aria-label="Move left" title="Move left (earlier)" onClick={() => view("left")} className={`${viewBtn} max-md:hidden`}>‹</button>
       <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => view("out")} className={viewBtn}>−</button>
       <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => view("in")} className={viewBtn}>+</button>
-      <button type="button" aria-label="Move right" title="Move right (later)" onClick={() => view("right")} className={viewBtn}>›</button>
+      <button type="button" aria-label="Move right" title="Move right (later)" onClick={() => view("right")} className={`${viewBtn} max-md:hidden`}>›</button>
       <button type="button" aria-label="Fit all" title="Fit all loaded bars" onClick={() => view("fit")} className={`${viewBtn} text-xs`}>Fit</button>
     </div>
   );
