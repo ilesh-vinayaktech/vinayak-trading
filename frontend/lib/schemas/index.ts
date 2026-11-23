@@ -826,7 +826,8 @@ export const industriesSchema = z.object({
     stocks: z.number(),
     above_50: z.number().nullable(), // % of the group's stocks above their 50-day average
     above_200: z.number().nullable(),
-    up_today: z.number().nullable(),
+    up_today: z.number().nullable(), // % of its stocks up on the day: live prices when they cover the group, else the previous session
+    up_today_basis: z.enum(["live", "last close"]),
     median_1m: z.number().nullable(),
     avg_score: z.number().nullable(),
     scored: z.number(),

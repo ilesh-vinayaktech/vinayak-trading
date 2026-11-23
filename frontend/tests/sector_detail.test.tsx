@@ -14,7 +14,7 @@ const ROT = {
     quarters: [per(12, "quarter", "2026Q1"), per(-6, "quarter", "2026Q2", true)], years: [per(20, "year", "2025"), per(-8, "year", "2026", true)], ahead_years: i === 5 ? 4 : 1, counted_years: 5,
   })),
 };
-const INSIDE = { as_of: "2026-11-23", industries: NAMES.map((name, i) => ({ name, symbol: name === "PSU bank" ? "NIFTY PSU BANK" : `NIFTY ${name}`, stocks: 12, above_50: 80, above_200: 70, up_today: 60, median_1m: 3, avg_score: 55, scored: 12, top: ["X"], live_change: null, live_up: 0, live_down: 0, fundamentals: fund(i) })) };
+const INSIDE = { as_of: "2026-11-23", industries: NAMES.map((name, i) => ({ name, symbol: name === "PSU bank" ? "NIFTY PSU BANK" : `NIFTY ${name}`, stocks: 12, above_50: 80, above_200: 70, up_today: 60, up_today_basis: "live", median_1m: 3, avg_score: 55, scored: 12, top: ["X"], live_change: null, live_up: 0, live_down: 0, fundamentals: fund(i) })) };
 const backend = () => vi.stubGlobal("fetch", async (u: string) => new Response(JSON.stringify(String(u).includes("rotation") ? ROT : INSIDE), { status: 200 }));
 const mount = (symbol: string) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SectorDetail symbol={symbol} /></QueryClientProvider>);
 afterEach(() => vi.unstubAllGlobals());

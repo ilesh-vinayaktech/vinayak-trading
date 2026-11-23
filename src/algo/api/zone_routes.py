@@ -1206,11 +1206,19 @@ def industries_view(
                 else 100.0 * sum(1 for v in have if v is not None and test(v)) / len(have)
             )
 
+        # "Up today" is today's LIVE move. The snapshot's chg_1d is the previous session's, so it stands in only while live prices cover less than half of the group, and the answer says so.
+        live_covers = len(moves) * 2 >= len(rs)
+        basis = "live" if live_covers else "last close"
+        up_today = (
+            100.0 * sum(1 for m in moves if m > 0) / len(moves)
+            if live_covers
+            else share("chg_1d", lambda v: v > 0)
+        )
         m1 = sorted(v for v in (_num(r.get("chg_1m")) for r in rs) if v is not None)
         scored = [(float(r["score"]), r["symbol"]) for r in rs if r.get("score") is not None]
         out.append({
             "name": name, "symbol": symbol_of.get(name), "stocks": len(rs), "above_50": share("price_vs_sma50", lambda v: v > 0), "above_200": share("price_vs_sma200", lambda v: v > 0),
-            "up_today": share("chg_1d", lambda v: v > 0), "median_1m": m1[len(m1) // 2] if m1 else None,
+            "up_today": up_today, "up_today_basis": basis, "median_1m": m1[len(m1) // 2] if m1 else None,
             "avg_score": sum(s for s, _ in scored) / len(scored) if scored else None, "scored": len(scored),
             "top": [sym for _, sym in sorted(scored, reverse=True)[:3]],
             "live_change": sum(moves) / len(moves) if moves else None, "live_up": sum(1 for m in moves if m > 0), "live_down": sum(1 for m in moves if m < 0),

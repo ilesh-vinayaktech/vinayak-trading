@@ -54,7 +54,8 @@
    "top": [
     "TCS"
    ],
-   "up_today": 100.0
+   "up_today": 100.0,
+   "up_today_basis": "last close"
   }
  ]
 }

@@ -1593,3 +1593,45 @@ def test_rotation_and_breadth_can_be_grouped_by_sector_index_so_the_names_match_
         "Industry A"
     ]  # the default grouping is still NSE's industries
     assert c.get("/api/market/rotation", params={"by": "nope"}).status_code == 422
+
+
+def test_up_today_follows_live_prices_not_the_snapshots_last_close_and_says_which_it_used(env):  # noqa: F811
+    """Regression: 'Up today' counted the screener snapshot's chg_1d, which is the PREVIOUS session's move, so a sector falling all day showed 100% up."""
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    ids = [
+        r[0]
+        for r in conn.execute(
+            "SELECT instrument_id FROM instrument WHERE asset_class='equity' ORDER BY instrument_id LIMIT 3"
+        )
+    ]
+    for iid in ids:
+        conn.execute(
+            "INSERT INTO instrument_sector (instrument_id, sector, effective_from, source_sha256, ingested_at) VALUES (%s,'IT',%s,'x',now())",
+            (iid, date(2026, 1, 1)),
+        )
+        conn.execute(
+            "INSERT INTO screener_snapshot (instrument_id, as_of, row, built_at) VALUES (%s,%s,%s,now())",
+            (
+                iid,
+                TODAY,
+                Jsonb(
+                    {"symbol": f"S{iid}", "as_of": "2026-11-10", "chg_1d": 1.5, "price_vs_sma50": 2}
+                ),
+            ),  # every stock ROSE on the snapshot's day
+        )
+    it = c.get("/api/market/industries").json()["industries"][0]
+    assert (
+        it["up_today"] == 100.0 and it["up_today_basis"] == "last close"
+    )  # no live prices yet: the snapshot is all there is, and it says so
+    for iid in ids:  # today every stock is below yesterday's close
+        conn.execute(
+            "INSERT INTO live_quote (instrument_id, ltp, prev_close, updated_at) VALUES (%s,95,100,%s)",
+            (iid, clock.now()),
+        )
+    it = c.get("/api/market/industries").json()["industries"][0]
+    assert it["up_today"] == 0.0 and it["up_today_basis"] == "live"
+    conn.execute("UPDATE live_quote SET ltp=105 WHERE instrument_id=%s", (ids[0],))
+    assert (
+        c.get("/api/market/industries").json()["industries"][0]["up_today"] == 50.0
+    )  # one of the two is now up on the day

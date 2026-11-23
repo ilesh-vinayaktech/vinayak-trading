@@ -87,7 +87,7 @@ function Breadth({ groups }: { groups: Group[] }) {
               <th scope="col" className="px-2 text-right" title="Average change today of its stocks, from live prices">Today</th>
               <th scope="col" className="px-2 text-right" title="Above their 50-day average">Above 50-day</th>
               <th scope="col" className="px-2 text-right" title="Above their 200-day average">Above 200-day</th>
-              <th scope="col" className="px-2 text-right">Up today</th>
+              <th scope="col" className="px-2 text-right" title="Share of its stocks up on the day, from live prices. Marked prev when live prices are not available and the previous session is shown instead.">Up today</th>
               <th scope="col" className="px-2 text-right" title="Median change over a month">1 month</th>
               <th scope="col" className="px-2 text-right" title="Average swing score of its scored stocks">Avg score</th>
               <th scope="col" className="px-2">Best scored</th>
@@ -101,7 +101,7 @@ function Breadth({ groups }: { groups: Group[] }) {
                 <td className="whitespace-nowrap px-2 text-right tabular-nums" title={g.live_change === null ? "No live prices yet" : `${g.live_up} up, ${g.live_down} down`}><Pct v={g.live_change} /></td>
                 <td className={`px-2 text-right tabular-nums ${shade(g.above_50)}`}>{pct(g.above_50)}</td>
                 <td className={`px-2 text-right tabular-nums ${shade(g.above_200)}`}>{pct(g.above_200)}</td>
-                <td className={`px-2 text-right tabular-nums ${shade(g.up_today)}`}>{pct(g.up_today)}</td>
+                <td className={`px-2 text-right tabular-nums ${shade(g.up_today)}`}>{pct(g.up_today)}{g.up_today_basis === "last close" && g.up_today !== null ? <span className="ml-1 text-xs text-ink-faint" title="No live prices for this group yet: this is the previous session">prev</span> : null}</td>
                 <td className="px-2 text-right tabular-nums">{g.median_1m === null ? "–" : `${g.median_1m > 0 ? "+" : ""}${g.median_1m.toFixed(1)}%`}</td>
                 <td className="px-2 text-right tabular-nums">{g.avg_score === null ? "–" : Math.round(g.avg_score)}{g.scored > 0 && g.scored < g.stocks ? <span className="text-xs text-ink-faint"> ({g.scored})</span> : null}</td>
                 <td className="px-2 text-xs text-ink-soft">{g.top.join(", ")}</td>

@@ -7,8 +7,8 @@ import { industriesSchema } from "@/lib/schemas";
 const DATA = {
   as_of: "2026-11-17",
   industries: [
-    { name: "Information Technology", symbol: "NIFTY IT", stocks: 25, above_50: 80, above_200: 64, up_today: 52, median_1m: 3.4, avg_score: 58.2, scored: 20, top: ["TANLA", "COFORGE"], live_change: 0.84, live_up: 17, live_down: 6, fundamentals: { pe: { median: 24.5, n: 23 }, roe: { median: 18.2, n: 24 }, profit_growth_ttm: { median: 12.4, n: 20 }, revenue_growth_ttm: { median: null, n: 0 }, delivery_vs_avg: { median: 1.12, n: 25 }, fii_change: { median: -0.31, n: 25 }, dii_change: { median: 0.2, n: 25 }, promoter_change: { median: null, n: 0 }, insider_buying: { stocks: 3, buys: 7 } } },
-    { name: "Realty", symbol: null, stocks: 11, above_50: 18.2, above_200: 45, up_today: null, median_1m: -4.1, avg_score: null, scored: 0, top: [], live_change: null, live_up: 0, live_down: 0, fundamentals: { pe: { median: null, n: 0 }, roe: { median: null, n: 0 }, profit_growth_ttm: { median: 12.4, n: 20 }, revenue_growth_ttm: { median: null, n: 0 }, delivery_vs_avg: { median: 1.12, n: 25 }, fii_change: { median: -0.31, n: 25 }, dii_change: { median: 0.2, n: 25 }, promoter_change: { median: null, n: 0 }, insider_buying: { stocks: 3, buys: 7 } } },
+    { name: "Information Technology", symbol: "NIFTY IT", stocks: 25, above_50: 80, above_200: 64, up_today: 52, up_today_basis: "live", median_1m: 3.4, avg_score: 58.2, scored: 20, top: ["TANLA", "COFORGE"], live_change: 0.84, live_up: 17, live_down: 6, fundamentals: { pe: { median: 24.5, n: 23 }, roe: { median: 18.2, n: 24 }, profit_growth_ttm: { median: 12.4, n: 20 }, revenue_growth_ttm: { median: null, n: 0 }, delivery_vs_avg: { median: 1.12, n: 25 }, fii_change: { median: -0.31, n: 25 }, dii_change: { median: 0.2, n: 25 }, promoter_change: { median: null, n: 0 }, insider_buying: { stocks: 3, buys: 7 } } },
+    { name: "Realty", symbol: null, stocks: 11, above_50: 18.2, above_200: 45, up_today: null, up_today_basis: "last close", median_1m: -4.1, avg_score: null, scored: 0, top: [], live_change: null, live_up: 0, live_down: 0, fundamentals: { pe: { median: null, n: 0 }, roe: { median: null, n: 0 }, profit_growth_ttm: { median: 12.4, n: 20 }, revenue_growth_ttm: { median: null, n: 0 }, delivery_vs_avg: { median: 1.12, n: 25 }, fii_change: { median: -0.31, n: 25 }, dii_change: { median: 0.2, n: 25 }, promoter_change: { median: null, n: 0 }, insider_buying: { stocks: 3, buys: 7 } } },
   ],
 };
 function backend(body: unknown, status = 200) {
@@ -33,6 +33,15 @@ describe("SectorInside", () => {
     expect(screen.getByText("TANLA, COFORGE")).toBeInTheDocument();
     expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(2); // Realty: no up-today figure, no score
     expect(screen.getByText("-4.1%")).toBeInTheDocument();
+  });
+
+  it("marks 'Up today' as the previous session when only the snapshot is available, and not when it is live", async () => {
+    backend({ as_of: "2026-11-17", industries: [{ ...DATA.industries[0]!, up_today: 100, up_today_basis: "last close" }, { ...DATA.industries[1]!, name: "Banks", up_today: 0, up_today_basis: "live" }] });
+    mount();
+    await screen.findByRole("rowheader", { name: "Information Technology" });
+    expect(screen.getByText("prev")).toBeInTheDocument(); // exactly one: the stale one
+    expect(screen.getByText("100%").closest("td")).toHaveTextContent("100%prev");
+    expect(screen.getByText("0%").closest("td")).not.toHaveTextContent("prev");
   });
 
   it("has a fundamentals view with medians, a dash where too few stocks have the figure, and the insider count", async () => {
