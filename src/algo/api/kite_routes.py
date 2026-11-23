@@ -13,7 +13,9 @@ from pydantic import BaseModel, Field
 from algo.api.security import CurrentUser, PortalSettings, WConn
 from algo.execution.broker import BrokerError
 from algo.execution.kite_account import KiteAccount, KiteSessionExpired
+from algo.live.market_calendar import IST
 from algo.portal import kite_vault
+from algo.portfolio import risk_book
 
 router = APIRouter(prefix="/api/kite", tags=["kite"])
 
@@ -238,3 +240,28 @@ def account(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
             "holdings_pnl": _num(sum((h.pnl for h in acct.holdings), Decimal(0))),
         },
     }
+
+
+@router.get("/risk")
+def risk(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """The WHOLE Kite account as one portfolio, shares bought by hand included (the paper and live books hold only what the platform bought): concentration, sectors, volatility, beta against
+    the Nifty 500, how alike the holdings move, and how much of the account the platform did not buy. Read only. A missing or ended Kite session is a state in the answer, not numbers."""
+    acct = account(request, who, conn)
+    if acct["state"] != "ok":
+        return {"state": acct["state"], "message": acct["message"]}
+    held = [h for h in acct["holdings"] if float(h["value"]) > 0]
+    cash = float(acct["cash"] or 0)
+    values = {h["symbol"]: float(h["value"]) for h in held}
+    out = risk_book.build(
+        conn,
+        _settings(request).clock.now().astimezone(IST).date(),
+        values,
+        {h["symbol"]: h["instrument_id"] for h in held},
+        cash,
+    )
+    total = cash + sum(values.values())
+    by_hand = sum(float(h["outside_qty"]) * float(h["last_price"]) for h in held)
+    return {
+        "state": "ok", "message": None, **out, "equity": total, "manual_value": by_hand,
+        "manual_pct": 100 * by_hand / total if total > 0 else None,
+    }  # fmt: skip

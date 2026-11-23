@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JournalPanel } from "@/components/paper/JournalPanel";
 import { PortfolioRiskPanel } from "@/components/paper/PortfolioRiskPanel";
-import { journalSchema, portfolioRiskSchema } from "@/lib/schemas";
+import { journalSchema, kiteRiskSchema, portfolioRiskSchema } from "@/lib/schemas";
+import { VenueContext } from "@/lib/venue";
 
 const RISK = { equity: "101000", cash_pct: 79.2, top: { symbol: "TANLA", pct: 20.8 }, effective_names: 1, sectors: [{ sector: "IT", pct: 35 }, { sector: "Unclassified", pct: 5 }], missing_history: ["NEW"], volatility_pct: 14.2, beta: 0.62, avg_correlation: null, days: 250, equity_drawdown_pct: -3.1 };
 const JOURNAL = {
@@ -43,5 +44,45 @@ describe("portfolio risk and journal", () => {
     backend({ summary: { ...JOURNAL.summary, trades: 0, wins: 0, win_rate_pct: null, avg_return_pct: null, avg_days: null }, trades: [] });
     wrap(<JournalPanel />);
     expect(await screen.findByText("No closed trades yet")).toBeInTheDocument();
+  });
+});
+
+describe("portfolio risk of the whole Kite account", () => {
+  const rest = Object.fromEntries(Object.entries(RISK).filter(([k]) => k !== "equity" && k !== "equity_drawdown_pct")); // a Kite account has no equity curve of ours
+  const KITE = { ...rest, state: "ok", message: null, equity: 250000, manual_value: 175000, manual_pct: 70, top: { symbol: "ITC", pct: 40 }, missing_history: ["BBB"] };
+  const live = (ui: React.ReactElement) => wrap(<VenueContext.Provider value="live">{ui}</VenueContext.Provider>);
+  const urls: string[] = [];
+  const backendFor = (kite: unknown) => vi.stubGlobal("fetch", async (u: string) => { urls.push(String(u)); return new Response(JSON.stringify(String(u).includes("/api/kite/risk") ? kite : RISK), { status: 200 }); });
+
+  it("matches the schema, including the states that carry no numbers", () => {
+    expect(kiteRiskSchema.safeParse(KITE).success).toBe(true);
+    expect(kiteRiskSchema.safeParse({ state: "expired", message: null }).success).toBe(true);
+  });
+  it("has no switch on paper and never asks Kite", async () => {
+    urls.length = 0;
+    backendFor(KITE);
+    wrap(<PortfolioRiskPanel />);
+    await screen.findByText(/TANLA 20.8% of the account/);
+    expect(screen.queryByRole("tab", { name: "Whole Kite account" })).toBeNull();
+    expect(urls.some((u) => u.includes("/api/kite/risk"))).toBe(false);
+  });
+  it("on live starts with the platform's book and asks Kite only when the account is chosen, then says how much was bought by hand", async () => {
+    urls.length = 0;
+    backendFor(KITE);
+    live(<PortfolioRiskPanel />);
+    await screen.findByText(/TANLA 20.8% of the account/);
+    expect(urls.some((u) => u.includes("/api/kite/risk"))).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Whole Kite account" }));
+    expect(await screen.findByText(/ITC 40.0% of the account/)).toBeInTheDocument();
+    expect(screen.getByTestId("manual-share")).toHaveTextContent("70% of this account (₹1,75,000) was bought outside the platform");
+    expect(screen.getByText(/No price history for BBB/)).toBeInTheDocument();
+    expect(screen.queryByText("Worst fall of the account so far")).toBeNull(); // a Kite account has no equity curve of ours
+  });
+  it("explains an ended Kite session instead of showing numbers", async () => {
+    backendFor({ state: "expired", message: null });
+    live(<PortfolioRiskPanel />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Whole Kite account" }));
+    expect(await screen.findByText(/session has ended/)).toBeInTheDocument();
+    expect(screen.queryByText(/of the account/)).toBeNull();
   });
 });

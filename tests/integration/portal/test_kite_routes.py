@@ -320,3 +320,51 @@ def test_only_a_role_with_kite_reaches_the_account(conn, pg_url, tmp_path):
     migrate(conn)
     c, _, _, _ = connected_user(conn, pg_url, tmp_path, role="VIEWER")
     assert c.get("/api/kite/account").status_code == 403
+
+
+def test_the_whole_account_risk_counts_shares_bought_by_hand_and_names_what_it_cannot_measure(
+    conn, pg_url, tmp_path
+):
+    migrate(conn)
+    repo = InstrumentRepo(conn)
+    exchange = repo.add_exchange("XNSE", "IN", "Asia/Kolkata", "INR", "NSE")
+    aaa = repo.add_instrument(exchange, "AAA")
+    repo.add_alias(aaa, "nse", "AAA", date(2000, 1, 1))
+    c, _, _, calls = connected_user(conn, pg_url, tmp_path)
+    assert c.get("/api/kite/risk").json() == {
+        "state": "not_connected",
+        "message": None,
+    }  # nothing to read, so no numbers at all
+    connect(c)
+    calls.clear()
+    acct = c.get("/api/kite/account").json()
+    calls.clear()
+    got = c.get("/api/kite/risk").json()
+    values = {h["symbol"]: float(h["value"]) for h in acct["holdings"]}
+    total = float(acct["cash"]) + sum(values.values())
+    assert got["state"] == "ok" and got["equity"] == pytest.approx(total)
+    assert got["cash_pct"] == pytest.approx(100 * float(acct["cash"]) / total)
+    # nothing is held by the platform here, so every share was bought by hand
+    by_hand = sum(float(h["outside_qty"]) * float(h["last_price"]) for h in acct["holdings"])
+    assert got["manual_value"] == pytest.approx(by_hand) and got["manual_pct"] == pytest.approx(
+        100 * by_hand / total
+    )
+    assert got["top"]["symbol"] == max(values, key=values.get)
+    assert (
+        "BBB" in got["missing_history"]
+    )  # not a stock we know: weighed, but no prices to measure its risk
+    assert {m for m, _ in calls} == {"GET"}  # read only
+
+
+def test_the_whole_account_risk_is_a_state_when_the_session_has_ended(conn, pg_url, tmp_path):
+    migrate(conn)
+    c, _, _, _ = connected_user(conn, pg_url, tmp_path)
+    connect(c)
+    conn.execute("UPDATE portal_kite_connection SET token_expires_at = %s", (START,))
+    assert c.get("/api/kite/risk").json()["state"] == "expired"
+
+
+def test_only_a_role_with_kite_reaches_the_whole_account_risk(conn, pg_url, tmp_path):
+    migrate(conn)
+    c, _, _, _ = connected_user(conn, pg_url, tmp_path, role="VIEWER")
+    assert c.get("/api/kite/risk").status_code == 403

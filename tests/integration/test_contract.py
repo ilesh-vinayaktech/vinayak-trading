@@ -1013,6 +1013,7 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     shots["market_sector_stocks"] = c.get(
         "/api/market/sector-stocks", params={"symbol": "NIFTY IT"}
     )
+    shots["kite_risk"] = c.get("/api/kite/risk")
     shots["market_notes"] = c.get("/api/market/notes", params={"ids": str(stock[0])})
     shots["live_quotes"] = c.get("/api/live/quotes", params={"ids": str(stock[0])})
     shots["live_indices"] = c.get("/api/live/indices")

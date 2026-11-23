@@ -16,7 +16,6 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 
 from algo.api.security import CurrentUser, PortalSettings, WConn
-from algo.data import sectors as sectors_data
 from algo.data.corporate_actions import upcoming_within
 from algo.execution import live_gate, regulatory
 from algo.live import heartbeat
@@ -24,7 +23,7 @@ from algo.live.market_calendar import IST
 from algo.paper import book, definitions, journal, orders
 from algo.paper.universe import UNIVERSES
 from algo.portal import audit, kite_vault
-from algo.portfolio import risk_view
+from algo.portfolio import risk_book, risk_view
 from algo.strategies.breakout_ride import BreakoutRideParams
 from algo.strategies.rise_tilt import RiseTiltParams
 from algo.strategies.trend_pullback import TrendPullbackParams
@@ -352,10 +351,6 @@ def journal_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[s
     }  # fmt: skip
 
 
-RISK_DAYS = 260
-SPLIT_JUMP = 0.4  # a one-day move beyond this in a close that is not split-adjusted is a corporate action, not a return: that day is left out for the stock
-
-
 @router.get("/risk")
 def risk_view_(
     request: Request, who: CurrentUser, conn: WConn, mode: Venue = "paper"
@@ -363,31 +358,12 @@ def risk_view_(
     """The book as one portfolio: concentration, sectors, how alike the holdings move, volatility and beta against the Nifty 500, and the equity curve's worst fall."""
     s = summary(request, who, conn, mode)
     pos = s["positions"]
-    values = {p["symbol"]: float(p["value"]) for p in pos}
-    ids = {p["symbol"]: p["instrument_id"] for p in pos}
-    day = _st(request).clock.now().astimezone(IST).date()
-    sec = sectors_data.sectors_on(conn, day)
-
-    def rets(rows: list[tuple[Any, ...]]) -> dict[Any, float]:
-        out: dict[Any, float] = {}
-        for (_, c0), (d1, c1) in zip(rows, rows[1:], strict=False):
-            r = float(c1) / float(c0) - 1 if c0 else 0.0
-            if abs(r) <= SPLIT_JUMP:
-                out[d1] = r
-        return out
-
-    returns = {
-        sym: rets(conn.execute(
-            "SELECT d, close FROM (SELECT (ts AT TIME ZONE 'Asia/Kolkata')::date AS d, close, row_number() OVER (PARTITION BY ts ORDER BY dataset_version DESC) rn"
-            " FROM bar_1d WHERE instrument_id=%s AND source='nse') x WHERE rn=1 ORDER BY d DESC LIMIT %s", (iid, RISK_DAYS)
-        ).fetchall()[::-1])
-        for sym, iid in ids.items()
-    }  # fmt: skip
-    mkt = rets(conn.execute(
-        "SELECT trade_date, close FROM index_bar_1d WHERE exchange='NSE' AND symbol='NIFTY 500' ORDER BY trade_date DESC LIMIT %s", (RISK_DAYS,)
-    ).fetchall()[::-1])  # fmt: skip
-    out = risk_view.analyse(
-        values, float(s["cash"]), returns, mkt, {sym: sec.get(iid) for sym, iid in ids.items()}
+    out = risk_book.build(
+        conn,
+        _st(request).clock.now().astimezone(IST).date(),
+        {p["symbol"]: float(p["value"]) for p in pos},
+        {p["symbol"]: p["instrument_id"] for p in pos},
+        float(s["cash"]),
     )
     out["equity_drawdown_pct"] = risk_view.max_drawdown(
         [float(c["equity"]) for c in s["equity_curve"]]

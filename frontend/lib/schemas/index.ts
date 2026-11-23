@@ -1110,6 +1110,15 @@ export const portfolioRiskSchema = z.object({
   equity_drawdown_pct: z.number().nullable(),
 });
 export type PortfolioRisk = z.infer<typeof portfolioRiskSchema>;
+/** The whole Kite account as one portfolio (shares bought by hand included): a state, and numbers only when Kite answered. */
+export const kiteRiskSchema = portfolioRiskSchema.omit({ equity: true, equity_drawdown_pct: true }).partial().extend({
+  state: z.enum(["ok", "not_connected", "expired", "unavailable"]),
+  message: z.string().nullable(),
+  equity: z.number().optional(),
+  manual_value: z.number().optional(),
+  manual_pct: z.number().nullable().optional(), // share of the account that was bought outside the platform
+});
+export type KiteRisk = z.infer<typeof kiteRiskSchema>;
 export const journalSchema = z.object({
   summary: z.object({ trades: z.number(), wins: z.number(), win_rate_pct: z.number().nullable(), avg_return_pct: z.number().nullable(), avg_days: z.number().nullable(), net_pnl: z.string() }),
   trades: z.array(z.object({
