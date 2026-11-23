@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ForecastPanel } from "@/components/market/ForecastPanel";
-import { IndustriesPanel } from "@/components/market/IndustriesPanel";
 import { NewsPanel } from "@/components/market/NewsPanel";
 import { PositionsPanel } from "@/components/market/PositionsPanel";
 import { RiseOddsPanel } from "@/components/market/RiseOddsPanel";
@@ -75,7 +74,6 @@ export default function OverviewPage() {
           <PositionsPanel />
           <WatchlistPanel />
           <SectorPanel />
-          <IndustriesPanel />
           <NewsPanel />
         </>
       ) : null}

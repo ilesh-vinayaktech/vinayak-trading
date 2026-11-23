@@ -1509,11 +1509,87 @@ def test_rotation_ranks_industries_by_strength_against_the_market_from_adjusted_
     assert (
         strong["rs"]["m6"] > 0 > weak["rs"]["m6"] and strong["rank"] == 1 and strong["stocks"] == 5
     )
-    assert strong["phase"] in ("Leading", "Weakening") and weak["phase"] in ("Improving", "Lagging")
+    assert strong["phase"] in ("Strong", "Fading") and weak["phase"] in ("Recovering", "Weak")
     assert (
         strong["quarters"][-1]["partial"] is True and strong["years"][-1]["partial"] is True
     )  # the fixture is too short for a finished year (unit tests cover those)
-    assert "Leading" in got["summary"] and "does not predict" in got["summary"]
+    assert "Strong (" in got["summary"] and "does not predict" in got["summary"]
     assert (
         c.get("/api/market/rotation").json() == got
     )  # the second read comes from the cache, unchanged
+
+
+def _two_sector_indices(conn, tmp_path):
+    """Ten stocks in the Nifty 500 list; five are the constituents of NIFTY IT (growing 0.3% a session), five of NIFTY PSU BANK (shrinking 0.1%); the lists sit in a temporary lake."""
+    from algo.data.store.instruments import InstrumentRepo
+
+    xid = conn.execute("SELECT min(exchange_id) FROM exchange").fetchone()[0]
+    repo = InstrumentRepo(conn)
+    lists = {}
+    for dataset, tag, drift in (("niftyit_list", "I", 0.003), ("niftypsubank_list", "P", -0.001)):
+        lines = ["Company Name,Industry,Symbol,Series,ISIN Code"]
+        for k in range(5):
+            isin = f"INE9{tag}0A010{k}"
+            iid = repo.add_instrument(xid, f"{tag}{k}X", isin=isin)
+            lines.append(f"{tag}{k},Whatever,{tag}{k}X,EQ,{isin}")
+            conn.execute(
+                "INSERT INTO instrument_sector (instrument_id, sector, effective_from, source_sha256, ingested_at) VALUES (%s,'Industry A',%s,'x',now())",
+                (iid, date(2026, 1, 1)),
+            )
+            conn.execute(
+                "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, source, dataset_version, ingested_at)"
+                " SELECT %s, d::date + time '03:45', p, p, p, p, 2000000, 'EQ', 'kite', 1, now() FROM ("
+                "  SELECT d, 100 * exp(%s * (row_number() OVER (ORDER BY d))) AS p FROM generate_series(%s::date - 560, %s::date, '1 day') d WHERE extract(isodow FROM d) < 6) x",
+                (iid, drift, TODAY, TODAY),
+            )
+            conn.execute(
+                "INSERT INTO screener_snapshot (instrument_id, as_of, row, built_at) VALUES (%s,%s,%s,now())",
+                (
+                    iid,
+                    TODAY,
+                    Jsonb(
+                        {
+                            "symbol": f"{tag}{k}X",
+                            "as_of": "2026-11-11",
+                            "price_vs_sma50": 1,
+                            "chg_1d": 1.0,
+                            "pe": 10 + k,
+                        }
+                    ),
+                ),
+            )
+        folder = tmp_path / f"raw/niftyindices/{dataset}/dt=2026-11-17"
+        folder.mkdir(parents=True)
+        (folder / "v0001.bin").write_bytes(("\n".join(lines) + "\n").encode())
+        lists[dataset] = folder
+
+
+def test_rotation_and_breadth_can_be_grouped_by_sector_index_so_the_names_match_the_sector_panel(
+    env, tmp_path
+):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    _two_sector_indices(conn, tmp_path)
+    app.state.lake = tmp_path
+    rot = c.get("/api/market/rotation", params={"by": "index"}).json()
+    assert [(g["name"], g["symbol"]) for g in rot["industries"]] == [
+        ("IT", "NIFTY IT"),
+        ("PSU bank", "NIFTY PSU BANK"),
+    ]
+    assert rot["industries"][0]["rs"]["m6"] > 0 > rot["industries"][1]["rs"]["m6"]
+    br = c.get("/api/market/industries", params={"by": "index"}).json()
+    by_name = {g["name"]: g for g in br["industries"]}
+    assert (
+        set(by_name) == {"IT", "PSU bank"}
+        and by_name["IT"]["symbol"] == "NIFTY IT"
+        and by_name["IT"]["stocks"] == 5
+    )
+    assert by_name["IT"]["fundamentals"]["pe"] == {
+        "median": 12.0,
+        "n": 5,
+    }  # five stocks are enough for a median
+    # the two groupings are cached apart and an unknown one is refused
+    assert [g["name"] for g in c.get("/api/market/rotation").json()["industries"]] == [
+        "Industry A"
+    ]  # the default grouping is still NSE's industries
+    assert c.get("/api/market/rotation", params={"by": "nope"}).status_code == 422

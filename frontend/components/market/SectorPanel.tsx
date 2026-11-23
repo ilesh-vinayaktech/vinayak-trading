@@ -5,7 +5,9 @@ import Link from "next/link";
 import { Pct, money } from "@/components/market/LivePrice";
 import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/DataTable";
-import { Panel, StatusPill } from "@/components/ui/Layout";
+import { Panel, StatusPill, Tabs } from "@/components/ui/Layout";
+import { useState } from "react";
+import { SectorInside } from "@/components/market/SectorInside";
 import { api } from "@/lib/api/client";
 
 const QUADRANT_TONE = { Leading: "good", Improving: "info", Weakening: "warn", Lagging: "bad" } as const;
@@ -31,15 +33,27 @@ function Trend({ above50, above200 }: { above50: boolean; above200: boolean }) {
   return <span role="img" aria-label={label} title={label} className="inline-flex items-center gap-1">{dot(above50)}{dot(above200)}</span>;
 }
 
-/** Where money is flowing: every sector index against the Nifty 500, strongest first. */
+type View = "now" | "breadth" | "fundamentals" | "history";
+
+/** Where money is flowing: every sector index against the Nifty 500. One panel and one set of names; the tabs go from the index itself (rotation now) to the stocks inside it (breadth, fundamentals) and five years of history. Each name opens that sector's page. */
 export function SectorPanel() {
+  const [view, setView] = useState<View>("now");
+  return (
+    <Panel title="Sectors">
+      <div className="px-3 pt-2"><Tabs tabs={[{ key: "now", label: "Rotation now" }, { key: "breadth", label: "Breadth inside" }, { key: "fundamentals", label: "Fundamentals and flows" }, { key: "history", label: "5-year history" }]} value={view} onChange={setView} label="Sector view" /></div>
+      {view === "now" ? <SectorNow /> : <SectorInside view={view} />}
+    </Panel>
+  );
+}
+
+function SectorNow() {
   const q = useQuery({ queryKey: ["market", "sectors"], queryFn: api.marketSectors, refetchInterval: 5 * 60_000 });
   if (q.isError) return <Alert tone="error" title="Could not load the sectors">Try again in a moment.</Alert>;
   if (q.isLoading || !q.data) return <div role="status" aria-label="Loading the sectors"><Skeleton className="h-48 w-full" /></div>;
   const d = q.data;
   if (d.sectors.length === 0) return <Alert tone="info" title="No sector data yet">The sector indices have not loaded.</Alert>;
   return (
-    <Panel title="Sector rotation">
+    <>
       <p className="px-3 pt-2 text-xs text-ink-soft">Against the {d.benchmark}, as of {d.as_of}.</p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-sm">
@@ -79,6 +93,6 @@ export function SectorPanel() {
         </table>
       </div>
       <p className="border-t border-line px-3 py-2 text-xs text-ink-faint">Strength is the sector against the {d.benchmark} compared with its own 50-day norm; the rotation says whether that is improving. Leading: ahead and holding. Improving: behind but turning up. Weakening: ahead but fading. Lagging: behind and not improving.</p>
-    </Panel>
+    </>
   );
 }

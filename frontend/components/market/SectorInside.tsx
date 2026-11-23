@@ -5,12 +5,10 @@ import Link from "next/link";
 import { Pct } from "@/components/market/LivePrice";
 import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/DataTable";
-import { Panel, Tabs } from "@/components/ui/Layout";
 import { api } from "@/lib/api/client";
 import type { Industries } from "@/lib/schemas";
 import { RotationView } from "@/components/market/RotationView";
 import { overall, summarise, toRows, tone, type Col, type Row } from "@/components/market/industryFundamentals";
-import { useState } from "react";
 
 const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v)}%`);
 /** A share of stocks as a background that deepens with how many are on the right side (green above 60%, red below 40%). */
@@ -21,19 +19,19 @@ const med = (m: { median: number | null; n: number }, d = 1, unit = "") => (m.me
 const signed = (m: { median: number | null; n: number }, d = 1, unit = "") => (m.median === null ? "–" : `${m.median > 0 ? "+" : ""}${m.median.toFixed(d)}${unit}`);
 
 /** The money-and-business view of each group: value, quality, growth, delivery and who is buying. Medians over the stocks that have the figure; a dash where fewer than 5 do. */
-function Fundamentals({ groups }: { groups: Group[] }) {
+export function Fundamentals({ groups }: { groups: Group[] }) {
   const rows = toRows(groups);
   const cell = (r: Row, c: Col) => (tone(r, c, rows) === "good" ? "bg-emerald-100 text-emerald-900" : tone(r, c, rows) === "bad" ? "bg-red-100 text-red-900" : "");
   const PILL = { "Mostly green": "bg-emerald-200 text-emerald-900", Mixed: "bg-slate-100 text-ink-soft", "Mostly red": "bg-red-200 text-red-900" } as const;
   return (
     <div className="overflow-x-auto">
       <p className="px-3 pt-2 text-sm" data-testid="industry-summary">{summarise(rows)}</p>
-      <p className="px-3 pb-1 text-xs text-ink-soft"><span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">Green</span> is in the better third of industries for that column, <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-900">red</span> the worse third (for P/E lower is better). Overall counts greens minus reds.</p>
+      <p className="px-3 pb-1 text-xs text-ink-soft"><span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">Green</span> is in the better third of sectors for that column, <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-900">red</span> the worse third (for P/E lower is better). Overall counts greens minus reds.</p>
       <table className="w-full min-w-[900px] text-left text-sm">
-        <caption className="sr-only">Industry fundamentals and flows, best average score first</caption>
+        <caption className="sr-only">Sector fundamentals and flows, best average score first</caption>
         <thead className="border-b border-line text-xs text-ink-soft">
           <tr>
-            <th scope="col" className="px-3 py-2">Industry</th>
+            <th scope="col" className="px-3 py-2">Sector</th>
             <th scope="col" className="px-2 text-right" title="Median price to earnings. Lower is cheaper.">P/E</th>
             <th scope="col" className="px-2 text-right" title="Median return on equity">ROE</th>
             <th scope="col" className="px-2 text-right" title="Median profit growth, trailing twelve months">Profit growth</th>
@@ -50,7 +48,7 @@ function Fundamentals({ groups }: { groups: Group[] }) {
             const r = rows[i] as Row, o = overall(r, rows);
             return (
               <tr key={g.name} className="border-b border-line last:border-0">
-                <th scope="row" className="px-3 py-1.5 font-medium">{g.name}</th>
+                <th scope="row" className="px-3 py-1.5 font-medium"><GroupLink g={g} /></th>
                 <td className={`px-2 text-right tabular-nums ${cell(r, "pe")}`}>{med(g.fundamentals.pe, 1)}</td>
                 <td className={`px-2 text-right tabular-nums ${cell(r, "roe")}`}>{med(g.fundamentals.roe, 1, "%")}</td>
                 <td className={`px-2 text-right tabular-nums ${cell(r, "profit")}`}>{signed(g.fundamentals.profit_growth_ttm, 0, "%")}</td>
@@ -65,30 +63,26 @@ function Fundamentals({ groups }: { groups: Group[] }) {
           })}
         </tbody>
       </table>
-      <p className="px-3 py-2 text-xs text-ink-faint">Medians over the stocks that have the figure; a dash means fewer than 5 do. Colours compare industries with each other today, they do not say a sector will rise: our own tests found no edge in ranking stocks on fundamentals, so read them as context for a decision, not as a signal.</p>
+      <p className="px-3 py-2 text-xs text-ink-faint">Medians over the stocks that have the figure; a dash means fewer than 5 do. Colours compare sectors with each other today, they do not say a sector will rise: our own tests found no edge in ranking stocks on fundamentals, so read them as context for a decision, not as a signal.</p>
     </div>
   );
 }
 
-/** Breadth inside each industry group of the Nifty 500: how many of its stocks are in an uptrend, and which names score best. */
-export function IndustriesPanel() {
-  const [view, setView] = useState<"trend" | "fundamentals" | "rotation">("trend");
-  const q = useQuery({ queryKey: ["market", "industries"], queryFn: api.marketIndustries, refetchInterval: 10 * 60_000 });
-  if (q.isError) return <Alert tone="error" title="Could not load the industries">Try again in a moment.</Alert>;
-  if (q.isLoading || !q.data) return <div role="status" aria-label="Loading the industries"><Skeleton className="h-40 w-full" /></div>;
-  const d = q.data;
-  if (d.industries.length === 0) return <Alert tone="info" title="No industry breadth yet">The sector list or the stock table has not loaded.</Alert>;
+/** The sector's name, opening its page (chart, stocks and this analysis) when it stands for an index; NSE industry groups open their stock list. */
+function GroupLink({ g }: { g: { name: string; symbol: string | null } }) {
+  const href = g.symbol ? `/market/index?symbol=${encodeURIComponent(g.symbol)}` : `/market/index?industry=${encodeURIComponent(g.name)}`;
+  return <Link href={href} className="text-brand hover:underline" title="Its stocks and the analysis of the sector">{g.name}</Link>;
+}
+
+function Breadth({ groups }: { groups: Group[] }) {
+  const d = { industries: groups };
   return (
-    <Panel title="Inside each industry">
-      <p className="px-3 pt-2 text-xs text-ink-soft">Nifty 500 stocks grouped by NSE industry, as of {d.as_of}. A strong sector index with a weak share of stocks above their averages is one or two big names carrying it.</p>
-      <div className="px-3 pt-2"><Tabs tabs={[{ key: "trend", label: "Trend and breadth" }, { key: "fundamentals", label: "Fundamentals and flows" }, { key: "rotation", label: "Rotation over 5 years" }]} value={view} onChange={setView} label="Industry view" /></div>
-      {view === "rotation" ? <RotationView /> : view === "fundamentals" ? <Fundamentals groups={d.industries} /> : (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <caption className="sr-only">Industry breadth, best average score first</caption>
+          <caption className="sr-only">Breadth inside each sector, best average score first</caption>
           <thead className="border-b border-line text-xs text-ink-soft">
             <tr>
-              <th scope="col" className="px-3 py-2">Industry</th>
+              <th scope="col" className="px-3 py-2">Sector</th>
               <th scope="col" className="px-2 text-right">Stocks</th>
               <th scope="col" className="px-2 text-right" title="Average change today of its stocks, from live prices">Today</th>
               <th scope="col" className="px-2 text-right" title="Above their 50-day average">Above 50-day</th>
@@ -102,7 +96,7 @@ export function IndustriesPanel() {
           <tbody>
             {d.industries.map((g) => (
               <tr key={g.name} className="border-b border-line last:border-0">
-                <th scope="row" className="px-3 py-1.5 font-medium"><Link href={`/market/index?industry=${encodeURIComponent(g.name)}`} className="text-brand hover:underline" title="Its stocks">{g.name}</Link></th>
+                <th scope="row" className="px-3 py-1.5 font-medium"><GroupLink g={g} /></th>
                 <td className="px-2 text-right tabular-nums">{g.stocks}</td>
                 <td className="whitespace-nowrap px-2 text-right tabular-nums" title={g.live_change === null ? "No live prices yet" : `${g.live_up} up, ${g.live_down} down`}><Pct v={g.live_change} /></td>
                 <td className={`px-2 text-right tabular-nums ${shade(g.above_50)}`}>{pct(g.above_50)}</td>
@@ -116,7 +110,21 @@ export function IndustriesPanel() {
           </tbody>
         </table>
       </div>
-      )}
-    </Panel>
+  );
+}
+
+/** What is inside each sector index: breadth, fundamentals and flows, and five years of history, for the stocks of every sector index the Sector panel lists. */
+export function SectorInside({ view }: { view: "breadth" | "fundamentals" | "history" }) {
+  const q = useQuery({ queryKey: ["market", "industries", "index"], queryFn: () => api.marketIndustries("index"), refetchInterval: 10 * 60_000, enabled: view !== "history" });
+  if (view === "history") return <RotationView />;
+  if (q.isError) return <Alert tone="error" title="Could not load the sectors">Try again in a moment.</Alert>;
+  if (q.isLoading || !q.data) return <div role="status" aria-label="Loading the sectors"><Skeleton className="h-40 w-full" /></div>;
+  const d = q.data;
+  if (d.industries.length === 0) return <Alert tone="info" title="No sector breadth yet">The constituent lists or the stock table have not loaded.</Alert>;
+  return (
+    <>
+      <p className="px-3 pt-2 text-xs text-ink-soft">The stocks of each sector index, as of {d.as_of}. A strong sector index with a weak share of stocks above their averages is one or two big names carrying it. Sectors overlap (Bank holds PSU bank and Private bank), so the stocks are counted in each sector they belong to.</p>
+      {view === "fundamentals" ? <Fundamentals groups={d.industries} /> : <Breadth groups={d.industries} />}
+    </>
   );
 }

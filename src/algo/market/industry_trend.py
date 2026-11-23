@@ -1,14 +1,14 @@
 # ruff: noqa: E501
-"""Which industries are moving ahead of the market and which are lagging, over five years (owner asked 2026-11-23). Pure: closes and traded values in, numbers out; statistics, so floats.
+"""Which sectors are moving ahead of the market and which are lagging, over five years (owner asked 2026-11-23). A group is any list of stocks (a sector index's members; groups may overlap). Pure: closes and traded values in, numbers out; statistics, so floats.
 
-For a window (t0, t1) the industry's relative strength is the MEDIAN return of its liquid stocks minus the median return of every classified liquid stock, in percentage points. A stock counts only if its
-20-session median traded value at t0 (the START, so nothing later leaks in) was at least MIN_TURNOVER and it has a close at both ends; an industry needs MIN_STOCKS such stocks, else it is listed under `skipped`.
-Strength is the 6-month (126 session) figure; its direction is the 3-month (63 session) figure: still ahead (or behind) of the market over the latest quarter. Phase (as in a rotation graph): Leading = ahead over 6 months and over 3, Weakening = ahead over 6 but behind over 3,
-Improving = behind over 6 but ahead over 3, Lagging = behind over both. History: one relative figure for each of the last QUARTERS quarters and each of the last YEARS full calendar years (plus the year so far).
+For a window (t0, t1) the group's relative strength is the MEDIAN return of its liquid stocks minus the median return of every liquid stock in the market universe (the Nifty 500 list), in percentage points. A stock counts only if its
+20-session median traded value at t0 (the START, so nothing later leaks in) was at least MIN_TURNOVER and it has a close at both ends; a group needs MIN_STOCKS such stocks, else it is listed under `skipped`.
+Strength is the 6-month (126 session) figure; its direction is the 3-month (63 session) figure: still ahead (or behind) of the market over the latest quarter. Phase: Strong = ahead over 6 months and over 3, Fading = ahead over 6 but behind over 3, Recovering = behind over 6 but ahead over 3, Weak = behind over both. History: one relative figure for each of the last QUARTERS quarters and each of the last YEARS full calendar years (plus the year so far).
 A description of what happened, NOT a forecast: our own study (scripts/study_sector_rotation.py) found the 63-day top-3 rule failed its frozen test; 126 days is only a lead."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -24,18 +24,24 @@ MIN_SESSIONS = 330  # a year of returns plus the lookback for the trend
 
 
 def phase(strength: float, trend: float) -> str:
+    """Named differently from the sector-index rotation quadrants (Leading, Improving, ...) on purpose: those are a short-term view against the index's own norm, these are 6 and 3 months against the market."""
     if strength > 0:
-        return "Leading" if trend >= 0 else "Weakening"
-    return "Improving" if trend > 0 else "Lagging"
+        return "Strong" if trend >= 0 else "Fading"
+    return "Recovering" if trend > 0 else "Weak"
 
 
 def _excess(
-    close: NDArray[Any], ok: NDArray[Any], groups: dict[str, list[int]], r0: int, r1: int
+    close: NDArray[Any],
+    ok: NDArray[Any],
+    groups: dict[str, list[int]],
+    market: list[int],
+    r0: int,
+    r1: int,
 ) -> dict[str, float]:
-    """Industry median return minus market median return over rows r0 to r1, in points; only for industries with MIN_STOCKS eligible stocks."""
+    """Group median return minus market median return over rows r0 to r1, in points; only for groups with MIN_STOCKS eligible stocks. Groups may overlap (a bank index inside a financial one)."""
     ret = close[r1] / close[r0] - 1
     good = ok[r0] & np.isfinite(ret)
-    allj = [j for js in groups.values() for j in js if good[j]]
+    allj = [j for j in market if good[j]]
     if not allj:
         return {}
     mkt = float(np.median(ret[allj]))
@@ -58,13 +64,14 @@ def _history(
     close: NDArray[Any],
     ok: NDArray[Any],
     groups: dict[str, list[int]],
+    market: list[int],
     ends: list[tuple[str, int, bool]],
     n: int,
     keep_partial: bool = True,
 ) -> list[tuple[str, bool, dict[str, float]]]:
     """Relative strength over each period, from the previous period's last session to its own: the last `n` finished periods and the one still running."""
     out = [
-        (lab, part, _excess(close, ok, groups, ends[i - 1][1], r))
+        (lab, part, _excess(close, ok, groups, market, ends[i - 1][1], r))
         for i, (lab, r, part) in enumerate(ends)
         if i > 0
     ]
@@ -73,26 +80,31 @@ def _history(
 
 
 def analyse(
-    close_df: pd.DataFrame, traded_df: pd.DataFrame, sector_of: dict[int, str]
+    close_df: pd.DataFrame,
+    traded_df: pd.DataFrame,
+    members: Mapping[str, Sequence[int]],
+    universe: Sequence[int],
 ) -> dict[str, Any] | None:
+    """`members`: group name -> instrument ids (groups may overlap); `universe`: every instrument the market median is taken over (columns of the frames are instrument ids)."""
     if len(close_df) < MIN_SESSIONS:
         return None
-    cols = [c for c in close_df.columns if sector_of.get(int(c))]
+    have = {int(c) for c in close_df.columns}
+    cols = sorted(have & (set(universe) | {i for ids in members.values() for i in ids}))
+    at = {c: j for j, c in enumerate(cols)}
     close = close_df[cols].to_numpy(dtype="float64")
     liquid = (traded_df[cols].rolling(20, min_periods=10).median() >= MIN_TURNOVER).to_numpy()
     ok = liquid & np.isfinite(close)
-    groups: dict[str, list[int]] = {}
-    for j, c in enumerate(cols):
-        groups.setdefault(sector_of[int(c)], []).append(j)
+    groups = {g: [at[i] for i in ids if i in at] for g, ids in members.items()}
+    market = [at[i] for i in universe if i in at]
     T = len(close) - 1
-    now = {k: _excess(close, ok, groups, T - n, T) for k, n in WINDOWS.items()}
-    before = _excess(close, ok, groups, T - TREND_GAP - WINDOWS["m6"], T - TREND_GAP)
+    now = {k: _excess(close, ok, groups, market, T - n, T) for k, n in WINDOWS.items()}
+    before = _excess(close, ok, groups, market, T - TREND_GAP - WINDOWS["m6"], T - TREND_GAP)
     names = sorted(now["m6"], key=lambda g: -now["m6"][g])
     rank_before = {g: i + 1 for i, g in enumerate(sorted(before, key=lambda g: -before[g]))}
     sma200 = pd.DataFrame(close).rolling(200, min_periods=150).mean().to_numpy()[T]
     days = pd.DatetimeIndex(close_df.index)
-    qx = _history(close, ok, groups, _period_ends(days, "Q"), QUARTERS)
-    yx = _history(close, ok, groups, _period_ends(days, "Y"), YEARS, keep_partial=True)
+    qx = _history(close, ok, groups, market, _period_ends(days, "Q"), QUARTERS)
+    yx = _history(close, ok, groups, market, _period_ends(days, "Y"), YEARS, keep_partial=True)
     industries = []
     for g in names:
         mine = [j for j in groups[g] if ok[T, j]]
@@ -132,10 +144,10 @@ def summarise(out: dict[str, Any]) -> str:
 
     parts = []
     for label, p, note in (
-        ("Leading", "Leading", "ahead of the market over 6 months and over the last 3"),
-        ("Weakening", "Weakening", "ahead over 6 months but behind over the last 3"),
-        ("Improving", "Improving", "behind over 6 months but ahead over the last 3"),
-        ("Lagging", "Lagging", "behind over both"),
+        ("Strong", "Strong", "ahead of the market over 6 months and over the last 3"),
+        ("Fading", "Fading", "ahead over 6 months but behind over the last 3"),
+        ("Recovering", "Recovering", "behind over 6 months but ahead over the last 3"),
+        ("Weak", "Weak", "behind over both"),
     ):
         names = by(p)
         parts.append(f"{label} ({note}): {', '.join(names) if names else 'none'}.")

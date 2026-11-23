@@ -50,6 +50,7 @@
    "name": "Information Technology",
    "scored": 1,
    "stocks": 1,
+   "symbol": null,
    "top": [
     "TCS"
    ],

@@ -1,18 +1,19 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/DataTable";
 import { api } from "@/lib/api/client";
 import type { Rotation } from "@/lib/schemas";
 
 type Group = Rotation["industries"][number];
-const PILL: Record<Group["phase"], string> = { Leading: "bg-emerald-200 text-emerald-900", Weakening: "bg-amber-100 text-amber-900", Improving: "bg-sky-100 text-sky-900", Lagging: "bg-red-200 text-red-900" };
-const MEANING: Record<Group["phase"], string> = {
-  Leading: "Ahead of the market over 6 months and over the last 3",
-  Weakening: "Ahead over 6 months but behind over the last 3",
-  Improving: "Behind over 6 months but ahead over the last 3",
-  Lagging: "Behind the market over 6 months and over the last 3",
+export const PILL: Record<Group["phase"], string> = { Strong: "bg-emerald-200 text-emerald-900", Fading: "bg-amber-100 text-amber-900", Recovering: "bg-sky-100 text-sky-900", Weak: "bg-red-200 text-red-900" };
+export const MEANING: Record<Group["phase"], string> = {
+  Strong: "Ahead of the market over 6 months and over the last 3",
+  Fading: "Ahead over 6 months but behind over the last 3",
+  Recovering: "Behind over 6 months but ahead over the last 3",
+  Weak: "Behind the market over 6 months and over the last 3",
 };
 
 /** Background for a figure in points against the market: green when ahead, red when behind, deeper the bigger it is. */
@@ -21,26 +22,26 @@ export const shade = (v: number | null): string =>
 const pts = (v: number | null, d = 1) => (v === null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(d)}`);
 const move = (g: Group) => (g.rank_before === null ? "–" : g.rank_before === g.rank ? "same" : g.rank_before > g.rank ? `up ${g.rank_before - g.rank}` : `down ${g.rank - g.rank_before}`);
 
-/** Which industries are ahead of the market and which lag, over five years: today's relative strength, the phase, and the history by year and by quarter. */
+/** Which sectors are ahead of the market and which lag, over five years: today's relative strength, the phase, and the history by year and by quarter. */
 export function RotationView() {
-  const q = useQuery({ queryKey: ["market", "rotation"], queryFn: api.marketRotation, staleTime: 30 * 60_000 });
+  const q = useQuery({ queryKey: ["market", "rotation", "index"], queryFn: () => api.marketRotation("index"), staleTime: 30 * 60_000 });
   if (q.isError) return <div className="p-3"><Alert tone="error" title="Could not load the rotation">Try again in a moment.</Alert></div>;
   if (q.isLoading || !q.data) return <div role="status" aria-label="Loading the rotation" className="p-3"><Skeleton className="h-40 w-full" /></div>;
   const d = q.data;
-  if (d.industries.length === 0) return <div className="p-3"><Alert tone="info" title="No rotation yet">There are too few daily bars or no industry list to compare industries.</Alert></div>;
+  if (d.industries.length === 0) return <div className="p-3"><Alert tone="info" title="No history yet">There are too few daily bars or no constituent lists to compare sectors.</Alert></div>;
   const years = d.industries[0]?.years ?? [];
   const quarters = d.industries[0]?.quarters ?? [];
   return (
     <div className="overflow-x-auto">
       <p className="px-3 pt-2 text-sm" data-testid="rotation-summary">{d.summary}</p>
       <p className="px-3 pb-1 text-xs text-ink-soft">
-        Every figure is points ahead (green) or behind (red) of the market: the median return of the industry&apos;s liquid stocks minus the median of all stocks in the list, as of {d.as_of}. This is not the same as the other tabs, which rank by score and 1-month move.
+        Every figure is points ahead (green) or behind (red) of the market: the median return of the sector&apos;s liquid stocks minus the median of all stocks the sector indices hold, as of {d.as_of} (so a sector is judged against the other sectors, not against small stocks no sector index holds). Phases here (Strong, Fading, Recovering, Weak) look at 6 and 3 months; the Rotation now tab (Leading, Improving, ...) is the sector index against its own 50-day norm, so the two can differ.
       </p>
       <table className="w-full min-w-[980px] text-left text-sm">
-        <caption className="sr-only">Industry rotation against the market, strongest over 6 months first</caption>
+        <caption className="sr-only">Sector rotation against the market, strongest over 6 months first</caption>
         <thead className="border-b border-line text-xs text-ink-soft">
           <tr>
-            <th scope="col" className="px-3 py-2">Industry</th>
+            <th scope="col" className="px-3 py-2">Sector</th>
             <th scope="col" className="px-2">Phase</th>
             <th scope="col" className="px-2 text-right" title="Points against the market over 21 sessions">1 month</th>
             <th scope="col" className="px-2 text-right" title="63 sessions">3 months</th>
@@ -55,7 +56,7 @@ export function RotationView() {
         <tbody>
           {d.industries.map((g) => (
             <tr key={g.name} className="border-b border-line last:border-0">
-              <th scope="row" className="px-3 py-1.5 font-medium">{g.name} <span className="text-xs font-normal text-ink-faint">({g.stocks})</span></th>
+              <th scope="row" className="px-3 py-1.5 font-medium">{g.symbol ? <Link href={`/market/index?symbol=${encodeURIComponent(g.symbol)}`} className="text-brand hover:underline" title="Its page: chart, stocks and this analysis">{g.name}</Link> : g.name} <span className="text-xs font-normal text-ink-faint">({g.stocks})</span></th>
               <td className="px-2"><span title={MEANING[g.phase]} className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${PILL[g.phase]}`}>{g.phase}</span></td>
               {(["m1", "m3", "m6", "m12"] as const).map((k) => <td key={k} className={`px-2 text-right tabular-nums ${shade(g.rs[k])}`}>{pts(g.rs[k])}</td>)}
               <td className="px-2 text-right tabular-nums">{g.above_200 === null ? "–" : `${Math.round(g.above_200)}%`}</td>
@@ -69,7 +70,7 @@ export function RotationView() {
       <h3 className="px-3 pt-4 text-xs font-semibold text-ink-soft">Quarter by quarter (oldest on the left, the quarter still running on the right)</h3>
       <table className="mt-1 w-full min-w-[980px] text-left text-xs">
         <caption className="sr-only">Quarterly points against the market</caption>
-        <thead className="text-ink-faint"><tr><th scope="col" className="px-3 py-1 font-normal">Industry</th>{quarters.map((x) => <th key={x.quarter} scope="col" className="px-0.5 text-center font-normal" title={x.quarter}>{x.quarter.slice(2, 4)}{x.quarter.slice(4)}</th>)}</tr></thead>
+        <thead className="text-ink-faint"><tr><th scope="col" className="px-3 py-1 font-normal">Sector</th>{quarters.map((x) => <th key={x.quarter} scope="col" className="px-0.5 text-center font-normal" title={x.quarter}>{x.quarter.slice(2, 4)}{x.quarter.slice(4)}</th>)}</tr></thead>
         <tbody>
           {d.industries.map((g) => (
             <tr key={g.name}>
@@ -80,7 +81,7 @@ export function RotationView() {
         </tbody>
       </table>
       {d.skipped.length > 0 ? <p className="px-3 pt-2 text-xs text-ink-faint">Left out, too few liquid stocks (under 5): {d.skipped.map((s) => `${s.name} (${s.stocks})`).join(", ")}.</p> : null}
-      <p className="px-3 py-2 text-xs text-ink-faint">* the year or quarter still running. A stock counts when its 20-day median traded value was at least Rs 5 crore at the start of the period. Industries are today&apos;s Nifty 500 industry list applied to the past, so stocks that have left the index are missing and the history flatters every industry a little. It describes what happened; our own test of rotating into the leading industries did not pass its rule.</p>
+      <p className="px-3 py-2 text-xs text-ink-faint">* the year or quarter still running. A stock counts when its 20-day median traded value was at least Rs 5 crore at the start of the period. Sectors are today&apos;s constituents of each index applied to the past, so stocks that have left them are missing and the history flatters every sector a little; sectors overlap (Bank holds PSU bank and Private bank). It describes what happened; our own test of rotating into the leading sectors did not pass its rule.</p>
     </div>
   );
 }

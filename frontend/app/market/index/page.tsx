@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { IndexChart } from "@/components/charts/IndexChart";
+import { SectorDetail } from "@/components/market/SectorDetail";
 import { Pct, PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
 import { HOLD_HEADER, HoldText, useHoldSignal } from "@/components/market/HoldCell";
@@ -76,6 +77,7 @@ function Members() {
         </div>
       ) : null}
       {symbol ? <IndexChart symbol={symbol} /> : null}
+      {symbol ? <SectorDetail symbol={symbol} /> : null}
       {q.isError ? (
         <Alert tone={none ? "info" : "error"} title={none ? "No list of stocks for this one" : "Could not load the stocks"}>{none ? "NSE publishes no constituent list for it (the BSE Sensex and India VIX, for instance), so there are no stocks to list; the chart above is its own price history." : "Try again in a moment."}</Alert>
       ) : q.isLoading || !d ? (

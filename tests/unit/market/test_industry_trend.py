@@ -27,8 +27,16 @@ def panel(per_industry=6, drift=DRIFT, seed=3):
     return close, traded, sector
 
 
+def run(close, traded, sector):
+    """The groups are the sectors of the made-up stocks; the market is all of them."""
+    groups: dict[str, list[int]] = {}
+    for i, g in sector.items():
+        groups.setdefault(g, []).append(i)
+    return it.analyse(close, traded, groups, list(sector))
+
+
 def test_industries_come_out_in_order_of_their_strength_against_the_market():
-    out = it.analyse(*panel())
+    out = run(*panel())
     assert [g["name"] for g in out["industries"]] == ["Up", "Mid", "Meh", "Flat", "Down", "Worse"]
     g = {x["name"]: x for x in out["industries"]}
     assert g["Up"]["rs"]["m6"] > 0 > g["Worse"]["rs"]["m6"]
@@ -37,7 +45,7 @@ def test_industries_come_out_in_order_of_their_strength_against_the_market():
 
 def test_relative_strength_is_the_industry_median_return_minus_the_market_median_over_the_window():
     close, traded, sector = panel()
-    out = it.analyse(close, traded, sector)
+    out = run(close, traded, sector)
     r = close.iloc[-1] / close.iloc[-1 - 63] - 1
     mkt = float(r.median())
     ind = float(r[[c for c, s in sector.items() if s == "Up"]].median())
@@ -47,14 +55,14 @@ def test_relative_strength_is_the_industry_median_return_minus_the_market_median
 
 
 def test_phase_follows_the_level_and_the_direction_of_strength():
-    assert it.phase(2.0, 1.0) == "Leading"
-    assert it.phase(2.0, -1.0) == "Weakening"
-    assert it.phase(-2.0, 1.0) == "Improving"
-    assert it.phase(-2.0, -1.0) == "Lagging"
+    assert it.phase(2.0, 1.0) == "Strong"
+    assert it.phase(2.0, -1.0) == "Fading"
+    assert it.phase(-2.0, 1.0) == "Recovering"
+    assert it.phase(-2.0, -1.0) == "Weak"
 
 
 def test_history_has_one_excess_per_quarter_and_per_year_and_the_current_period_is_marked_partial():
-    out = it.analyse(*panel())
+    out = run(*panel())
     g = out["industries"][0]
     assert (
         len(g["quarters"]) == it.QUARTERS + 1  # 20 finished quarters and the one still running
@@ -71,8 +79,8 @@ def test_history_has_one_excess_per_quarter_and_per_year_and_the_current_period_
 def test_completed_periods_do_not_change_when_later_prices_arrive():
     close, traded, sector = panel()
     cut = len(close) - 200
-    early = it.analyse(close.iloc[:cut], traded.iloc[:cut], sector)
-    late = it.analyse(close, traded, sector)
+    early = run(close.iloc[:cut], traded.iloc[:cut], sector)
+    late = run(close, traded, sector)
     a = {x["name"]: x["quarters"] for x in early["industries"]}["Up"]
     b = {x["name"]: x["quarters"] for x in late["industries"]}["Up"]
     done = {q["quarter"]: q["excess"] for q in a if not q["partial"]}
@@ -82,7 +90,7 @@ def test_completed_periods_do_not_change_when_later_prices_arrive():
 
 
 def test_same_inputs_give_identical_output():
-    assert it.analyse(*panel()) == it.analyse(*panel())
+    assert run(*panel()) == run(*panel())
 
 
 def test_an_industry_with_too_few_liquid_stocks_is_left_out_and_named():
@@ -90,20 +98,20 @@ def test_an_industry_with_too_few_liquid_stocks_is_left_out_and_named():
     traded.loc[:, [c for c, s in sector.items() if s == "Mid"][:3]] = (
         1.0  # three of its six stocks are illiquid
     )
-    out = it.analyse(close, traded, sector)
+    out = run(close, traded, sector)
     assert "Mid" not in [g["name"] for g in out["industries"]]
     assert out["skipped"] == [{"name": "Mid", "stocks": 3}]
 
 
 def test_too_little_history_gives_none():
     close, traded, sector = panel()
-    assert it.analyse(close.iloc[:200], traded.iloc[:200], sector) is None
+    assert run(close.iloc[:200], traded.iloc[:200], sector) is None
 
 
-def test_the_summary_names_who_leads_who_lags_and_who_is_consistent():
-    out = it.analyse(*panel())
+def test_the_summary_names_who_is_strong_who_is_weak_and_who_is_consistent():
+    out = run(*panel())
     s = it.summarise(out)
-    assert "Up" in s.split("Lagging")[0] and "Worse" in s.split("Lagging")[1]
+    assert "Up" in s.split("Weak (")[0] and "Worse" in s.split("Weak (")[1]
     assert "ahead of the market in all 5 years" in s and "Up" in s
     assert "does not predict" in s  # the honest caveat travels with the summary
 
@@ -116,5 +124,25 @@ def test_an_industry_that_led_but_has_fallen_behind_in_the_last_quarter_is_weake
     ]:  # strong until 50 sessions before the end, falling after
         d = np.where(np.arange(N) < N - 50, 0.004, -0.003) + rng.normal(0, 0.004, N)
         close[c] = 100 * np.exp(np.cumsum(d))
-    g = {x["name"]: x for x in it.analyse(close, traded, sector)["industries"]}["Meh"]
-    assert g["rs"]["m6"] > 0 > g["rs"]["m3"] and g["phase"] == "Weakening"
+    g = {x["name"]: x for x in run(close, traded, sector)["industries"]}["Meh"]
+    assert g["rs"]["m6"] > 0 > g["rs"]["m3"] and g["phase"] == "Fading"
+
+
+def test_groups_may_overlap_and_the_market_is_the_universe_not_the_groups():
+    """A 'Bank' group that holds all of 'Up' plus 'Worse' (overlap) is measured against the whole universe; the market median does not double count."""
+    close, traded, sector = panel()
+    members = {
+        "Up": [i for i, g in sector.items() if g == "Up"],
+        "Worse": [i for i, g in sector.items() if g == "Worse"],
+    }
+    members["Both"] = members["Up"] + members["Worse"]
+    out = it.analyse(close, traded, members, list(sector))
+    g = {x["name"]: x for x in out["industries"]}
+    assert (
+        set(g) == {"Up", "Worse", "Both"}
+        and g["Up"]["rs"]["m6"] > g["Both"]["rs"]["m6"] > g["Worse"]["rs"]["m6"]
+    )
+    same = it.analyse(close, traded, {k: members[k] for k in ("Up", "Worse")}, list(sector))
+    assert {x["name"]: x for x in same["industries"]}["Up"]["rs"] == g["Up"][
+        "rs"
+    ]  # adding an overlapping group changes nobody else's figures

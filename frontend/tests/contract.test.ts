@@ -197,6 +197,7 @@ const CASES: [string, z.ZodTypeAny][] = [
   ["market_levels", stockLevelsSchema],
   ["market_risk_card", riskCardSchema],
   ["market_rotation", rotationSchema],
+  ["market_industries_index", industriesSchema],
   ["market_industries", industriesSchema],
   ["market_watchlist", watchlistSchema],
   ["live_quotes", liveQuotesSchema],

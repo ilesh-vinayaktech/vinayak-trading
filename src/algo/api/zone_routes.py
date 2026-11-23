@@ -1140,19 +1140,53 @@ def stock_context(symbol: str, who: CurrentUser, conn: WConn) -> dict[str, Any]:
     return out
 
 
-@router.get("/industries")
-def industries_view(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
-    """Breadth inside each industry group of the Nifty 500 (sectors as NSE lists them): how many stocks are above their 50 and 200-day averages and rose today, the median
-    1-month move, the average swing score and the best-scored names, from today's screener table. Only stocks with a sector are counted."""
+def _groups(
+    request: Request, conn: Any, by: str
+) -> tuple[dict[str, list[int]], dict[str, str | None], list[int]]:
+    """The groups of stocks to analyse and the market universe: (group name -> instrument ids, group name -> index symbol or None, universe ids).
+    by='industry': the NSE industry groups of the Nifty 500 list, the market being that list. by='index': the constituents of each sector index (the names the sector panel shows; they may overlap, a bank index sits inside the financial one)."""
+    if by not in ("industry", "index"):
+        raise HTTPException(422, "by must be industry or index")
     sector_of = sectors_data.sectors_on(conn, _st(request).clock.now().astimezone(IST).date())
+    universe = sorted(sector_of)
+    if by == "industry":
+        members: dict[str, list[int]] = {}
+        for iid, sec in sector_of.items():
+            members.setdefault(sec, []).append(iid)
+        return members, dict.fromkeys(members), universe
+    lake = getattr(request.app.state, "lake", Path("data/lake"))
+    listed = {sym: index_members_data.members(lake, sym) for sym in sectors.SECTORS}
+    isins = [m.isin for v in listed.values() if v is not None for m in v[1]]
+    by_isin = dict(
+        conn.execute("SELECT isin, instrument_id FROM instrument WHERE asset_class='equity' AND isin = ANY(%s)", (isins,)).fetchall()
+    )  # fmt: skip
+    out: dict[str, list[int]] = {}
+    symbol_of: dict[str, str | None] = {}
+    for sym, name in sectors.SECTORS.items():
+        got = listed[sym]
+        if got is not None:
+            out[name] = [int(by_isin[m.isin]) for m in got[1] if m.isin in by_isin]
+            symbol_of[name] = sym
+    return (
+        out,
+        symbol_of,
+        sorted({i for ids in out.values() for i in ids}),
+    )  # the market is the stocks the sector indices hold: the whole Nifty 500 median is dragged down by small stocks no sector index holds, which made nearly every sector look ahead
+
+
+@router.get("/industries")
+def industries_view(
+    request: Request, who: CurrentUser, conn: WConn, by: str = "industry"
+) -> dict[str, Any]:
+    """Breadth inside each group of stocks (`by`: the NSE industry groups of the Nifty 500, or the constituents of each sector index): how many stocks are above their 50 and 200-day averages and rose today,
+    the median 1-month move, the average swing score and the best-scored names, medians of the fundamentals and flows, from today's screener table."""
+    members, symbol_of, _ = _groups(request, conn, by)
     rows = conn.execute("SELECT instrument_id, row FROM screener_snapshot").fetchall()
-    groups: dict[str, list[dict[str, Any]]] = {}
-    for iid, r in rows:
-        sec = sector_of.get(int(iid))
-        if sec is not None:
-            groups.setdefault(sec, []).append(
-                {**r, "_id": int(iid)}
-            )  # the id travels with the row: the stored JSON need not carry it
+    row_of = {
+        int(iid): {**r, "_id": int(iid)} for iid, r in rows
+    }  # the id travels with the row: the stored JSON need not carry it
+    groups = {name: [row_of[i] for i in ids if i in row_of] for name, ids in members.items()}
+    groups = {name: rs for name, rs in groups.items() if rs}
     today = datetime.combine(_st(request).clock.now().astimezone(IST).date(), time(0), IST)
     live: dict[int, float] = {  # each stock's change today against yesterday's close, from the live quotes
         int(i): float((ltp - prev) / prev * 100)
@@ -1175,7 +1209,7 @@ def industries_view(request: Request, who: CurrentUser, conn: WConn) -> dict[str
         m1 = sorted(v for v in (_num(r.get("chg_1m")) for r in rs) if v is not None)
         scored = [(float(r["score"]), r["symbol"]) for r in rs if r.get("score") is not None]
         out.append({
-            "name": name, "stocks": len(rs), "above_50": share("price_vs_sma50", lambda v: v > 0), "above_200": share("price_vs_sma200", lambda v: v > 0),
+            "name": name, "symbol": symbol_of.get(name), "stocks": len(rs), "above_50": share("price_vs_sma50", lambda v: v > 0), "above_200": share("price_vs_sma200", lambda v: v > 0),
             "up_today": share("chg_1d", lambda v: v > 0), "median_1m": m1[len(m1) // 2] if m1 else None,
             "avg_score": sum(s for s, _ in scored) / len(scored) if scored else None, "scored": len(scored),
             "top": [sym for _, sym in sorted(scored, reverse=True)[:3]],
@@ -1209,28 +1243,36 @@ def _rotation_panel(conn: Any, ids: list[int]) -> tuple[pd.DataFrame, pd.DataFra
 
 
 @router.get("/rotation")
-def rotation_view(request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
-    """Which industries are ahead of the market and which lag, over five years: relative strength over 1, 3, 6 and 12 months, a phase (leading, weakening, improving, lagging), the history by quarter
-    and year, and a plain-words summary. From split-adjusted closes of the stocks that have an industry; worked out once per bar day and kept on the app."""
+def rotation_view(
+    request: Request, who: CurrentUser, conn: WConn, by: str = "industry"
+) -> dict[str, Any]:
+    """Which groups of stocks (`by`: NSE industry groups, or sector indices) are ahead of the market and which lag, over five years: relative strength over 1, 3, 6 and 12 months, a phase
+    (strong, fading, recovering, weak), the history by quarter and year, and a plain-words summary. From split-adjusted closes; worked out once per bar day and kept on the app."""
     now = _st(request).clock.now()
     day = now.astimezone(IST).date()
     latest = conn.execute(
         "SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM bar_1d WHERE source='kite'"
     ).fetchone()
     cache = request.app.state.__dict__.setdefault("rotation_cache", {})
-    key = (None if latest is None else latest[0], day)
+    key = (None if latest is None else latest[0], day, by)
     if (
-        cache.get("key") == key
+        cache.get(by, {}).get("key") == key
     ):  # ponytail: no lock, two first requests may both compute; harmless, same answer
-        return cast("dict[str, Any]", cache["value"])
-    sector_of = sectors_data.sectors_on(conn, day)
+        return cast("dict[str, Any]", cache[by]["value"])
+    members, symbol_of, universe = _groups(request, conn, by)
     empty: dict[str, Any] = {"as_of": None, "industries": [], "skipped": [], "summary": None}
-    if not sector_of:
+    if not universe:
         return empty
-    close, traded = _rotation_panel(conn, list(sector_of))
-    out = industry_trend.analyse(close, traded, sector_of)
-    value = empty if out is None else {**out, "summary": industry_trend.summarise(out)}
-    cache.update(key=key, value=value)
+    wanted = sorted({*universe, *(i for ids in members.values() for i in ids)})
+    close, traded = _rotation_panel(conn, wanted)
+    out = industry_trend.analyse(close, traded, members, universe)
+    if out is None:
+        value = empty
+    else:
+        for g in out["industries"]:
+            g["symbol"] = symbol_of.get(g["name"])
+        value = {**out, "summary": industry_trend.summarise(out)}
+    cache[by] = {"key": key, "value": value}
     return value
 
 

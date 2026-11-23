@@ -822,6 +822,7 @@ export const industriesSchema = z.object({
   as_of: z.string().nullable(),
   industries: z.array(z.object({
     name: z.string(),
+    symbol: z.string().nullable(), // the sector index it stands for (opens its page); null for an NSE industry group
     stocks: z.number(),
     above_50: z.number().nullable(), // % of the group's stocks above their 50-day average
     above_200: z.number().nullable(),
@@ -848,12 +849,13 @@ export const rotationSchema = z.object({
   skipped: z.array(z.object({ name: z.string(), stocks: z.number() })),
   industries: z.array(z.object({
     name: z.string(),
+    symbol: z.string().nullable(),
     stocks: z.number(),
     rank: z.number(),
     rank_before: z.number().nullable(), // rank 63 sessions ago
     rs: z.object({ m1: z.number().nullable(), m3: z.number().nullable(), m6: z.number().nullable(), m12: z.number().nullable() }),
     trend: z.number(),
-    phase: z.enum(["Leading", "Weakening", "Improving", "Lagging"]),
+    phase: z.enum(["Strong", "Fading", "Recovering", "Weak"]),
     above_200: z.number().nullable(),
     quarters: z.array(rotationPeriod.extend({ quarter: z.string() })),
     years: z.array(rotationPeriod.extend({ year: z.string() })),
