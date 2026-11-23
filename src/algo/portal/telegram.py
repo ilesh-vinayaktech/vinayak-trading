@@ -26,6 +26,9 @@ RECENT = timedelta(days=1)  # never flood a chat with old history after a long o
 
 # what the bot can do: the Telegram menu (setMyCommands), the help text and the buttons all come from here
 COMMANDS_MENU = (
+    {"command": "orders", "description": "Orders waiting for you, with Approve / Reject buttons"},
+    {"command": "quote", "description": "Price of a share, for example /quote RELIANCE"},
+    {"command": "signals", "description": "Today's top rise-odds picks"},
     {"command": "status", "description": "Orders waiting for your approval"},
     {"command": "pnl", "description": "Profit and loss of your accounts"},
     {"command": "positions", "description": "Your open positions"},
@@ -37,8 +40,9 @@ HELP = "What I can do:\n" + "\n".join(
 )
 KEYBOARD = {  # buttons under the message box: a tap sends the command as text
     "keyboard": [
-        [{"text": "/status"}, {"text": "/pnl"}],
-        [{"text": "/positions"}, {"text": "/help"}],
+        [{"text": "/orders"}, {"text": "/status"}],
+        [{"text": "/pnl"}, {"text": "/positions"}],
+        [{"text": "/signals"}, {"text": "/help"}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
@@ -268,6 +272,78 @@ def sender(token: str) -> Send:
     )
 
 
+def quote_text(conn: psycopg.Connection, symbol: str) -> str:
+    """The live price of a share (from the feed) or, when the feed has none, its last daily close."""
+    sym = symbol.upper()
+    row = conn.execute(
+        "SELECT instrument_id, symbol FROM instrument WHERE symbol=%s ORDER BY (status='active') DESC, instrument_id LIMIT 1",
+        (sym,),
+    ).fetchone()
+    if row is None:
+        return f"No instrument {sym}."
+    iid, name = row
+    q = conn.execute(
+        "SELECT ltp, prev_close, day_high, day_low, updated_at FROM live_quote WHERE instrument_id=%s",
+        (iid,),
+    ).fetchone()
+    if q:
+        ltp, prev, high, low, at = q
+        change = f" ({ltp / prev - 1:+.1%} vs previous close {prev:,.2f})" if prev else ""
+        span = f" Day range {low:,.2f} to {high:,.2f}." if high and low else ""
+        return f"{name}: {ltp:,.2f}{change}.{span} At {at.astimezone(market_calendar.IST):%d %b %H:%M} IST."
+    bar = conn.execute(
+        "SELECT close, ts FROM bar_1d WHERE instrument_id=%s ORDER BY ts DESC LIMIT 1", (iid,)
+    ).fetchone()
+    if bar is None:
+        return f"{name}: No price yet."
+    return f"{name}: {bar[0]:,.2f} (close of {bar[1].astimezone(market_calendar.IST):%d %b})."
+
+
+def signals_text(conn: psycopg.Connection) -> str:
+    day = conn.execute("SELECT max(day) FROM rise_odds WHERE kind='rel' AND horizon=5").fetchone()
+    if day is None or day[0] is None:
+        return "No rise odds yet."
+    rows = conn.execute(
+        "SELECT i.symbol, r.prob FROM rise_odds r JOIN instrument i USING (instrument_id) WHERE r.day=%s AND r.kind='rel' AND r.horizon=5 ORDER BY r.prob DESC LIMIT 5",
+        (day[0],),
+    ).fetchall()
+    lines = "\n".join(f"{n}. {sym} {prob:.0%}" for n, (sym, prob) in enumerate(rows, 1))
+    return (
+        f"Rise odds for {day[0]:%d %b} (chance to beat the market over 5 trading days), top {len(rows)}:\n{lines}\n"
+        "A ranking, not a promise: in past tests the top 1% beat the market about 57% of the time."
+    )
+
+
+def send_orders(
+    conn: psycopg.Connection, send: Send, chat: int, user_id: Any, now: datetime
+) -> None:
+    """One message per order waiting for this user (with Approve / Reject unless it is a real-money order), then a count."""
+    rows = conn.execute(
+        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
+        " JOIN instrument i ON i.instrument_id = o.instrument_id WHERE a.owner_user_id=%s AND o.status='PENDING' AND o.expires_at > %s ORDER BY o.created_at",
+        (user_id, now),
+    ).fetchall()
+    for oid, symbol, side, qty, ref, mode in rows:
+        send(
+            chat,
+            _line("PENDING", symbol, side, qty, ref, None, None, mode),
+            order_buttons(oid) if mode != "LIVE" else None,
+        )
+    day = now.astimezone(market_calendar.IST).date()
+    filled = conn.execute(
+        "SELECT count(*) FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id WHERE a.owner_user_id=%s AND o.status='FILLED'"
+        " AND (o.filled_at AT TIME ZONE 'Asia/Kolkata')::date = %s",
+        (user_id, day),
+    ).fetchone()
+    n = len(rows)
+    waiting = (
+        "No orders are waiting for you"
+        if n == 0
+        else f"{n} order{' is' if n == 1 else 's are'} waiting for you"
+    )
+    send(chat, f"{waiting}. Filled today: {filled[0] if filled else 0}.")
+
+
 def decide(conn: psycopg.Connection, chat_id: int, data: str, now: datetime) -> str:
     """A tap on Approve or Reject: the same `orders` path (risk checks, paper OMS) and audit as the portal; the reply says what happened.
     Only the account's owner can decide, and a real-money (LIVE) order is never decided from a chat."""
@@ -344,6 +420,10 @@ def process_update(
     m = update.get("message") or {}
     chat, text = m.get("chat") or {}, m.get("text")
     if chat.get("type") == "private" and isinstance(text, str) and isinstance(chat.get("id"), int):
+        who = linked_user(conn, chat["id"])
+        if who and text.strip().split(" ")[0] == "/orders":
+            send_orders(conn, send, chat["id"], who[0], now)
+            return
         reply = handle(conn, chat["id"], text, now)
         if reply:
             send(chat["id"], reply)
@@ -372,6 +452,14 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
             (who[0],),
         ).fetchone()
         return f"Connected as {who[1]}. Orders waiting for your approval: {n[0] if n else 0}."
+    if cmd == "/quote":
+        return (
+            quote_text(conn, arg.strip().split(" ")[0])
+            if arg.strip()
+            else "Usage: /quote SYMBOL, for example /quote RELIANCE."
+        )
+    if cmd == "/signals":
+        return signals_text(conn)
     if cmd in ("/pnl", "/positions"):
         out = []
         for key, mode in _owned(conn, who[0]):

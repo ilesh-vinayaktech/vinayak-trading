@@ -8,6 +8,7 @@ from algo.data.store.instruments import InstrumentRepo
 from algo.data.store.migrate import migrate
 from algo.paper import book
 from algo.portal import telegram
+from tests.support.bt import put_bars
 from tests.support.portal import add_user
 
 pytestmark = pytest.mark.integration
@@ -320,3 +321,67 @@ def test_approving_from_the_chat_runs_the_same_risk_and_order_path_as_the_portal
         conn, update(111, f"ap:{live}"), lambda c, t, m=None: sent.append(t) or True, NOW
     )
     assert "in the portal" in sent[-1]  # a real-money order is never approved from a chat
+
+
+def msg(chat, text):
+    return {"message": {"chat": {"id": chat, "type": "private"}, "text": text}}
+
+
+def test_quote_gives_the_live_price_or_the_last_close_and_says_when_it_knows_nothing(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    assert "Usage: /quote" in telegram.handle(conn, 111, "/quote", NOW)
+    assert "No instrument ZZZ" in telegram.handle(conn, 111, "/quote zzz", NOW)
+    assert "No price yet" in telegram.handle(conn, 111, "/quote AAA", NOW)
+    put_bars(conn, iid, {date(2026, 11, 19): D(100), date(2026, 11, 20): D(102)})
+    last_close = telegram.handle(conn, 111, "/quote aaa", NOW)  # case does not matter
+    assert "AAA" in last_close and "102.00" in last_close and "close" in last_close
+    conn.execute(
+        "INSERT INTO live_quote (instrument_id, ltp, prev_close, day_high, day_low, updated_at) VALUES (%s,105,102,106,101,%s)",
+        (iid, NOW),
+    )
+    live = telegram.handle(conn, 111, "/quote AAA", NOW)
+    assert (
+        "105.00" in live
+        and "+2.9%" in live
+        and "101.00" in live
+        and "106.00" in live
+        and "10:30 IST" in live
+    )
+
+
+def test_orders_lists_each_waiting_order_with_buttons_and_counts_todays_fills(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    sent = []
+    send = lambda c, t, m=None: sent.append((t, m)) or True  # noqa: E731
+    telegram.process_update(conn, msg(111, "/orders"), send, NOW)
+    assert sent == [("No orders are waiting for you. Filled today: 0.", None)]
+    p1, p2 = order(conn, a, iid), order(conn, a, iid)
+    order(conn, a, iid, "FILLED")
+    order(conn, a, iid, at=NOW - timedelta(days=3))  # expired long ago: not waiting
+    sent.clear()
+    telegram.process_update(conn, msg(111, "/orders"), send, NOW)
+    waiting = [(t, m) for t, m in sent if m]
+    assert len(waiting) == 2 and all(t.startswith("Proposed: BUY 10 AAA") for t, _ in waiting)
+    assert {b["callback_data"] for _, m in waiting for b in m["inline_keyboard"][0]} == {
+        f"{x}:{o}" for o in (p1, p2) for x in ("ap", "rj")
+    }
+    assert sent[-1] == ("2 orders are waiting for you. Filled today: 1.", None)
+
+
+def test_signals_lists_the_latest_days_top_rise_odds_and_says_when_there_are_none(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    assert "No rise odds yet" in telegram.handle(conn, 111, "/signals", NOW)
+    conn.execute(
+        "INSERT INTO rise_odds_model (version, horizon, train_end, trained_at, n_rows, features, payload, sha256, kind)"
+        " VALUES ('v', 5, %s, %s, 1, '{}', '{}', 'x', 'rel')",
+        (date(2026, 11, 1), NOW),
+    )
+    conn.execute(
+        "INSERT INTO rise_odds (day, instrument_id, horizon, prob, pct, model_version, kind) VALUES (%s,%s,5,0.62,99.5,'v','rel')",
+        (date(2026, 11, 20), iid),
+    )
+    out = telegram.handle(conn, 111, "/signals", NOW)
+    assert "20 Nov" in out and "1. AAA 62%" in out and "not a promise" in out
