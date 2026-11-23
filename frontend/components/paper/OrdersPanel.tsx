@@ -97,7 +97,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
         </div>
         <PriceText quote={quotes[String(o.instrument_id)]} />
       </div>
-      <p className="text-sm text-ink-soft">{fmtMoney(o.qty, 0)} shares · about ₹{fmtMoney(o.ref_price)} each · answer by <RelativeTime iso={o.expires_at} /></p>
+      <p className="text-sm text-ink-soft">{fmtMoney(o.qty, 0)} shares · about ₹{fmtMoney(o.ref_price)} each · answer <RelativeTime iso={o.expires_at} /></p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"><RiseText odds={rise[String(o.instrument_id)]} /><HoldText signal={hold[String(o.instrument_id)]} /></div>
       <NoteChips notes={notes[String(o.instrument_id)]} />
       <p className="text-sm text-ink-soft">{o.reason}</p>
