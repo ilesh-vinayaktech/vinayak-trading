@@ -321,6 +321,12 @@ JOBS: tuple[Job, ...] = (
         timeout_s=1800,
     ),
     Job(
+        "ai-review-score",
+        f"{WEEKDAYS} *-*-* 22:55 Asia/Kolkata",
+        ((*_PY, "scripts/score_ai_reviews.py", "--db", "{db}"),),
+        "Score the AI reviews whose 5 sessions have passed (judged on the stock's own return, with the NIFTY 500's kept beside it) so the record shown beside every review stays current; makes no request to the model",
+    ),
+    Job(
         "market-zone",
         f"{WEEKDAYS} *-*-* 21:45 Asia/Kolkata",
         (

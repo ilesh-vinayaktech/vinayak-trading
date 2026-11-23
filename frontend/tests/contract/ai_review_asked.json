@@ -1,0 +1,22 @@
+{
+ "as_of": "2026-11-11",
+ "cached": false,
+ "confidence": 58,
+ "created_at": "<created_at>",
+ "direction": "up",
+ "horizon_days": 5,
+ "model": "vendor/small",
+ "prompt_version": "v1",
+ "reasons": [
+  "a"
+ ],
+ "review_id": "<review_id>",
+ "risks": [
+  "b"
+ ],
+ "summary": "Trend up.",
+ "symbol": "TCS",
+ "would_change_mind": [
+  "c"
+ ]
+}

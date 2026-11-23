@@ -265,6 +265,13 @@
    "name": "screener-refresh"
   },
   {
+   "calendar": "Mon..Fri *-*-* 22:55 Asia/Kolkata",
+   "description": "Score the AI reviews whose 5 sessions have passed (judged on the stock's own return, with the NIFTY 500's kept beside it) so the record shown beside every review stays current; makes no request to the model",
+   "last_run": null,
+   "last_success_at": null,
+   "name": "ai-review-score"
+  },
+  {
    "calendar": "Mon..Fri *-*-* 21:45 Asia/Kolkata",
    "description": "Market breadth, the fear/greed score and the bull/bear regime for the day, the day's point-in-time swing scores, the day's rise odds (a learned estimate per stock of beating the market over the next 5 sessions; a new model is trained about every six weeks, which takes minutes), the day's hold signal (the frozen buy / hold / sell rule: a model ranks the stocks, a flat stock at rank 90 or more is bought, a held one at 20 or less is sold; a new year's model is trained on the first night of the year, which takes minutes), then tonight's market and sector forecasts and the resolution of earlier ones (after the bars and the screener refresh)",
    "last_run": null,
@@ -354,7 +361,7 @@
    },
    {
     "level": "attention",
-    "text": "41 scheduled jobs have never run: kite-login-reminder, bhavcopy-daily, data-completeness and 38 more."
+    "text": "42 scheduled jobs have never run: kite-login-reminder, bhavcopy-daily, data-completeness and 39 more."
    }
   ],
   "status": "DOWN"
@@ -376,7 +383,7 @@
   "operational_reliability": {
    "items": [
     {
-     "detail": "none of the 41 jobs has run yet",
+     "detail": "none of the 42 jobs has run yet",
      "name": "scheduled jobs",
      "status": "UNKNOWN"
     },

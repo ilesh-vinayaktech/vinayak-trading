@@ -16,6 +16,7 @@ from algo.core.clock import SimClock
 from algo.data.benchmark import ingest, register, store_validation
 from algo.data.store.instruments import InstrumentRepo
 from algo.data.store.migrate import migrate
+from algo.llm.client import LlmConfig
 from tests.integration.test_app import NOW, docs, write  # noqa: F401
 from tests.support.portal import open_app
 from tests.support.research_lock import anchor_open_lock
@@ -1028,6 +1029,42 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     shots["kite_risk"] = c.get("/api/kite/risk")
     shots["market_notes"] = c.get("/api/market/notes", params={"ids": str(stock[0])})
     shots["live_quotes"] = c.get("/api/live/quotes", params={"ids": str(stock[0])})
+    app.state.llm_config = LlmConfig(
+        api_key="k", model="vendor/small", base_url="https://api.example/v1"
+    )
+    app.state.llm_sleep = lambda s: None
+    app.state.llm_http = lambda url, headers, body, timeout: (
+        200,
+        json.dumps(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "direction": "up",
+                                    "confidence": 58,
+                                    "summary": "Trend up.",
+                                    "reasons": ["a"],
+                                    "risks": ["b"],
+                                    "would_change_mind": ["c"],
+                                }
+                            )
+                        }
+                    }
+                ],
+                "usage": {"total_tokens": 10},
+            }
+        ).encode(),
+    )
+    shots["ai_review_none"] = c.get("/api/ai/review", params={"symbol": stock[1]})
+    asked = c.post("/api/ai/review", json={"symbol": stock[1]})
+    shots["ai_review_asked"] = (
+        types.SimpleNamespace(  # review_id is a random UUID and created_at is the clock
+            status_code=asked.status_code,
+            json=lambda: {**asked.json(), "review_id": "<review_id>", "created_at": "<created_at>"},
+        )
+    )
     shots["live_indices"] = c.get("/api/live/indices")
     shots["market_levels"] = c.get("/api/market/levels", params={"symbol": stock[1]})
     shots["market_rotation"] = c.get("/api/market/rotation")

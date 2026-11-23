@@ -18,6 +18,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
 from algo.api import (
+    ai_routes,
     artifacts,
     auth_routes,
     costs_routes,
@@ -133,6 +134,7 @@ def create_app(
     app.include_router(kite_routes.router)
     app.include_router(market_routes.router)
     app.include_router(zone_routes.router)
+    app.include_router(ai_routes.router)
     app.include_router(screener_routes.router)
     app.include_router(live_routes.router)
     app.include_router(holdout_routes.router)

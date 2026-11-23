@@ -1842,3 +1842,18 @@ export const tradeSummarySchema = z.object({
   }).nullable(),
 });
 export type TradeSummary = z.infer<typeof tradeSummarySchema>;
+
+// AI review of one stock (the model's own call; its confidence is NOT a calibrated probability)
+export const aiReviewSchema = z.object({
+  review_id: z.string(), symbol: z.string(), as_of: z.string(), model: z.string(), prompt_version: z.string(),
+  direction: z.enum(["up", "down", "sideways"]), confidence: z.number(), horizon_days: z.number(), summary: z.string(),
+  reasons: z.array(z.string()), risks: z.array(z.string()), would_change_mind: z.array(z.string()), created_at: z.string(), cached: z.boolean(),
+});
+export type AiReview = z.infer<typeof aiReviewSchema>;
+export const aiRecordSchema = z.object({
+  model: z.string(), reviews: z.number(), scored: z.number(), hits: z.number(), hit_rate_pct: z.number().nullable(),
+  by_confidence: z.array(z.object({ label: z.string(), scored: z.number(), hits: z.number() })), unproven: z.boolean(), needed: z.number(),
+});
+export type AiRecord = z.infer<typeof aiRecordSchema>;
+export const aiStateSchema = z.object({ enabled: z.boolean(), model: z.string().nullable(), review: aiReviewSchema.nullable(), record: aiRecordSchema.nullable() });
+export type AiState = z.infer<typeof aiStateSchema>;

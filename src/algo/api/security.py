@@ -94,6 +94,8 @@ ROUTE_PERMISSIONS = {
     ("POST", "/api/regulatory/{topic}/verify"): "ops:write",
     ("GET", "/api/paper/summary"): "strategy:own",
     ("GET", "/api/paper/orders"): "strategy:own",
+    ("GET", "/api/ai/review"): "research:read",
+    ("POST", "/api/ai/review"): "strategy:own",
     ("GET", "/api/paper/orders/impact"): "strategy:own",
     ("POST", "/api/paper/orders/{order_id}/approve"): "strategy:own",
     ("POST", "/api/paper/orders/{order_id}/reject"): "strategy:own",

@@ -1,6 +1,7 @@
 "use client";
 
 import { OrderContext } from "@/components/paper/OrderContext";
+import { AiReviewCard } from "@/components/paper/AiReviewCard";
 import { OrderImpact } from "@/components/paper/OrderImpact";
 import { StockLink } from "@/components/paper/StockLink";
 import { UpcomingNote } from "@/components/paper/UpcomingNote";
@@ -51,7 +52,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const error = approve.error ?? reject.error;
 
   const pendingColumns: Column<PaperOrder>[] = [
-    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><StockLink symbol={o.symbol} id={o.instrument_id} /><span className="sm:hidden"><SidePill side={o.side} /></span></span><div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /><UpcomingNote items={o.upcoming} /></div> },
+    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><StockLink symbol={o.symbol} id={o.instrument_id} /><span className="sm:hidden"><SidePill side={o.side} /></span></span><div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /><AiReviewCard symbol={o.symbol} /><UpcomingNote items={o.upcoming} /></div> },
     { key: "side", header: "Action", hideBelow: "sm", cell: (o) => <SidePill side={o.side} /> },
     { key: "qty", header: "Shares", className: "text-right", cell: (o) => fmtMoney(o.qty, 0) },
     { key: "value", header: "About", className: "text-right", hideBelow: "sm", cell: (o) => `₹${fmtMoney(o.ref_price)} each` },
@@ -103,6 +104,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
       <p className="text-sm text-ink-soft">{o.reason}</p>
       <OrderContext symbol={o.symbol} side={o.side} />
       <OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} />
+      <AiReviewCard symbol={o.symbol} />
       <UpcomingNote items={o.upcoming} />
       <div className="space-y-2 border-t border-line pt-3">
         <div className="flex gap-2">
