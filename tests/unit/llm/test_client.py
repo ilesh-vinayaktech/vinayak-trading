@@ -44,7 +44,6 @@ def test_it_posts_the_chat_request_with_the_key_and_returns_the_text_and_usage()
         "max_tokens": 300,
         "temperature": 0.2,
         "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
     }
 
 
@@ -118,3 +117,17 @@ def test_a_pasted_full_endpoint_url_still_works():
         {"LLM_API_KEY": "k", "LLM_MODEL": "m", "LLM_BASE_URL": "https://x/v1/chat/completions/"}
     )
     assert c is not None and c.base_url == "https://x/v1"
+
+
+def test_the_no_thinking_switch_is_sent_to_nvidia_only():
+    seen = {}
+
+    def http(url, headers, body, timeout):
+        seen["body"] = json.loads(body)
+        return 200, json.dumps({"choices": [{"message": {"content": "x"}}]}).encode()
+
+    chat(CFG, MSGS, http=http)
+    assert "chat_template_kwargs" not in seen["body"]  # CFG points at api.example
+    nv = LlmConfig(api_key="k", model="m", base_url="https://integrate.api.nvidia.com/v1")
+    chat(nv, MSGS, http=http)
+    assert seen["body"]["chat_template_kwargs"] == {"enable_thinking": False}

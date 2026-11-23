@@ -84,17 +84,17 @@ def chat(
     max_tokens: int = 1500,
     temperature: float = 0.2,
 ) -> Reply:
-    body = json.dumps(
-        {
-            "model": cfg.model,
-            "messages": list(messages),
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "stream": False,
-            # reasoning models otherwise spend the whole budget thinking (50 s, empty answer on 2026-11-23); servers that do not know the key ignore it
-            "chat_template_kwargs": {"enable_thinking": False},
-        }
-    ).encode()
+    payload: dict[str, object] = {
+        "model": cfg.model,
+        "messages": list(messages),
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "stream": False,
+    }
+    if "nvidia.com" in cfg.base_url:
+        # NVIDIA's reasoning models otherwise spend the whole budget thinking (50 s, empty answer on 2026-11-23); other providers may reject the unknown key
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    body = json.dumps(payload).encode()
     t0 = time.monotonic()
     try:
         status, raw = http(
