@@ -490,3 +490,36 @@ def test_the_evening_summary_adds_todays_orders_and_the_nifty_move(env):
         "Orders today: 2 proposed, 1 filled." in sent[0]
         and "Nifty 50: 25,250.00 (+1.0%)." in sent[0]
     )
+
+
+def test_watch_adds_lists_with_prices_and_unwatch_removes(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+
+    def say(text):
+        return telegram.handle(conn, 111, text, NOW)
+
+    assert "empty" in say("/watch") and "/watch SYMBOL" in say("/watch")
+    conn.execute(
+        "INSERT INTO live_quote (instrument_id, ltp, prev_close, updated_at) VALUES (%s,102,100,%s)",
+        (iid, NOW),
+    )
+    assert say("/watch aaa") == "Added AAA at 102.00. You watch 1 stock."
+    assert say("/watch AAA") == "AAA is already on your watchlist."
+    assert say("/watch aaa zzz") == "AAA is already on your watchlist.\nNo listed stock ZZZ."
+    assert say("/watch ").startswith("Your watchlist (1):")
+    conn.execute("UPDATE live_quote SET ltp=110")
+    assert "AAA 110.00 (+10.0% today, +7.8% since added at 102.00)" in say("/watch")
+    assert say("/unwatch") == "Usage: /unwatch SYMBOL, for example /unwatch RELIANCE."
+    assert say("/unwatch aaa") == "Removed AAA from your watchlist."
+    assert say("/unwatch AAA") == "AAA is not on your watchlist."
+    assert "empty" in say("/watch")
+
+
+def test_a_full_watchlist_is_refused_in_the_chat_too(env, monkeypatch):
+    from algo.portal import watchlist
+
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    monkeypatch.setattr(watchlist, "MAX_WATCHED", 0)
+    assert telegram.handle(conn, 111, "/watch AAA", NOW) == "The watchlist holds at most 0 stocks."

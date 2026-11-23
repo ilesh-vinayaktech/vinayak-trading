@@ -40,6 +40,7 @@ from algo.market import (
     stock_notes,
     volatility,
 )
+from algo.portal import watchlist
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 HISTORY_DAYS = 10_000  # every stored day; the page picks 1 year, 3 years or all
@@ -1205,9 +1206,6 @@ def index_members(
     }
 
 
-MAX_WATCHED = 50
-
-
 class WatchBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=30)
 
@@ -1215,14 +1213,10 @@ class WatchBody(BaseModel):
 @router.get("/watchlist")
 def watchlist_view(who: CurrentUser, conn: WConn) -> dict[str, Any]:
     """The caller's watched stocks, newest first. Their score and levels come from the per-stock routes."""
-    rows = conn.execute(
-        "SELECT i.instrument_id, i.symbol, i.name, w.added_at, w.added_price FROM watchlist w JOIN instrument i USING (instrument_id) WHERE w.user_id=%s ORDER BY w.added_at DESC, i.symbol",
-        (who.session.user_id,),
-    ).fetchall()
     return {
         "items": [
             {"instrument_id": a, "symbol": s, "name": n, "added_at": at.isoformat(), "added_price": None if p is None else format(p.normalize(), "f")}
-            for a, s, n, at, p in rows
+            for a, s, n, at, p in watchlist.items(conn, who.session.user_id)
         ]
     }  # fmt: skip
 
@@ -1231,34 +1225,16 @@ def watchlist_view(who: CurrentUser, conn: WConn) -> dict[str, Any]:
 def watchlist_add(
     body: WatchBody, request: Request, who: CurrentUser, conn: WConn
 ) -> dict[str, bool]:
-    sym = body.symbol.strip().upper()
-    row = conn.execute(
-        "SELECT instrument_id FROM instrument WHERE asset_class='equity' AND symbol=%s AND delisted_on IS NULL",
-        (sym,),
-    ).fetchone()
-    if row is None:
-        raise HTTPException(404, f"no listed stock {sym}")
-    held = conn.execute(
-        "SELECT count(*) FROM watchlist WHERE user_id=%s", (who.session.user_id,)
-    ).fetchone()
-    if held and held[0] >= MAX_WATCHED:
-        raise HTTPException(400, f"the watchlist holds at most {MAX_WATCHED} stocks")
-    price = conn.execute(  # the live price if the feed has quoted it, else the last daily close
-        "SELECT coalesce((SELECT ltp FROM live_quote WHERE instrument_id=%s),"
-        " (SELECT close FROM bar_1d WHERE instrument_id=%s AND source='nse' ORDER BY ts DESC, dataset_version DESC LIMIT 1))",
-        (row[0], row[0]),
-    ).fetchone()
-    conn.execute(
-        "INSERT INTO watchlist (user_id, instrument_id, added_at, added_price) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-        (who.session.user_id, row[0], _st(request).clock.now(), price[0] if price else None),
-    )
+    try:
+        watchlist.add(conn, who.session.user_id, body.symbol, _st(request).clock.now())
+    except watchlist.NoSuchStock as e:
+        raise HTTPException(404, str(e)) from e
+    except watchlist.WatchlistFull as e:
+        raise HTTPException(400, str(e)) from e
     return {"ok": True}
 
 
 @router.delete("/watchlist/{instrument_id}")
 def watchlist_remove(instrument_id: int, who: CurrentUser, conn: WConn) -> dict[str, bool]:
-    conn.execute(
-        "DELETE FROM watchlist WHERE user_id=%s AND instrument_id=%s",
-        (who.session.user_id, instrument_id),
-    )
+    watchlist.remove(conn, who.session.user_id, instrument_id)
     return {"ok": True}

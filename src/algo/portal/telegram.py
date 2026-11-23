@@ -22,7 +22,7 @@ import psycopg
 from algo.data import global_markets
 from algo.live import market_calendar
 from algo.paper import book, orders
-from algo.portal import audit, stock_card, tokens
+from algo.portal import audit, stock_card, tokens, watchlist
 
 Send = Callable[..., bool]  # (chat id, text, optional inline buttons) -> Telegram accepted it
 RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
@@ -32,6 +32,8 @@ COMMANDS_MENU = (
     {"command": "orders", "description": "Orders waiting for you, with Approve / Reject buttons"},
     {"command": "quote", "description": "Price of a share, for example /quote RELIANCE"},
     {"command": "signals", "description": "Today's top rise-odds picks"},
+    {"command": "watch", "description": "Your watchlist; /watch RELIANCE adds a stock"},
+    {"command": "unwatch", "description": "Remove a stock: /unwatch RELIANCE"},
     {"command": "status", "description": "Orders waiting for your approval"},
     {"command": "pnl", "description": "Profit and loss of your accounts"},
     {"command": "positions", "description": "Your open positions"},
@@ -45,7 +47,8 @@ KEYBOARD = {  # buttons under the message box: a tap sends the command as text
     "keyboard": [
         [{"text": "/orders"}, {"text": "/status"}],
         [{"text": "/pnl"}, {"text": "/positions"}],
-        [{"text": "/signals"}, {"text": "/help"}],
+        [{"text": "/signals"}, {"text": "/watch"}],
+        [{"text": "/help"}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
@@ -363,6 +366,57 @@ def signals_text(conn: psycopg.Connection) -> str:
     )
 
 
+def _sentence(text: str) -> str:
+    return text[:1].upper() + text[1:] + "."
+
+
+def watch_text(conn: psycopg.Connection, user_id: Any, symbols: list[str], now: datetime) -> str:
+    """`/watch SYMBOL...` adds each stock (one reply line per symbol); `/watch` alone lists the watchlist with today's move and the move since it was added."""
+    if symbols:
+        out = []
+        for sym in symbols:
+            try:
+                name, price, new = watchlist.add(conn, user_id, sym, now)
+            except watchlist.WatchError as e:
+                out.append(_sentence(str(e)))
+                continue
+            out.append(
+                f"Added {name}"
+                + (f" at {price:,.2f}" if price is not None else "")
+                + f". You watch {len(watchlist.items(conn, user_id))} stock{'s' if len(watchlist.items(conn, user_id)) != 1 else ''}."
+                if new
+                else f"{name} is already on your watchlist."
+            )
+        return "\n".join(out)
+    rows = watchlist.items(conn, user_id)
+    if not rows:
+        return (
+            "Your watchlist is empty. Add a stock with /watch SYMBOL, for example /watch RELIANCE."
+        )
+    lines = [f"Your watchlist ({len(rows)}):"]
+    for iid, sym, _name, _at, added in rows:
+        q = conn.execute(
+            "SELECT ltp, prev_close FROM live_quote WHERE instrument_id=%s", (iid,)
+        ).fetchone()
+        last, prev = (q[0], q[1]) if q else (None, None)
+        if last is None:
+            bar = conn.execute(
+                "SELECT close FROM bar_1d WHERE instrument_id=%s ORDER BY ts DESC LIMIT 1", (iid,)
+            ).fetchone()
+            last = bar[0] if bar else None
+        if last is None:
+            lines.append(f"{sym} no price yet")
+            continue
+        parts = []
+        if prev:
+            parts.append(f"{last / prev - 1:+.1%} today")
+        if added:
+            parts.append(f"{last / added - 1:+.1%} since added at {added:,.2f}")
+        lines.append(f"{sym} {last:,.2f}" + (f" ({', '.join(parts)})" if parts else ""))
+    lines.append("/quote SYMBOL gives the full card. /unwatch SYMBOL removes a stock.")
+    return "\n".join(lines)
+
+
 def send_orders(
     conn: psycopg.Connection, send: Send, chat: int, user_id: Any, now: datetime
 ) -> None:
@@ -582,6 +636,17 @@ def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> 
         if os.environ.get("ALGO_TELEGRAM_CHAT") != str(chat_id):
             return "This command is for the operator only."
         return health_text(conn, now)
+    if cmd == "/watch":
+        return watch_text(conn, who[0], arg.split(), now)
+    if cmd == "/unwatch":
+        if not arg.strip():
+            return "Usage: /unwatch SYMBOL, for example /unwatch RELIANCE."
+        return "\n".join(
+            f"Removed {s.upper()} from your watchlist."
+            if watchlist.remove_symbol(conn, who[0], s)
+            else f"{s.upper()} is not on your watchlist."
+            for s in arg.split()
+        )
     if cmd == "/quote":
         return (
             stock_card.card(conn, arg.strip().split(" ")[0], now)
