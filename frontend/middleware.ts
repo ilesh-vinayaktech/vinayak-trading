@@ -16,5 +16,5 @@ export function middleware(req: NextRequest) {
   return NextResponse.redirect(url);
 }
 
-// not for the API (it answers 401 itself), framework files or the icon
-export const config = { matcher: ["/((?!api/|_next/|icon.svg).*)"] };
+// not for the API (it answers 401 itself), framework files, the icon, or the files that make the app installable (the browser fetches the manifest, the worker and the icons without the cookie)
+export const config = { matcher: ["/((?!api/|_next/|icon.svg|manifest.webmanifest|sw.js|icons/).*)"] };

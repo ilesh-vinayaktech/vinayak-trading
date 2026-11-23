@@ -215,7 +215,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-panel/95 px-4 py-2.5 backdrop-blur md:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-panel/95 px-4 pb-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] backdrop-blur md:px-6">
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-lg p-1.5 text-ink-soft hover:bg-slate-100 md:hidden"><Icon name="menu" size={20} /></button>
             <span className="md:hidden"><Brand /></span>
@@ -226,7 +226,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <AccountMenu name={user.name} role={user.role} onSignOut={() => void signOut()} />
           </div>
         </header>
-        <main id="main" className="w-full max-w-[1680px] min-w-0 flex-1 p-4 md:p-8">{children}</main>
+        <main id="main" className="w-full max-w-[1680px] min-w-0 flex-1 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:p-8">{children}</main>
       </div>
     </div>
   );
