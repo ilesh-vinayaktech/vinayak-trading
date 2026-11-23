@@ -56,7 +56,10 @@ def from_env(env: Mapping[str, str]) -> LlmConfig | None:
     return LlmConfig(
         key,
         model,
-        (env.get("LLM_BASE_URL") or DEFAULT_BASE).strip().rstrip("/"),
+        (env.get("LLM_BASE_URL") or DEFAULT_BASE)
+        .strip()
+        .rstrip("/")
+        .removesuffix("/chat/completions"),  # the full endpoint URL is a natural thing to paste
         rpm,
         DEFAULT_TIMEOUT,
     )

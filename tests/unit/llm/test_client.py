@@ -111,3 +111,10 @@ def test_config_comes_from_the_environment_with_the_new_names_first_and_the_old_
     assert (
         from_env({"LLM_API_KEY": "k", "LLM_MODEL": "m", "LLM_RPM": "lots"}).rpm == 40
     )  # junk keeps the safe default
+
+
+def test_a_pasted_full_endpoint_url_still_works():
+    c = from_env(
+        {"LLM_API_KEY": "k", "LLM_MODEL": "m", "LLM_BASE_URL": "https://x/v1/chat/completions/"}
+    )
+    assert c is not None and c.base_url == "https://x/v1"
