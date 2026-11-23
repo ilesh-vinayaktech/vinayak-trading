@@ -192,3 +192,40 @@ def test_a_real_step_on_a_tiny_price_is_still_a_step():
     )  # Kite adjusted something we did not, then rounded to its tick
     r = compare(kite_of(kite), loaded(tiny()))
     assert (r.status, r.step_date) == ("STEP", ex)
+
+
+def test_a_day_the_morning_revise_has_not_finalised_yet_can_be_left_out_of_the_comparison():
+    """2026-11-23: a short-history stock tipped into a breach on the newest day alone, when Kite's candle for it was still provisional."""
+    from algo.data.kite_compare import compare as cmp
+
+    closes = [(d, D(100) + i) for i, d in enumerate(DAYS[-25:])]
+    nse = loaded(closes)
+    odd = [
+        *closes[:-1],
+        (closes[-1][0], closes[-1][1] * D("1.03")),
+    ]  # Kite's newest close is 3% off
+    assert cmp(kite_of(odd), nse).status != "MATCH"
+    assert (
+        cmp(kite_of(odd), nse, until=closes[-2][0]).status == "MATCH"
+    )  # through the day before, they agree
+    assert (
+        cmp(kite_of(odd), nse, until=closes[-1][0]).status != "MATCH"
+    )  # the bad day still counts when it is final
+
+
+def test_the_last_final_day_is_yesterday_after_the_morning_revise_and_the_day_before_until_then():
+    from algo.data.kite_compare import final_through
+
+    def ist(y, m, d, h, mi):
+        return datetime(y, m, d, h, mi, tzinfo=UTC) - timedelta(hours=5, minutes=30)
+
+    assert final_through(ist(2026, 11, 23, 20, 0)) == date(
+        2026, 11, 22
+    )  # the 20:00 reconcile: today's candle is provisional
+    assert final_through(ist(2026, 11, 23, 9, 45)) == date(
+        2026, 11, 22
+    )  # the revise has finished (it starts 09:05, takes about 20 minutes)
+    assert final_through(ist(2026, 11, 23, 9, 10)) == date(
+        2026, 11, 21
+    )  # still running: yesterday may not be final yet
+    assert final_through(ist(2026, 11, 23, 0, 30)) == date(2026, 11, 21)

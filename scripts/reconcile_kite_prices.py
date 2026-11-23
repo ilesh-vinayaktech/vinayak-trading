@@ -5,7 +5,7 @@ For each stock whose Kite token is active: Kite's adjusted daily closes against 
 records, matched by date (see algo.data.kite_compare). Prints a summary by status and the stocks that disagree, and writes one
 CSV row per stock. Where the sources agree, the adjustments are corroborated by two independent sources; only the others need a person.
 usage: reconcile_kite_prices.py [--db URL] [--all] [--symbols A,B] [--limit N] [--tolerance 0.01] [--out FILE.csv] [--record]
-Exit 1 only for stocks that breach NOW and did not breach in the previous recorded run (an old backlog is not news every day); --record stores this run in dq_result."""
+Compares only through the last day whose Kite candle is final (see kite_compare.final_through; --all-days to include the newest). Exit 1 only for stocks that breach NOW and did not breach in the previous recorded run (an old backlog is not news every day); --record stores this run in dq_result."""
 
 import argparse
 import csv
@@ -19,7 +19,7 @@ from pathlib import Path
 import psycopg
 
 from algo.core.clock import SystemClock
-from algo.data.kite_compare import Comparison, breaches, compare
+from algo.data.kite_compare import Comparison, breaches, compare, final_through
 from algo.data.quality import results
 from algo.data.reader import BarReader
 
@@ -29,6 +29,9 @@ ap.add_argument(
     "--all", action="store_true", help="every mapped stock, not only those the live feed follows"
 )
 ap.add_argument("--symbols", default="")
+ap.add_argument(
+    "--all-days", action="store_true", help="also compare the newest, still provisional days"
+)
 ap.add_argument("--limit", type=int, default=0)
 ap.add_argument("--tolerance", type=Decimal, default=Decimal("0.01"))
 ap.add_argument(
@@ -51,6 +54,9 @@ with psycopg.connect(a.db, options="-c default_transaction_read_only=on") as con
         rows = [r for r in rows if r[1] in set(a.symbols.split(","))]
     rows = rows[: a.limit or None]
     kite, nse = BarReader(conn, source="kite"), BarReader(conn, source="nse")
+    until = (
+        None if a.all_days else final_through(SystemClock().now())
+    )  # the newest candles are provisional until the morning revise
     a.out.parent.mkdir(parents=True, exist_ok=True)
     counts: Counter[str] = Counter()
     odd = []
@@ -72,7 +78,7 @@ with psycopg.connect(a.db, options="-c default_transaction_read_only=on") as con
             ]
         )
         for iid, sym in rows:
-            r = compare(kite.load(iid), nse.load(iid), tolerance=a.tolerance)
+            r = compare(kite.load(iid), nse.load(iid), tolerance=a.tolerance, until=until)
             counts[r.status] += 1
             compared[sym] = r
             why = r.explained_by or ("", "", "")

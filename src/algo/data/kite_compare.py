@@ -16,10 +16,12 @@ Nothing here decides which source is right; it finds where they disagree so a pe
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from algo.data.reader import IST, Loaded
+
+REVISE_DONE = time(9, 30)  # IST: the 09:05 revise of the last week's candles takes about 20 minutes
 
 MIN_DAYS = 20
 MAX_OUTLIER_SHARE = Decimal(
@@ -54,9 +56,18 @@ def _steady(ratios: list[Decimal], tolerance: Decimal, slack: Decimal = Decimal(
     return max(ratios) - min(ratios) <= tolerance * SPREAD_FACTOR + slack
 
 
-def compare(kite: Loaded, nse: Loaded, *, tolerance: Decimal = Decimal("0.01")) -> Comparison:
+def final_through(now: datetime) -> date:
+    """The newest day whose Kite candle is final: the evening candle is provisional until the next morning's revise (after 09:30 IST), so yesterday once that has run, the day before until then."""
+    local = now.astimezone(IST)
+    return local.date() - timedelta(days=1 if local.time() >= REVISE_DONE else 2)
+
+
+def compare(
+    kite: Loaded, nse: Loaded, *, tolerance: Decimal = Decimal("0.01"), until: date | None = None
+) -> Comparison:
+    """`until`: ignore days after it (the newest candles are provisional; see `final_through`)."""
     k, n = _closes(kite), _closes(nse)
-    common = sorted(set(k) & set(n))
+    common = sorted(d for d in set(k) & set(n) if until is None or d <= until)
     if len(common) < MIN_DAYS:
         return Comparison("NO_OVERLAP", len(common), 0, Decimal(0))
     ratio = [k[d] / n[d] for d in common]
