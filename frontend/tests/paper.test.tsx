@@ -337,6 +337,28 @@ describe("the live account on the same page", () => {
     await waitFor(() => expect(posted().find((c) => c.path === "/api/paper/account")?.body).toMatchObject({ initial_cash: "50000", mode: "live" }));
     await waitFor(() => expect(posted().some((c) => c.path === "/api/strategies/use-many" && c.query === "?mode=live")).toBe(true));
   });
+  it("switches the strategy of an existing live account the moment its radio button is chosen, and sends the live mode", async () => {
+    const one = { ...STRATEGY, config_id: "c1", name: "Trend pullback v2", stage: "LIVE" };
+    const two = { ...STRATEGY, config_id: "c2", name: "Momentum 12-1 daily", stage: "LIVE" };
+    backend(ready({ mode: "LIVE" }, { "GET /api/paper/live-status": LIVE_STATUS, "GET /api/strategies": strategies([one, two]), "POST /api/strategies/use-many": { ok: true } }));
+    mount();
+    fireEvent.click(await liveTab());
+    fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    fireEvent.click(await screen.findByLabelText("Momentum 12-1 daily"));
+    await waitFor(() => expect(posted().find((c) => c.path === "/api/strategies/use-many")).toMatchObject({ query: "?mode=live", body: { config_ids: ["c2"] } }));
+  });
+  it("selects the live account's OWN strategy (the in-use flag is the paper account's) and switches when another is clicked", async () => {
+    const one = { ...STRATEGY, config_id: "c1", name: "Trend pullback v2", stage: "LIVE", in_use: true };
+    const two = { ...STRATEGY, config_id: "c2", name: "Momentum 12-1 daily", stage: "LIVE", in_use: true };
+    backend(ready({ mode: "LIVE", config_id: "c2" }, { "GET /api/paper/live-status": LIVE_STATUS, "GET /api/strategies": strategies([one, two]), "POST /api/strategies/use-many": { ok: true } }));
+    mount();
+    fireEvent.click(await liveTab());
+    fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    await waitFor(() => expect(screen.getByLabelText("Momentum 12-1 daily")).toBeChecked()); // what the live account runs, not what paper runs
+    expect(screen.getByLabelText("Trend pullback v2")).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText("Trend pullback v2")); // used to send nothing when both were flagged in use
+    await waitFor(() => expect(posted().find((c) => c.path === "/api/strategies/use-many")).toMatchObject({ query: "?mode=live", body: { config_ids: ["c1"] } }));
+  });
   it("will not start a live account without a strategy in the LIVE stage", async () => {
     backend(ready(null, { "GET /api/paper/live-status": { ...LIVE_STATUS, account: false }, "GET /api/strategies": strategies([{ ...STRATEGY, stage: "RESEARCH" }]) }));
     mount();

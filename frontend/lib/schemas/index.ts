@@ -658,6 +658,7 @@ export const paperAccountSchema = z.object({
       params: paperParamsSchema.partial(), // a screener account only has max_positions
       screen: screenConfigSchema.nullable(), // the rules of a screener strategy, else null
       definition: z.string().nullable(), // the name of the strategy definition the account follows, else null
+      config_id: z.string().nullish(), // the saved strategy this account runs (the Settings picker selects by it)
     })
     .nullable(),
 });

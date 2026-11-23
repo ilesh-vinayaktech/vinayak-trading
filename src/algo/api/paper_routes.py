@@ -144,6 +144,7 @@ def account(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[str, A
             "started_on": acct["started_on"].isoformat(), "attention": acct["attention"], "universe": acct["universe"],
             "max_instruments": acct["max_instruments"], "timeframe": acct["timeframe"], "params": acct["params"], "screen": acct["screen"],
             "definition": acct["definition"]["name"] if acct["definition"] else None,
+            "config_id": None if acct["config_id"] is None else str(acct["config_id"]),  # the saved strategy this account runs
         }  # fmt: skip
     return {"label": "UNVALIDATED", "options": _options(), "account": shown}
 

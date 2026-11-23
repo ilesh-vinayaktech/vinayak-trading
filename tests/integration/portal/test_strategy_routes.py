@@ -150,6 +150,7 @@ def test_a_trend_ride_strategy_can_be_saved_replayed_used_on_paper_and_keeps_its
         and a["params"]["cooldown"] == 0
         and a["params"]["breakout"] == 20
     )
+    assert a["config_id"] == cid  # the account names the saved strategy it runs (the picker selects by it)
     r = c.post("/api/paper/account/settings", json={"params": {"near_high": 60}})
     assert r.status_code == 200, (
         r.text

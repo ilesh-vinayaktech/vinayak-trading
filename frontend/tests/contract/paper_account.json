@@ -1,6 +1,7 @@
 {
  "account": {
   "attention": null,
+  "config_id": "<config_id>",
   "definition": null,
   "enabled": true,
   "initial_cash": "1000000",

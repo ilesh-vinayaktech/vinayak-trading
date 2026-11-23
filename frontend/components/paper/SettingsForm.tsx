@@ -36,7 +36,9 @@ export function SettingsForm({ data }: { data: PaperAccount }) {
   const inUse = saved.filter((s) => s.in_use).map((s) => s.config_id);
   const [cash, setCash] = useState(live ? "100000" : "1000000");
   const [pick, setPick] = useState<string[] | null>(null);
-  const chosen = pick ?? (acct ? inUse : saved[0] ? [saved[0].config_id] : []);
+  // `in_use` is the PAPER account's flag, so a live account selects by the strategy it runs itself; a radio group holds exactly one choice
+  const own = live && acct?.config_id ? [acct.config_id] : live ? [] : inUse;
+  const chosen = pick ?? (acct ? own : saved[0] ? [saved[0].config_id] : []);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["paper"] });
     void qc.invalidateQueries({ queryKey: ["strategies"] });
@@ -79,7 +81,7 @@ export function SettingsForm({ data }: { data: PaperAccount }) {
         {rows.map((s) => (
           <li key={s.config_id}>
             <label className="inline-flex items-center gap-2 text-sm">
-              <input type={live ? "radio" : "checkbox"} name="strategy" checked={chosen.includes(s.config_id)} disabled={switchTo.isPending} onChange={() => toggleStrategy(s.config_id)} aria-label={s.name} />
+              <input type={live ? "radio" : "checkbox"} name="strategy" checked={live ? chosen[0] === s.config_id : chosen.includes(s.config_id)} disabled={switchTo.isPending} onChange={() => toggleStrategy(s.config_id)} aria-label={s.name} />
               {s.name}
             </label>
           </li>
