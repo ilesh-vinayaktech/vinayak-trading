@@ -51,7 +51,7 @@ const NO_STRATEGY: StrategyPick = { options: [], value: "", onChange: () => {}, 
 export type BenchmarkPick = StrategyPick & { name: string; points: { date: string; level: string }[] };
 const NO_BENCHMARK: BenchmarkPick = { ...NO_STRATEGY, name: "", points: [] };
 
-const tbBtn = (active = false) => `flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] transition-colors ${active ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-slate-100"} disabled:opacity-35 disabled:hover:bg-transparent`;
+const tbBtn = (active = false) => `flex h-10 items-center md:h-8 justify-center gap-1.5 rounded-md px-2 text-[13px] transition-colors ${active ? "bg-blue-50 text-blue-700" : "text-slate-700 hover:bg-slate-100"} disabled:opacity-35 disabled:hover:bg-transparent`;
 const Sep = () => <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />;
 
 export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, onTimeframe, start, end, onRange, bars, loading, error, signals, strategy = NO_STRATEGY, benchmark = NO_BENCHMARK, live = null }: { benchmark?: BenchmarkPick; live?: LiveView | null; signals?: Mark[]; strategy?: StrategyPick; picked: Instrument | null; onPick: (i: Instrument) => void; instrument: InstrumentDetail | null; adjust: Adjust; timeframe: Timeframe; onTimeframe: (t: Timeframe) => void; start: string; end: string; onRange: (s: string, e: string) => void; bars: Bars | undefined; loading: boolean; error: unknown }) {
@@ -62,6 +62,7 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
   const [active, setActive] = useState<Active[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const [more, setMore] = useState(false); // phone: the secondary controls are folded behind "More" so the chart keeps the screen
   const [events, setEvents] = useState(false); // dividend / split arrows are off until asked for: they crowd the candles
   useEffect(() => {
     setActive(loadActive());
@@ -130,6 +131,11 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
           </button>
         ))}
       </div>
+      <button type="button" aria-label="More chart controls" aria-expanded={more} onClick={() => setMore((v) => !v)} className={`${tbBtn(more)} md:hidden`}>
+        <span aria-hidden="true">⋯</span>
+        <span>More</span>
+      </button>
+      <div className={`${more ? "contents" : "hidden"} md:contents`}>
       <Sep />
       <button type="button" title="Indicators" aria-label="Indicators" onClick={() => setDialog(true)} className={tbBtn(active.length > 0)}>
         <Icon name="line" size={18} />
@@ -138,6 +144,7 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
       <button type="button" title="Show dividends, splits and other corporate actions on the chart" aria-label="Events" aria-pressed={events} disabled={isIntraday(timeframe)} onClick={() => setEvents((v) => !v)} className={tbBtn(events)}>
         <span>Events</span>
       </button>
+      </div>
       <Sep />
       <div className="flex items-center" role="group" aria-label="Date range">
         {(isIntraday(timeframe)
@@ -156,7 +163,7 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
             <Icon name="chevron" size={16} />
           </button>
           {rangeOpen ? (
-            <div className="absolute left-0 top-full z-50 mt-1 flex items-end gap-3 rounded-lg border border-line bg-white p-3 shadow-xl">
+            <div className="fixed inset-x-2 top-1/3 z-50 flex items-end gap-3 rounded-lg border border-line bg-white p-3 shadow-xl md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-1">
               <div>
                 <label htmlFor="start" className="block text-[11px] text-slate-500">
                   From
@@ -174,6 +181,7 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
         </div>
       </div>
       <span className="flex-1" />
+      <div className={`${more ? "contents" : "hidden"} md:contents`}>
       <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!api.canUndo} onClick={api.undo} className={tbBtn()}>
         <Icon name="undo" size={18} />
       </button>
@@ -240,6 +248,7 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
         ))}
       </select>
       {benchmark.status ? <span className="px-1 text-[12px] text-slate-600" role="status" data-testid="benchmark-status">{benchmark.status}</span> : null}
+      </div>
     </div>
   );
 

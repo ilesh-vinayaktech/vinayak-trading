@@ -377,7 +377,7 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
     <IndicatorRow key={a.uid} result={r} def={catalog.find((d) => d.name === r.name)} index={index} colors={colorsFor.get(a.uid) ?? {}} visible={a.visible} onToggle={() => indicators.onToggle(a.uid)} onRemove={() => indicators.onRemove(a.uid)} onEdit={(spec) => indicators.onEdit(a.uid, spec)} />
   );
   const legend = shown ? (
-    <div className="text-xs" aria-live="polite">
+    <div className="text-[11px] md:text-xs" aria-live="polite">
       <div data-testid="ohlc-legend">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-slate-600">
           <span className="font-sans text-[13px] font-semibold text-slate-900">
@@ -389,10 +389,10 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
           <span>C <b className="font-medium text-slate-900">{shown.close}</b></span>
           <span className="text-slate-500">{barLabel(shown)}</span>
           {live && shown === liveBar ? <span data-testid="live-badge" className={`rounded px-1.5 font-sans text-[11px] font-semibold ${live.live ? "bg-red-50 text-red-600" : "bg-slate-100 text-slate-500"}`}>{live.live ? "● LIVE" : "last price"}</span> : null}
-          {noVolume ? null : <span className="text-slate-500">factor {shown.factor}</span>}
+          {noVolume ? null : <span className="hidden text-slate-500 md:inline">factor {shown.factor}</span>}
         </div>
         {noVolume ? null : (
-          <div className="mt-0.5 font-mono text-slate-500">
+          <div className="mt-0.5 hidden font-mono text-slate-500 md:block">
             Volume <span className="text-slate-800">{compact.format(plotNumber(shown.volume))}</span> <span className="hidden">Vol {shown.volume}</span>
           </div>
         )}

@@ -96,6 +96,7 @@ export function DrawingTools({ handles, ready, tick, bars, instrumentId, adjust,
   const [tool, setToolState] = useState<Tool>("cursor");
   const [lastIn, setLastIn] = useState<Partial<Record<ToolGroup, ToolType>>>({});
   const [openGroup, setOpenGroup] = useState<ToolGroup | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false); // phone: the drawing tools stay folded away until asked for, so the chart gets the full width
   const [selected, setSelected] = useState<string | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [barPos, setBarPos] = useState<{ x: number; y: number } | null>(null); // where the user dragged the properties bar; null = the default top centre
@@ -400,7 +401,7 @@ export function DrawingTools({ handles, ready, tick, bars, instrumentId, adjust,
       {topbar?.(api)}
       <div className="flex min-h-0 flex-1">
         {/* ---- left tool rail ---- */}
-        <div className="flex w-[52px] shrink-0 flex-col items-center gap-0.5 overflow-visible border-r border-line bg-white py-2" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+        <div className={`${toolsOpen ? "flex" : "hidden"} w-[52px] shrink-0 flex-col items-center gap-0.5 overflow-visible border-r border-line bg-white py-2 md:flex`} role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
           <button type="button" title="Cursor" aria-label="Cursor" aria-pressed={tool === "cursor"} onClick={() => setTool("cursor")} className={railBtn(tool === "cursor")}>
             <Icon name="cursor" />
           </button>
@@ -462,6 +463,10 @@ export function DrawingTools({ handles, ready, tick, bars, instrumentId, adjust,
             </svg>
           </div>
           <div className="pointer-events-none absolute left-3 top-2 z-20">{above}</div>
+          <button type="button" aria-label={toolsOpen ? "Hide drawing tools" : "Show drawing tools"} aria-expanded={toolsOpen} onClick={() => { setToolsOpen((v) => !v); setOpenGroup(null); }} className={`absolute bottom-10 left-2 z-20 flex h-10 items-center gap-1.5 rounded-lg border border-line px-3 text-[13px] font-medium shadow md:hidden ${toolsOpen ? "bg-blue-50 text-blue-700" : "bg-white/95 text-slate-700"}`}>
+            <span aria-hidden="true">✎</span>
+            <span>{toolsOpen ? "Done" : "Draw"}</span>
+          </button>
           {overlay}
 
           {/* floating properties bar, like a charting terminal's: only while something is selected */}
