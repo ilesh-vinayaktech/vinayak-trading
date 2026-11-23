@@ -59,3 +59,12 @@ def test_every_schedule_is_valid_to_systemd():
                 check=False,
             )  # noqa: S603, S607
             assert done.returncode == 0, f"{j.name}: {expr!r}: {done.stderr.strip()[:200]}"
+
+
+def test_the_nightly_dump_keeps_14_days_unless_the_server_says_fewer():
+    # the production disk cannot hold 14 dumps of 6 GB: ALGO_BACKUP_KEEP_DAYS (from .env, which the unit sources) shortens it
+    job = next(j for j in JOBS if j.name == "db-backup")
+    cmd = job.steps[0][2].format(
+        today="2026-11-23", db="x"
+    )  # the runner formats every argument: the shell's ${...} must survive that
+    assert "-mtime +${ALGO_BACKUP_KEEP_DAYS:-14} -delete" in cmd and "-mtime +14" not in cmd
