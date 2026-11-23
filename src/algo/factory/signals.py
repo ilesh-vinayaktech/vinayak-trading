@@ -219,6 +219,15 @@ def load_values(
         )
     first, stored_last = window
     tv_version, tv_sha = ident[LIQUID_FEATURE]
+    # a month inside a feature's warm-up is stored as complete with no values at all: the window starts at the first month that has traded values to rank the stocks by
+    while not store.read_features(
+        conn, LIQUID_FEATURE, tv_version, tv_sha, instruments, first, store._month_end(first)
+    ):
+        first = store._month_end(first) + timedelta(days=1)
+        if first > stored_last:
+            raise SignalsError(
+                f"no stored values of {LIQUID_FEATURE} inside the stored window: run scripts/compute_features.py"
+            )
 
     def liquid_of(lo: date, hi: date) -> dict[date, set[int]]:
         by_day: dict[date, list[tuple[Decimal, int]]] = {}

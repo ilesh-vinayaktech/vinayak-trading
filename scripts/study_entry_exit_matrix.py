@@ -60,10 +60,16 @@ def trail_exit(c: np.ndarray, atr: np.ndarray, eo: int, j: int, atr_mult: float 
 
 def sharpe(eq: np.ndarray) -> float:
     r = eq[1:] / eq[:-1] - 1
-    return float(r.mean() / r.std(ddof=1) * np.sqrt(252)) if len(r) > 2 and r.std() > 0 else float("nan")
+    return (
+        float(r.mean() / r.std(ddof=1) * np.sqrt(252))
+        if len(r) > 2 and r.std() > 0
+        else float("nan")
+    )
 
 
-def monthly_pick(score: np.ndarray, ok: np.ndarray, rebal: np.ndarray, k: int, largest: bool = True) -> tuple[np.ndarray, np.ndarray]:
+def monthly_pick(
+    score: np.ndarray, ok: np.ndarray, rebal: np.ndarray, k: int, largest: bool = True
+) -> tuple[np.ndarray, np.ndarray]:
     """(t, j) of the k best by score among ok at each rebalance row (smallest when largest is False)."""
     ts, js = [], []
     for t in rebal:
@@ -79,21 +85,31 @@ def selftest() -> None:
     flag = np.zeros((10, 2), bool)
     flag[3, 0] = flag[7, 0] = flag[5, 1] = True
     nt = next_true(flag)
-    assert list(nt[:, 0]) == [3, 3, 3, 3, 7, 7, 7, 7, 10 + BIG, 10 + BIG] and nt[0, 1] == 5 and nt[6, 1] == 10 + BIG
+    assert (
+        list(nt[:, 0]) == [3, 3, 3, 3, 7, 7, 7, 7, 10 + BIG, 10 + BIG]
+        and nt[0, 1] == 5
+        and nt[6, 1] == 10 + BIG
+    )
     c = np.full((300, 1), 100.0)
     c[10:20, 0] = np.linspace(100, 120, 10)  # rises to a high close of 120
     c[20:, 0] = 118.0  # still within 3 x 1.0 of the high
     c[40, 0] = 116.0  # 120 - 3 = 117: under it
     atr = np.full((300, 1), 1.0)
     assert trail_exit(c, atr, 10, 0) == 40
-    assert trail_exit(np.full((300, 1), 100.0), atr, 10, 0) > BIG, "a flat stock never hits the trail"
+    assert trail_exit(np.full((300, 1), 100.0), atr, 10, 0) > BIG, (
+        "a flat stock never hits the trail"
+    )
     ok = np.ones((6, 3), bool)
     score = np.array([[1.0, 3.0, 2.0]] * 6)
     t, j = monthly_pick(score, ok, np.array([2, 4]), 2)
     assert list(j) == [1, 2, 1, 2] and list(t) == [2, 2, 4, 4]
     assert list(monthly_pick(score, ok, np.array([2]), 1, largest=False)[1]) == [0]
-    assert sharpe(np.array([1.0, 1.01, 1.0, 1.02, 1.03])) > 0 and np.isnan(sharpe(np.array([1.0, 1.0, 1.0, 1.0])))
-    print("selftest ok: next_true, ATR trail trigger, month-end picks (largest and smallest), sharpe")
+    assert sharpe(np.array([1.0, 1.01, 1.0, 1.02, 1.03])) > 0 and np.isnan(
+        sharpe(np.array([1.0, 1.0, 1.0, 1.0]))
+    )
+    print(
+        "selftest ok: next_true, ATR trail trigger, month-end picks (largest and smallest), sharpe"
+    )
 
 
 def main(db: str, draws: int) -> None:
@@ -109,11 +125,16 @@ def main(db: str, draws: int) -> None:
             f" FROM {BARS} WHERE source='kite' AND ts >= '2018-06-01' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC",
             (END,),
         ).fetchall()
-        acts = conn.execute("SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s", (END,)).fetchall()
+        acts = conn.execute(
+            "SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s",
+            (END,),
+        ).fetchall()
         costs = Costs(conn)
     d = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
     d["d"] = pd.to_datetime(d["d"])
-    O, H, L, C, V = (d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v"))
+    O, H, L, C, V = (
+        d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v")
+    )
     idx, cols = C.index.values.astype("datetime64[D]"), list(C.columns)
     T = len(C)
     o, c, v = (x.to_numpy(float) for x in (O, C, V))
@@ -126,14 +147,23 @@ def main(db: str, draws: int) -> None:
     dates = idx[r0:]
     assert idx[-1] < np.datetime64(END), "holdout must not be read"
     split = int(np.searchsorted(dates, np.datetime64(SPLIT)))
-    print(f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}; signals from {idx[r0]}, halves split at {SPLIT}; {sc.describe(costs)}")
+    print(
+        f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}; signals from {idx[r0]}, halves split at {SPLIT}; {sc.describe(costs)}"
+    )
 
     # ---- indicators (all causal: row t uses data up to and including t)
     sma100, sma200 = (C.rolling(n, min_periods=int(n * 0.8)).mean() for n in (100, 200))
     ema20, ema50 = (C.ewm(span=n, adjust=False).mean() for n in (20, 50))
     d1 = C.diff()
-    rsi = 100 - 100 / (1 + d1.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean() / (-d1.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean())
-    tr = np.maximum(np.maximum((H - L).to_numpy(), (H - C.shift()).abs().to_numpy()), (L - C.shift()).abs().to_numpy())
+    rsi = 100 - 100 / (
+        1
+        + d1.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+        / (-d1.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+    )
+    tr = np.maximum(
+        np.maximum((H - L).to_numpy(), (H - C.shift()).abs().to_numpy()),
+        (L - C.shift()).abs().to_numpy(),
+    )
     atr = pd.DataFrame(tr).ewm(alpha=1 / 14, adjust=False).mean().to_numpy()
     vol60 = C.pct_change().rolling(60, min_periods=50).std().to_numpy()
     ret5 = (C / C.shift(5) - 1).to_numpy()
@@ -145,8 +175,18 @@ def main(db: str, draws: int) -> None:
     # ---- entries: candidate (t, j) pairs; the entry fills at the open of t+1
     sig, nxt_dn = signals(C)
     hi60 = C.rolling(60, min_periods=50).max()
-    pull = ((C >= ema50) & (C <= ema20) & (ema20 > ema50) & (C <= 0.95 * hi60) & (C >= 0.90 * hi60) & (rsi < 50)).to_numpy()
-    brk = ((C > C.shift().rolling(55, min_periods=50).max()) & (V >= 1.5 * V.rolling(20, min_periods=15).mean())).to_numpy()
+    pull = (
+        (C >= ema50)
+        & (C <= ema20)
+        & (ema20 > ema50)
+        & (C <= 0.95 * hi60)
+        & (C >= 0.90 * hi60)
+        & (rsi < 50)
+    ).to_numpy()
+    brk = (
+        (C > C.shift().rolling(55, min_periods=50).max())
+        & (V >= 1.5 * V.rolling(20, min_periods=15).mean())
+    ).to_numpy()
     thr = np.nanpercentile(np.where(liquid, ret5, np.nan), 5, axis=1)
     dip = (ret5 <= thr[:, None]) & liquid
 
@@ -188,7 +228,11 @@ def main(db: str, draws: int) -> None:
         elif name == "X4 RANK":
             m0 = np.searchsorted(mrows, t_, side="right")  # first month-end after the signal day
             hit = nf[np.minimum(m0, len(mrows) - 1), j_]
-            x = np.where((m0 < len(mrows)) & (hit < len(mrows)), mrows[np.minimum(hit, len(mrows) - 1)], T + BIG)
+            x = np.where(
+                (m0 < len(mrows)) & (hit < len(mrows)),
+                mrows[np.minimum(hit, len(mrows) - 1)],
+                T + BIG,
+            )
         else:
             x = nm[e]
         return np.minimum(np.minimum(x, eo + MAXHOLD) + 1, T)
@@ -223,12 +267,19 @@ def main(db: str, draws: int) -> None:
     pm, last_m, lvl = pd.DatetimeIndex(idx).to_period("M"), None, 1.0
     for r in range(r0, T):
         if pm[r] != last_m:
-            mem, base, last_m, lvl0 = liquid[r - 1] & np.isfinite(cff[r - 1]), cff[r - 1], pm[r], lvl
+            mem, base, last_m, lvl0 = (
+                liquid[r - 1] & np.isfinite(cff[r - 1]),
+                cff[r - 1],
+                pm[r],
+                lvl,
+            )
         bm[r] = lvl = lvl0 * np.nanmean(cff[r, mem] / base[mem])
     bm = bm[r0:] / bm[r0]
 
     # ---- the matrix
-    metric: dict[str, dict[tuple[str, str], float]] = {k: {} for k in ("cagr", "sharpe", "mdd", "expo", "sh_a", "sh_b")}
+    metric: dict[str, dict[tuple[str, str], float]] = {
+        k: {} for k in ("cagr", "sharpe", "mdd", "expo", "sh_a", "sh_b")
+    }
     curves: dict[tuple[str, str], np.ndarray] = {}
     for en in ENTRIES:
         scored = en in ("E1 MOM", "E5 LOWVOL")
@@ -257,36 +308,83 @@ def main(db: str, draws: int) -> None:
         print(f"  done {en}", flush=True)
 
     def table(key: str, scale: float, fmt: str) -> pd.DataFrame:
-        return pd.DataFrame({ex: {en: fmt.format(scale * metric[key][(en, ex)]) for en in ENTRIES} for ex in EXITS})
+        return pd.DataFrame(
+            {ex: {en: fmt.format(scale * metric[key][(en, ex)]) for en in ENTRIES} for ex in EXITS}
+        )
 
     bst = curve_stats(bm, dates)
-    print(f"\nBASKET {100 * bst['cagr']:+.1f}% Sharpe {bst['sharpe']:.2f} maxDD {100 * bst['mdd']:.1f}% (Sharpe half A {sharpe(bm[: split + 1]):.2f}, half B {sharpe(bm[split:]):.2f})")
-    for title, key, scale, fmt in (("CAGR %", "cagr", 100, "{:+.1f}"), ("Sharpe", "sharpe", 1, "{:.2f}"), ("max drawdown %", "mdd", 100, "{:.0f}"), ("mean exposure %", "expo", 100, "{:.0f}")):
+    print(
+        f"\nBASKET {100 * bst['cagr']:+.1f}% Sharpe {bst['sharpe']:.2f} maxDD {100 * bst['mdd']:.1f}% (Sharpe half A {sharpe(bm[: split + 1]):.2f}, half B {sharpe(bm[split:]):.2f})"
+    )
+    for title, key, scale, fmt in (
+        ("CAGR %", "cagr", 100, "{:+.1f}"),
+        ("Sharpe", "sharpe", 1, "{:.2f}"),
+        ("max drawdown %", "mdd", 100, "{:.0f}"),
+        ("mean exposure %", "expo", 100, "{:.0f}"),
+    ):
         print(f"\n{title} (median over draws)")
         print(table(key, scale, fmt).to_string())
 
     def effect(key: str, by: str) -> pd.Series:
         if by == "entry":
-            return pd.Series({en: np.mean([metric[key][(en, ex)] - metric[key][("E7 RANDOM", ex)] for ex in EXITS]) for en in ENTRIES if en != "E7 RANDOM"})
-        return pd.Series({ex: np.mean([metric[key][(en, ex)] - metric[key][(en, "X5 TIME")] for en in ENTRIES]) for ex in EXITS if ex != "X5 TIME"})
+            return pd.Series(
+                {
+                    en: np.mean(
+                        [metric[key][(en, ex)] - metric[key][("E7 RANDOM", ex)] for ex in EXITS]
+                    )
+                    for en in ENTRIES
+                    if en != "E7 RANDOM"
+                }
+            )
+        return pd.Series(
+            {
+                ex: np.mean(
+                    [metric[key][(en, ex)] - metric[key][(en, "X5 TIME")] for en in ENTRIES]
+                )
+                for ex in EXITS
+                if ex != "X5 TIME"
+            }
+        )
 
     print("\nENTRY effect vs the RANDOM entry with the same exit (mean over the 6 exits)")
-    print(pd.DataFrame({"Sharpe": effect("sharpe", "entry"), "CAGR pts": 100 * effect("cagr", "entry")}).round(2).to_string())
-    print("\nEXIT effect vs the 20-session TIME exit with the same entry (mean over the 7 entries); exposure differs by exit, see the exposure table")
-    print(pd.DataFrame({"Sharpe": effect("sharpe", "exit"), "CAGR pts": 100 * effect("cagr", "exit")}).round(2).to_string())
+    print(
+        pd.DataFrame(
+            {"Sharpe": effect("sharpe", "entry"), "CAGR pts": 100 * effect("cagr", "entry")}
+        )
+        .round(2)
+        .to_string()
+    )
+    print(
+        "\nEXIT effect vs the 20-session TIME exit with the same entry (mean over the 7 entries); exposure differs by exit, see the exposure table"
+    )
+    print(
+        pd.DataFrame({"Sharpe": effect("sharpe", "exit"), "CAGR pts": 100 * effect("cagr", "exit")})
+        .round(2)
+        .to_string()
+    )
 
     a = pd.Series(metric["sh_a"])
     b = pd.Series(metric["sh_b"])
-    print(f"\nSPLIT-HALF: rank correlation of the 42 cells' Sharpe, half A vs half B = {a.rank().corr(b.rank()):.2f} (near 0 = noise, near 1 = stable)")
+    print(
+        f"\nSPLIT-HALF: rank correlation of the 42 cells' Sharpe, half A vs half B = {a.rank().corr(b.rank()):.2f} (near 0 = noise, near 1 = stable)"
+    )
     print(f"  median cell Sharpe: A {a.median():.2f}  B {b.median():.2f}")
     for k in a.sort_values(ascending=False).index[:3]:
-        print(f"  top-3 by A: {k[0]:12s} + {k[1]:10s} Sharpe A {a[k]:.2f} -> B {b[k]:.2f} | same exit with RANDOM entry B {metric['sh_b'][('E7 RANDOM', k[1])]:.2f} | basket B {sharpe(bm[split:]):.2f}")
+        print(
+            f"  top-3 by A: {k[0]:12s} + {k[1]:10s} Sharpe A {a[k]:.2f} -> B {b[k]:.2f} | same exit with RANDOM entry B {metric['sh_b'][('E7 RANDOM', k[1])]:.2f} | basket B {sharpe(bm[split:]):.2f}"
+        )
     z = NormalDist().inv_cdf(1 - 0.05 / 42 / 2)
-    print("\nBEST 5 CELLS over the whole period (by Sharpe), monthly excess vs the basket, 42-look 99.9% interval:")
+    print(
+        "\nBEST 5 CELLS over the whole period (by Sharpe), monthly excess vs the basket, 42-look 99.9% interval:"
+    )
     for k in pd.Series(metric["sharpe"]).sort_values(ascending=False).index[:5]:
         m, lo, hi, n = monthly_excess(curves[k], bm, dates, z)
-        print(f"  {k[0]:12s} + {k[1]:10s} CAGR {100 * metric['cagr'][k]:+5.1f}% Sharpe {metric['sharpe'][k]:.2f} maxDD {100 * metric['mdd'][k]:.0f}% exposure {100 * metric['expo'][k]:.0f}% | A {a[k]:.2f} B {b[k]:.2f} | excess {100 * m:+.2f}% [{100 * lo:+.2f},{100 * hi:+.2f}]")
-    print("\nread: one development period, 42 cells = 42 looks. Entry/exit effects are averages over the other dimension; the split-half table says whether picking the best cell in the first half works in the second.")
+        print(
+            f"  {k[0]:12s} + {k[1]:10s} CAGR {100 * metric['cagr'][k]:+5.1f}% Sharpe {metric['sharpe'][k]:.2f} maxDD {100 * metric['mdd'][k]:.0f}% exposure {100 * metric['expo'][k]:.0f}% | A {a[k]:.2f} B {b[k]:.2f} | excess {100 * m:+.2f}% [{100 * lo:+.2f},{100 * hi:+.2f}]"
+        )
+    print(
+        "\nread: one development period, 42 cells = 42 looks. Entry/exit effects are averages over the other dimension; the split-half table says whether picking the best cell in the first half works in the second."
+    )
 
 
 if __name__ == "__main__":

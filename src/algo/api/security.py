@@ -39,6 +39,7 @@ PUBLIC = frozenset(
         ("POST", "/api/auth/forgot"),
         ("POST", "/api/auth/accept-invite"),
         ("POST", "/api/auth/reset-password"),
+        ("POST", "/api/telegram/webhook"),  # Telegram calls it; checked by its own secret header
     }
 )
 ROUTE_PERMISSIONS = {
@@ -48,6 +49,9 @@ ROUTE_PERMISSIONS = {
     ("POST", "/api/auth/mfa/enrol"): SELF,
     ("POST", "/api/auth/mfa/confirm"): SELF,
     ("GET", "/api/auth/sessions"): SELF,
+    ("GET", "/api/telegram"): SELF,
+    ("POST", "/api/telegram/link"): SELF,
+    ("DELETE", "/api/telegram"): SELF,
     ("GET", "/api/dashboard/me"): SELF,
     ("GET", "/api/market/calendar"): "ops:read",
     ("POST", "/api/screener/run"): "research:read",
@@ -102,6 +106,12 @@ ROUTE_PERMISSIONS = {
     ("POST", "/api/studies/runs/{run_id}/cancel"): "strategy:own",
     ("POST", "/api/strategies/definitions/{strategy_id}/{version}/study"): "strategy:own",
     ("GET", "/api/strategies/definitions/{strategy_id}/{version}/signals"): "strategy:own",
+    ("POST", "/api/strategies/definitions/try"): "strategy:own",
+    ("POST", "/api/strategies/definitions/register"): "strategy:own",
+    ("POST", "/api/strategies/{config_id}/visibility"): "strategy:own",
+    ("POST", "/api/strategies/use-many"): "strategy:own",
+    ("POST", "/api/strategies/definitions/{strategy_id}/{version}/visibility"): "strategy:own",
+    ("POST", "/api/strategies/summary/trades"): "strategy:own",
     ("POST", "/api/strategies"): "strategy:own",
     ("GET", "/api/strategies/{config_id}/stage"): "strategy:own",
     ("POST", "/api/strategies/{config_id}/stage"): "strategy:own",

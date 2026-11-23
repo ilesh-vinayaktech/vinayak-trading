@@ -1,3 +1,4 @@
+# ruff: noqa: E731, E741
 # ruff: noqa: E501
 """Swing-start study (2026-11-20): can anything visible EARLY tell a stock about to swing up 30%+ from one that just wiggles? RESEARCH ONLY.
 
@@ -29,7 +30,9 @@ ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
-END = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())["holdout_start"]
+END = json.loads(
+    (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+)["holdout_start"]
 with psycopg.connect(a.db) as conn:
     rows = conn.execute(
         "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, high::float8, low::float8, close::float8, volume::float8"
@@ -37,7 +40,9 @@ with psycopg.connect(a.db) as conn:
     ).fetchall()  # fmt: skip
     print(describe(Costs(conn)))
 d = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
-O, H, L, C, V = (d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v"))  # noqa: E741
+O, H, L, C, V = (
+    d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v")
+)  # noqa: E741
 T, S = C.shape
 idx = pd.DatetimeIndex(C.index)
 YEAR = np.asarray(idx.year)
@@ -57,7 +62,10 @@ vol_x = V > 1.5 * V.rolling(50).mean()
 reclaim = (C > sma200) & (pc <= sma200.shift(1))
 rs_rise = (rs >= 0.60) & (rs - rs.shift(20) >= 0.20)
 SIGNALS = {
-    "A existing ride entry (as built)": (C > pc.rolling(20).max()) & up & (C >= 0.9 * hi252) & (rs >= 0.8),
+    "A existing ride entry (as built)": (C > pc.rolling(20).max())
+    & up
+    & (C >= 0.9 * hi252)
+    & (rs >= 0.8),
     "B 60d breakout": brk60,
     "C tight base + 60d breakout": tight & brk60,
     "D tight base + breakout + volume 1.5x": tight & brk60 & vol_x,
@@ -82,7 +90,9 @@ def outcomes():
         iu = np.where(up_hit.any(axis=1), up_hit.argmax(axis=1), WIN)
         idn = np.where(dn_hit.any(axis=1), dn_hit.argmax(axis=1), WIN)
         first = np.minimum(iu, idn)
-        px = w[np.arange(n), np.minimum(first, WIN - 1)]  # first == WIN (no barrier): the last close, which is index WIN-1
+        px = w[
+            np.arange(n), np.minimum(first, WIN - 1)
+        ]  # first == WIN (no barrier): the last close, which is index WIN-1
         valid[:n, s], hit[:n, s] = ok, (iu < idn) & ok
         pay[:n, s] = np.where(ok, px / np.where(ok, e, 1) - 1, 0)
     return valid, hit, pay
@@ -91,10 +101,18 @@ def outcomes():
 valid, hit, pay = outcomes()
 yrs = np.arange(2020, 2025)
 pool = valid & base.to_numpy() & (YEAR >= 2020)[:, None]
-print(f"panel {T} sessions x {S} stocks (to {idx[-1].date()}, holdout unread); label: +{UP - 1:.0%} before {DOWN - 1:.0%} on closes within {WIN} sessions; cost {100 * COST:.2f}%")
+print(
+    f"panel {T} sessions x {S} stocks (to {idx[-1].date()}, holdout unread); label: +{UP - 1:.0%} before {DOWN - 1:.0%} on closes within {WIN} sessions; cost {100 * COST:.2f}%"
+)
 uncond = {y: hit[pool & (YEAR == y)[:, None]].mean() for y in yrs}
-print(f"unconditional HIT rate (every liquid stock-day): {100 * hit[pool].mean():.1f}%  by year " + " ".join(f"{y}:{100 * uncond[y]:.0f}%" for y in yrs) + f"  mean payoff {100 * pay[pool].mean():+.2f}%")
-print(f"\n{'signal':<42}{'n':>6}{'HIT%':>6}{'lift':>6}{'mean net%':>10}{'median%':>8}  HIT%(n) by year 2020-24{'':<28}net% by year   VERDICT")
+print(
+    f"unconditional HIT rate (every liquid stock-day): {100 * hit[pool].mean():.1f}%  by year "
+    + " ".join(f"{y}:{100 * uncond[y]:.0f}%" for y in yrs)
+    + f"  mean payoff {100 * pay[pool].mean():+.2f}%"
+)
+print(
+    f"\n{'signal':<42}{'n':>6}{'HIT%':>6}{'lift':>6}{'mean net%':>10}{'median%':>8}  HIT%(n) by year 2020-24{'':<28}net% by year   VERDICT"
+)
 for name, sig in SIGNALS.items():
     m = sig.to_numpy() & pool
     picks = []
@@ -109,16 +127,23 @@ for name, sig in SIGNALS.items():
         continue
     t_, s_ = (np.array(v) for v in zip(*picks, strict=True))
     h, p, y = hit[t_, s_], pay[t_, s_] - COST, YEAR[t_]
-    by_h = {yy: (h[y == yy].mean() if (y == yy).any() else np.nan, int((y == yy).sum())) for yy in yrs}
+    by_h = {
+        yy: (h[y == yy].mean() if (y == yy).any() else np.nan, int((y == yy).sum())) for yy in yrs
+    }
     by_p = {yy: (p[y == yy].mean() if (y == yy).any() else np.nan) for yy in yrs}
     lift = h.mean() / hit[pool].mean()
     ok = (
-        len(h) >= 300 and h.mean() >= 0.40 and lift >= 1.5 and p.mean() >= 0.03
+        len(h) >= 300
+        and h.mean() >= 0.40
+        and lift >= 1.5
+        and p.mean() >= 0.03
         and sum(by_p[yy] > 0 for yy in yrs) >= 4
         and all(by_h[yy][0] > uncond[yy] for yy in yrs if by_h[yy][1] >= 30)
     )
     print(
         f"{name:<42}{len(h):>6}{100 * h.mean():>6.1f}{lift:>6.2f}{100 * p.mean():>10.2f}{100 * np.median(p):>8.1f}  "
-        + " ".join(f"{100 * by_h[yy][0]:>3.0f}({by_h[yy][1]})" for yy in yrs) + "  "
-        + " ".join(f"{100 * by_p[yy]:+.0f}" for yy in yrs) + f"   {'PASS' if ok else 'FAIL'}"
+        + " ".join(f"{100 * by_h[yy][0]:>3.0f}({by_h[yy][1]})" for yy in yrs)
+        + "  "
+        + " ".join(f"{100 * by_p[yy]:+.0f}" for yy in yrs)
+        + f"   {'PASS' if ok else 'FAIL'}"
     )

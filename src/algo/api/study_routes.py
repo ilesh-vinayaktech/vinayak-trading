@@ -58,7 +58,11 @@ def options(conn: WConn) -> dict[str, Any]:
         "strategies": [
             {"id": sid, "params": _params(params)}
             for sid, (_, params) in STRATEGIES.items()
-            if sid != "dsl"  # run from a registered definition by script, not picked in the form
+            if sid
+            not in (
+                "dsl",
+                "rise_tilt",
+            )  # a definition runs from its registration by script; the rise-odds basket reads stored ranks a study cannot replay: neither is picked in the form
         ],
         "segments": list(get_args(Segment)),
         "timeframes": ["1D"],

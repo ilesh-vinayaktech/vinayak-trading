@@ -29,8 +29,8 @@ const empty = {
   notes: { notes: [] },
 };
 const defs = [
-  { strategy_id: "ALPHA_RET_20D_H20", version: 1, description: "d", rebalance: "MONTHLY", max_positions: 20, plain: { when: "Once a month", summary: "Once a month: buy the 20% of stocks with the highest price change over the last month; sell when one falls into the 50% with the lowest.", buy: "Buy a stock when it is among the 20% of stocks with the highest price change over the last month.", sell: "Sell it when it falls into the 50% with the lowest.", size: "Hold at most 20 stocks, each the same size (never more than 10% of the money in one)." }, entry: "ret_20d TOP_PERCENT 20", exit: "ret_20d BOTTOM_PERCENT 50", created_by: "agent", created_at: "2026-11-16T10:00:00+00:00", experiment_id: 13, study_name: "ALPHA_RET_20D_H20 v1 2016-2022", study: "judged", trials_done: 9, verdict: false, earlier_verdict: null },
-  { strategy_id: "ALPHA_VOL_20D_H5", version: 1, description: "d", rebalance: "WEEKLY", max_positions: 20, plain: { when: "Once a month", summary: "Once a month: buy the 20% of stocks with the highest price change over the last month; sell when one falls into the 50% with the lowest.", buy: "Buy a stock when it is among the 20% of stocks with the highest price change over the last month.", sell: "Sell it when it falls into the 50% with the lowest.", size: "Hold at most 20 stocks, each the same size (never more than 10% of the money in one)." }, entry: "vol_20d BOTTOM_PERCENT 20", exit: "vol_20d TOP_PERCENT 50", created_by: "agent", created_at: "2026-11-16T10:00:00+00:00", experiment_id: null, study_name: null, study: "none", trials_done: 0, verdict: null, earlier_verdict: null },
+  { strategy_id: "ALPHA_RET_20D_H20", version: 1, description: "d", rebalance: "MONTHLY", max_positions: 20, plain: { when: "Once a month", summary: "Once a month: buy the 20% of stocks with the highest price change over the last month; sell when one falls into the 50% with the lowest.", buy: "Buy a stock when it is among the 20% of stocks with the highest price change over the last month.", sell: "Sell it when it falls into the 50% with the lowest.", size: "Hold at most 20 stocks, each the same size (never more than 10% of the money in one)." }, entry: "ret_20d TOP_PERCENT 20", exit: "ret_20d BOTTOM_PERCENT 50", created_by: "agent", created_at: "2026-11-16T10:00:00+00:00", experiment_id: 13, study_name: "ALPHA_RET_20D_H20 v1 2016-2022", study: "judged", trials_done: 9, verdict: false, earlier_verdict: null, hidden: false },
+  { strategy_id: "ALPHA_VOL_20D_H5", version: 1, description: "d", rebalance: "WEEKLY", max_positions: 20, plain: { when: "Once a month", summary: "Once a month: buy the 20% of stocks with the highest price change over the last month; sell when one falls into the 50% with the lowest.", buy: "Buy a stock when it is among the 20% of stocks with the highest price change over the last month.", sell: "Sell it when it falls into the 50% with the lowest.", size: "Hold at most 20 stocks, each the same size (never more than 10% of the money in one)." }, entry: "vol_20d BOTTOM_PERCENT 20", exit: "vol_20d TOP_PERCENT 50", created_by: "agent", created_at: "2026-11-16T10:00:00+00:00", experiment_id: null, study_name: null, study: "none", trials_done: 0, verdict: null, earlier_verdict: null, hidden: false },
 ];
 const seen: string[] = [];
 function backend(table: { overview: unknown; alpha: unknown; notes: unknown; progress?: unknown; funnel?: unknown; features?: unknown }) {
@@ -51,7 +51,7 @@ describe("Research intelligence", () => {
     backend({ overview, alpha, notes });
     mount();
     expect(await screen.findByText("Where the research stands")).toBeTruthy();
-    expect(screen.getByText("34 draft, 1 usable")).toBeTruthy();
+    expect(screen.getByText("37 draft, 1 usable")).toBeTruthy();
     expect(screen.getByText("Alpha tests ever run")).toBeTruthy();
     expect(screen.getByText("Degraded")).toBeTruthy();
     expect(screen.getByText(/DEGRADED: mean return/)).toBeTruthy();
@@ -191,7 +191,7 @@ describe("Research intelligence", () => {
     backend({ overview, alpha, notes });
     mount();
     const list = within(await screen.findByRole("list", { name: "Features" }));
-    expect(list.getAllByTestId(/^feature-/).length).toBe(35);
+    expect(list.getAllByTestId(/^feature-/).length).toBe(38);
     const good = within(list.getByTestId("feature-ret_5d"));
     expect(good.getByText("Usable")).toBeTruthy();
     expect(good.getByTestId("family").textContent).toBe("price");

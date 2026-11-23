@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Badge } from "@/components/status/Badge";
 import { api } from "@/lib/api/client";
 import type { Instrument } from "@/lib/schemas";
@@ -13,6 +13,7 @@ export function SymbolSearch({ current, onPick }: { current: string | null; onPi
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0); // the row the arrow keys are on; Enter picks it
   const root = useRef<HTMLDivElement>(null);
+  const inputId = useId(); // two searches can be on screen (header + chart)
   const search = useQuery({ queryKey: ["search", q], queryFn: () => api.searchInstruments(q), enabled: open && q.trim().length >= 1 });
 
   const rows = search.data ?? [];
@@ -52,10 +53,10 @@ export function SymbolSearch({ current, onPick }: { current: string | null; onPi
       </button>
       {open ? (
         <div className="absolute left-0 top-full z-50 mt-1 w-[26rem] max-w-[90vw] rounded-lg border border-line bg-white p-2 shadow-xl">
-          <label className="sr-only" htmlFor="q">
+          <label className="sr-only" htmlFor={inputId}>
             Symbol, ISIN or name
           </label>
-          <input id="q" autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} aria-activedescendant={rows[active] ? `symbol-match-${active}` : undefined} placeholder="Symbol, ISIN or name (RELIANCE, INE002A01018)" className="w-full rounded-md border border-line px-3 py-2 text-sm outline-none focus:border-blue-500" />
+          <input id={inputId} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} aria-activedescendant={rows[active] ? `symbol-match-${active}` : undefined} placeholder="Symbol, ISIN or name (RELIANCE, INE002A01018)" className="w-full rounded-md border border-line px-3 py-2 text-sm outline-none focus:border-blue-500" />
           {search.isLoading && q ? <p className="px-2 py-2 text-xs text-slate-500">Searching…</p> : null}
           {search.error ? <p className="px-2 py-2 text-xs text-red-700">The search failed. Is the API running?</p> : null}
           {search.data ? (

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import StrategiesPage from "@/app/strategies/page";
 import { Providers } from "@/app/providers";
@@ -103,6 +103,40 @@ describe("the strategies list", () => {
   });
 });
 
+describe("hiding and showing", () => {
+  const json = { ...S, config_id: "j1", name: "My JSON", strategy_id: "definition", params: {}, definition: { strategy_id: "TRY_X", version: 1, sha256: "abc", description: "Buy the strongest fifth." } };
+
+  it("hides a strategy that is not in use, marks it Hidden and takes away its Use button, and shows it again", async () => {
+    backend(ready([S], { "POST /api/strategies/c1/visibility": { ok: true } }));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Hide Cautious" }));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/c1/visibility", body: { hidden: true } }));
+    expect(await screen.findByText("Hidden: it is out of the chart dropdown and the paper-trading picker, and still saved.")).toBeInTheDocument();
+    cleanup();
+    backend(ready([{ ...S, hidden: true }], { "POST /api/strategies/c1/visibility": { ok: true } }));
+    mount();
+    expect((await screen.findAllByText("Hidden")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Use in my trading account" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show Cautious" }));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ body: { hidden: false } }));
+  });
+
+  it("cannot hide the strategy the account is running", async () => {
+    backend(ready([{ ...S, in_use: true }]));
+    mount();
+    await screen.findByText("Cautious");
+    expect(screen.queryByRole("button", { name: "Hide Cautious" })).not.toBeInTheDocument();
+  });
+
+  it("shows a registered JSON strategy with its rules and no Change button", async () => {
+    backend(ready([json]));
+    mount();
+    expect(await screen.findByText(/JSON strategy TRY_X v1 \(registered, not editable\): Buy the strongest fifth\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide My JSON" })).toBeInTheDocument();
+  });
+});
+
 describe("creating and changing", () => {
   it("creates a strategy from the chosen name, index, number of stocks, time frame and rules", async () => {
     backend(ready([], { "POST /api/strategies": { config_id: "new" } }));
@@ -139,6 +173,50 @@ describe("creating and changing", () => {
       }),
     );
     expect((posted()[0]?.body as { params: Record<string, number> }).params).not.toHaveProperty("trend_sma");
+  });
+
+  it("creates the frozen breakout strategy with 10 stocks and lets the number be changed to 20, with none of the other settings", async () => {
+    backend(ready([], { "POST /api/strategies": { config_id: "new" } }));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "New strategy" }));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Breakout" } });
+    fireEvent.change(screen.getByLabelText("Strategy"), { target: { value: "breakout_ride" } });
+    for (const gone of ["Buy when the 5-day RSI is below", "Only buy a stock within this % of its 1-year high", "After a sell signal, do not buy it again for (sessions)"]) expect(screen.queryByLabelText(gone)).not.toBeInTheDocument();
+    const slots = screen.getByLabelText("Most stocks held at once") as HTMLSelectElement;
+    expect([...slots.options].map((o) => o.value)).toEqual(["10", "20"]);
+    expect(slots.value).toBe("10"); // the primary setting
+    fireEvent.click(screen.getByRole("button", { name: "Create strategy" }));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ body: { name: "Breakout", strategy_id: "breakout_ride", params: { max_positions: 10 } } }));
+    expect(Object.keys((posted()[0]?.body as { params: Record<string, number> }).params)).toEqual(["max_positions"]);
+  });
+
+  it("creates the rise-odds basket with no settings of its own, and says what paper cash it needs", async () => {
+    backend(ready([], { "POST /api/strategies": { config_id: "new" } }));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "New strategy" }));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Rise basket" } });
+    fireEvent.change(screen.getByLabelText("Strategy"), { target: { value: "rise_tilt" } });
+    for (const gone of ["Most stocks held at once", "Buy when the 5-day RSI is below", "Only buy a stock within this % of its 1-year high"]) expect(screen.queryByLabelText(gone)).not.toBeInTheDocument();
+    expect(screen.getByText(/about Rs 20 lakh of paper cash/)).toBeInTheDocument();
+    expect(screen.getByText(/loses at double the trading cost/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create strategy" }));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ body: { name: "Rise basket", strategy_id: "rise_tilt", params: {} } }));
+  });
+
+  it("lists a saved rise-odds basket with its frozen rule in words", async () => {
+    backend(ready([{ ...S, name: "Rise basket", strategy_id: "rise_tilt", params: {}, universe: "nifty500", max_instruments: null }]));
+    mount();
+    expect(await screen.findByText(/Rise odds basket v1 \(frozen\): weekly, the stocks ranked 95 or more/)).toBeInTheDocument();
+  });
+
+  it("changes a saved breakout strategy from 10 to 20 stocks", async () => {
+    const saved = { ...S, name: "Breakout", strategy_id: "breakout_ride", params: { max_positions: 10 } };
+    backend(ready([saved], { "POST /api/strategies/c1": { ok: true } }));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.change(await screen.findByLabelText("Most stocks held at once"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save strategy" }));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/c1", body: { strategy_id: "breakout_ride", params: { max_positions: 20 } } }));
   });
 
   it("needs a name, refuses a nonsense number of stocks, and only offers the daily time frame", async () => {
@@ -255,7 +333,7 @@ describe("the stage of a strategy", () => {
 });
 
 describe("generated strategy definitions", () => {
-  const D = { strategy_id: "ALPHA_RET_20D_H20", version: 1, description: "d", rebalance: "MONTHLY", max_positions: 20, plain: { when: "Once a month", summary: "Once a month: buy the 20% of stocks with the highest price change over the last month; sell when one falls into the 50% with the lowest.", buy: "Buy a stock when it is among the 20% of stocks with the highest price change over the last month.", sell: "Sell it when it falls into the 50% with the lowest.", size: "Hold at most 20 stocks, each the same size (never more than 10% of the money in one)." }, entry: "ret_20d TOP_PERCENT 20", exit: "ret_20d BOTTOM_PERCENT 50", created_by: "agent", created_at: "2026-11-16T10:00:00+00:00", experiment_id: null, study_name: null, study: "none", trials_done: 0, verdict: null, earlier_verdict: null };
+  const D = { strategy_id: "ALPHA_RET_20D_H20", version: 1, description: "d", rebalance: "MONTHLY", max_positions: 20, plain: { when: "Once a month", summary: "Once a month: buy the 20% of stocks with the highest price change over the last month; sell when one falls into the 50% with the lowest.", buy: "Buy a stock when it is among the 20% of stocks with the highest price change over the last month.", sell: "Sell it when it falls into the 50% with the lowest.", size: "Hold at most 20 stocks, each the same size (never more than 10% of the money in one)." }, entry: "ret_20d TOP_PERCENT 20", exit: "ret_20d BOTTOM_PERCENT 50", created_by: "agent", created_at: "2026-11-16T10:00:00+00:00", experiment_id: null, study_name: null, study: "none", trials_done: 0, verdict: null, earlier_verdict: null, hidden: false };
 
   it("lists each definition and points at the pipeline page to run it: there is no run button here", async () => {
     backend(ready([], { "GET /api/intel/definitions": { definitions: [D] } }));
@@ -265,8 +343,19 @@ describe("generated strategy definitions", () => {
     expect(screen.getByText(/run them from the Strategy pipeline page/)).toBeInTheDocument();
   });
 
+  it("hides a definition from the list, and shows it again from the hidden ones", async () => {
+    const table: Record<string, unknown> = ready([], { "GET /api/intel/definitions": { definitions: [D] }, "POST /api/strategies/definitions/ALPHA_RET_20D_H20/1/visibility": { ok: true } });
+    backend(table);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Hide ALPHA_RET_20D_H20 v1" }));
+    table["GET /api/intel/definitions"] = { definitions: [{ ...D, hidden: true }] }; // what the server answers once it is hidden
+    await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/definitions/ALPHA_RET_20D_H20/1/visibility", body: { hidden: true } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show hidden (1)" }));
+    expect(await screen.findByRole("button", { name: "Show ALPHA_RET_20D_H20 v1" })).toBeInTheDocument();
+  });
+
   it("links an existing study", async () => {
-    backend(ready([], { "GET /api/intel/definitions": { definitions: [{ ...D, experiment_id: 13, study_name: "ALPHA_RET_20D_H20 v1 2016-2022", study: "judged", trials_done: 9, verdict: false, earlier_verdict: null }, { ...D, strategy_id: "ALPHA_VOL_20D_H5", experiment_id: 14, study: "running" }] } }));
+    backend(ready([], { "GET /api/intel/definitions": { definitions: [{ ...D, experiment_id: 13, study_name: "ALPHA_RET_20D_H20 v1 2016-2022", study: "judged", trials_done: 9, verdict: false, earlier_verdict: null, hidden: false }, { ...D, strategy_id: "ALPHA_VOL_20D_H5", experiment_id: 14, study: "running" }] } }));
     mount();
     const links = await screen.findAllByRole("link", { name: "Open study" });
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/research/studies/13", "/research/studies/14"]);

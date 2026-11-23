@@ -1,3 +1,4 @@
+# ruff: noqa: E731, E741
 # ruff: noqa: E501, E741
 """Portfolio mix study (2026-11-20): can momentum selection + a trend exit + exposure management give a diversified, capital-efficient portfolio with acceptable drawdown? RESEARCH ONLY. FROZEN BEFORE THE FIRST RUN.
 
@@ -36,7 +37,9 @@ def market_masks(breadth: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return breadth >= MARKET_IN, breadth < MARKET_OUT
 
 
-def efficiency(eq: np.ndarray, expo: np.ndarray, dates: np.ndarray, turnover: float) -> dict[str, float]:
+def efficiency(
+    eq: np.ndarray, expo: np.ndarray, dates: np.ndarray, turnover: float
+) -> dict[str, float]:
     mean_expo = float(np.nanmean(expo))
     return {
         "exposure": mean_expo,
@@ -57,19 +60,35 @@ def selftest() -> None:
     breadth[150] = 45.0  # between the two limits at a rebalance: no new buys
     breadth[250] = np.nan
     may_buy, must_sell = market_masks(breadth)
-    assert may_buy[0] and not may_buy[150] and not may_buy[250] and must_sell[125] and not must_sell[250]
+    assert (
+        may_buy[0]
+        and not may_buy[150]
+        and not may_buy[250]
+        and must_sell[125]
+        and not must_sell[250]
+    )
     below = np.zeros((T, S), bool) | must_sell[:, None]
     tr = held_trades(score, elig & may_buy[:, None], o, rebal, 1, "dma100", below=below)
-    assert tr["xo"][(tr["t"] == 50) & (tr["j"] == 0)][0] == 121, "everything is sold at the open after breadth first falls under the limit"
-    assert not np.isin(tr["t"], [150, 250]).any(), "no entry when breadth is between the limits or unknown"
+    assert tr["xo"][(tr["t"] == 50) & (tr["j"] == 0)][0] == 121, (
+        "everything is sold at the open after breadth first falls under the limit"
+    )
+    assert not np.isin(tr["t"], [150, 250]).any(), (
+        "no entry when breadth is between the limits or unknown"
+    )
     assert (tr["t"] == 200).any(), "buying resumes once breadth is back above the entry limit"
     # capital efficiency arithmetic: a curve rising 1 -> 2 while invested half the time
     dates = pd.bdate_range("2020-01-01", periods=600).values.astype("datetime64[D]")
     eq = np.linspace(1, 2, 600)
     expo = np.r_[np.full(300, 1.0), np.zeros(300)]
     ef = efficiency(eq, expo, dates, 0.0)
-    assert abs(ef["per_exposure"] - curve_stats(eq, dates)["cagr"] / 0.5) < 1e-12 and ef["under20"] == 0.5 and ef["cash"] == 0.5
-    print("selftest ok: market rule masks, forced exit, no entry between the limits or on unknown breadth, re-entry, capital-efficiency arithmetic")
+    assert (
+        abs(ef["per_exposure"] - curve_stats(eq, dates)["cagr"] / 0.5) < 1e-12
+        and ef["under20"] == 0.5
+        and ef["cash"] == 0.5
+    )
+    print(
+        "selftest ok: market rule masks, forced exit, no entry between the limits or on unknown breadth, re-entry, capital-efficiency arithmetic"
+    )
 
 
 def main(db: str) -> None:
@@ -85,7 +104,10 @@ def main(db: str) -> None:
             f" FROM {BARS} WHERE source='kite' AND ts >= '2018-06-01' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC",
             (END,),
         ).fetchall()
-        acts = conn.execute("SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s", (END,)).fetchall()
+        acts = conn.execute(
+            "SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s",
+            (END,),
+        ).fetchall()
         costs = Costs(conn)
     d = pd.DataFrame(rows, columns=["iid", "d", "o", "c", "v"])
     d["d"] = pd.to_datetime(d["d"])
@@ -101,27 +123,42 @@ def main(db: str) -> None:
     r0 = int(np.searchsorted(idx, np.datetime64(FIRST)))
     dates = idx[r0:]
     assert idx[-1] < np.datetime64(END), "holdout must not be read"
-    print(f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}; signals from {idx[r0]}; {sc.describe(costs)}")
+    print(
+        f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}; signals from {idx[r0]}; {sc.describe(costs)}"
+    )
 
     bm = np.full(T, np.nan)  # monthly-rebalanced equal-weight basket of the liquid stocks
     pm, last_m, lvl = pd.DatetimeIndex(idx).to_period("M"), None, 1.0
     for r in range(r0, T):
         if pm[r] != last_m:
-            mem, base, last_m, lvl0 = liquid[r - 1] & np.isfinite(cff[r - 1]), cff[r - 1], pm[r], lvl
+            mem, base, last_m, lvl0 = (
+                liquid[r - 1] & np.isfinite(cff[r - 1]),
+                cff[r - 1],
+                pm[r],
+                lvl,
+            )
         bm[r] = lvl = lvl0 * np.nanmean(cff[r, mem] / base[mem])
     bm = bm[r0:] / bm[r0]
     z = NormalDist().inv_cdf(1 - 0.05 / 12 / 2)
 
     fl = lambda a: np.where(np.isfinite(a) & (a > 0), a, 1.0)  # noqa: E731
 
-    def run(tr: dict[str, np.ndarray], n_slots: int, capital: float, rank: np.ndarray | None = None) -> dict:
+    def run(
+        tr: dict[str, np.ndarray], n_slots: int, capital: float, rank: np.ndarray | None = None
+    ) -> dict:
         tr = dict(tr)
         sc.ORDER_VALUE = sc.Decimal(capital / n_slots)
-        slip = lambda t: np.minimum(5 + 500 * float(sc.ORDER_VALUE) / np.maximum(t, 1.0), 1000) / 1e4  # noqa: E731
+        slip = lambda t: (
+            np.minimum(5 + 500 * float(sc.ORDER_VALUE) / np.maximum(t, 1.0), 1000) / 1e4
+        )  # noqa: E731
         costs._cache.clear()
         xo_ = np.minimum(tr["xo"], T - 1)
-        tr["ec"] = np.array([costs.charges(pd.Timestamp(idx[a]).date(), "BUY") for a in tr["eo"]]) + slip(fl(o[tr["eo"], tr["j"]] * v[tr["eo"], tr["j"]]))
-        tr["xc"] = np.array([costs.charges(pd.Timestamp(idx[a]).date(), "SELL") for a in xo_]) + slip(fl(o[xo_, tr["j"]] * v[xo_, tr["j"]]))
+        tr["ec"] = np.array(
+            [costs.charges(pd.Timestamp(idx[a]).date(), "BUY") for a in tr["eo"]]
+        ) + slip(fl(o[tr["eo"], tr["j"]] * v[tr["eo"], tr["j"]]))
+        tr["xc"] = np.array(
+            [costs.charges(pd.Timestamp(idx[a]).date(), "SELL") for a in xo_]
+        ) + slip(fl(o[xo_, tr["j"]] * v[xo_, tr["j"]]))
         if rank is not None:
             tr["rank"] = rank
         res = simulate(o, cff, tr, n_slots, r0, capital)
@@ -141,7 +178,9 @@ def main(db: str) -> None:
     mrows = month_end_rows(idx, r0)
     below = (C < C.rolling(100, min_periods=80).mean()).to_numpy()
     above200 = ((C > C.rolling(200, min_periods=150).mean()).to_numpy()) & liquid
-    breadth = np.where(liquid.sum(1) > 0, 100 * above200.sum(1) / np.maximum(liquid.sum(1), 1), np.nan)
+    breadth = np.where(
+        liquid.sum(1) > 0, 100 * above200.sum(1) / np.maximum(liquid.sum(1), 1), np.nan
+    )
     may_buy, must_sell = market_masks(breadth)
 
     print("\nBASKET (equal weight liquid, monthly)")
@@ -150,9 +189,23 @@ def main(db: str) -> None:
     p1 = run(held_trades(score, liquid, o, mrows, 20, "dma100", below=below), 20, CAPITAL)
     show("P1", p1["eq"], p1["expo"], p1["traded"])
     print("\nP2 P1 + MARKET BREADTH RULE (buy only at >= 50% above 200d, sell all under 40%)")
-    p2 = run(held_trades(score, liquid & may_buy[:, None], o, mrows, 20, "dma100", below=below | must_sell[:, None]), 20, CAPITAL)
+    p2 = run(
+        held_trades(
+            score,
+            liquid & may_buy[:, None],
+            o,
+            mrows,
+            20,
+            "dma100",
+            below=below | must_sell[:, None],
+        ),
+        20,
+        CAPITAL,
+    )
     show("P2", p2["eq"], p2["expo"], p2["traded"])
-    print(f"  market rule: 'buy allowed' on {100 * np.nanmean(may_buy[r0:]):.0f}% of days, 'sell all' on {100 * np.nanmean(must_sell[r0:]):.0f}% of days")
+    print(
+        f"  market rule: 'buy allowed' on {100 * np.nanmean(may_buy[r0:]):.0f}% of days, 'sell all' on {100 * np.nanmean(must_sell[r0:]):.0f}% of days"
+    )
     print("\nP3 50/50 MIX (P1 sleeve + EMA/MACD/RSI sleeve)")
     sig, nxt_dn = signals(C)
     e = sig["within 2"] & liquid
@@ -163,7 +216,9 @@ def main(db: str) -> None:
     cc = run(tr, 10, CAPITAL / 2, rank=turn_rank)
     eq = b["eq"] + cc["eq"]
     show("P3", eq, (b["expo"] * b["eq"] + cc["expo"] * cc["eq"]) / eq, b["traded"] + cc["traded"])
-    print("\nread: one development period, three frozen portfolios. A lower CAGR with a smaller drawdown and a higher CAGR per unit of exposure is the capital-efficiency case; the proof is forward paper trading, not this table.")
+    print(
+        "\nread: one development period, three frozen portfolios. A lower CAGR with a smaller drawdown and a higher CAGR per unit of exposure is the capital-efficiency case; the proof is forward paper trading, not this table."
+    )
 
 
 if __name__ == "__main__":

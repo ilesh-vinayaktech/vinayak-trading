@@ -202,6 +202,20 @@ describe("app shell", () => {
 describe("account security page", () => {
   const session = (id: string, current: boolean) => ({ session_id: id, created_at: "2026-11-11T10:00:00Z", last_seen_at: "2026-11-11T10:05:00Z", expires_at: "2026-11-11T22:00:00Z", ip: "203.0.113.7", user_agent: "Firefox", current });
 
+  it("connects Telegram only when the server has a bot, and can disconnect", async () => {
+    document.cookie = "csrf=t";
+    backend({ "GET /api/auth/me": { user: user() }, "GET /api/auth/sessions": { sessions: [] }, "GET /api/telegram": { enabled: false, linked: false } });
+    const { unmount } = mount(<AccountSecurity />);
+    await screen.findByLabelText("Current password");
+    expect(screen.queryByText("Telegram alerts")).toBeNull();
+    unmount();
+    const calls = backend({ "GET /api/auth/me": { user: user() }, "GET /api/auth/sessions": { sessions: [] }, "GET /api/telegram": { enabled: true, linked: true }, "DELETE /api/telegram": { linked: false } });
+    mount(<AccountSecurity />);
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/telegram")).toBe(true));
+  });
+
   it("changes the password, refusing a mismatch before it is sent", async () => {
     document.cookie = "csrf=t";
     const calls = backend({ "GET /api/auth/me": { user: user() }, "GET /api/auth/sessions": { sessions: [] }, "POST /api/auth/password": { ok: true } });

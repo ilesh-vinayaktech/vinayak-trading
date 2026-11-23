@@ -41,7 +41,7 @@ def open_account(conn, user):
     )
 
 
-def test_a_config_is_saved_listed_and_read_back_for_its_owner_only(env):
+def test_a_config_is_saved_listed_and_read_back_by_every_login(env):
     conn, jane, bob = env
     cid = make(conn, jane)
     got = configs.get(conn, jane, cid)
@@ -49,8 +49,8 @@ def test_a_config_is_saved_listed_and_read_back_for_its_owner_only(env):
     assert (got["universe"], got["max_instruments"], got["timeframe"]) == ("nifty100", 50, "1D")
     assert got["params"] == {"entry_rsi": 30} and got["in_use"] is False
     assert [c["config_id"] for c in configs.list_for(conn, jane)] == [cid]
-    assert configs.list_for(conn, bob) == []
-    assert configs.get(conn, bob, cid) is None and configs.get(conn, jane, uuid4()) is None
+    assert [c["config_id"] for c in configs.list_for(conn, bob)] == [cid]  # saved strategies are shared by every login
+    assert configs.get(conn, bob, cid)["name"] == "Cautious" and configs.get(conn, jane, uuid4()) is None
 
 
 def test_names_are_unique_per_owner_and_settings_are_checked(env):
@@ -94,17 +94,17 @@ def test_saving_a_config_changes_the_accounts_that_use_it(env):
         configs.update(conn, jane, cid, name="Other", **S)
     assert configs.get(conn, jane, cid)["name"] == "Bolder"
     with pytest.raises(configs.ConfigError, match="no such"):
-        configs.update(conn, bob, cid, name="Mine", **S)
+        configs.update(conn, bob, uuid4(), name="Mine", **S)
 
 
-def test_using_a_config_needs_an_account_and_your_own_config(env):
+def test_using_a_config_needs_an_account_and_may_be_anyones_config(env):
     conn, jane, bob = env
     cid = make(conn, jane)
     with pytest.raises(configs.ConfigError, match="no paper account"):
         configs.use(conn, jane, cid)
     open_account(conn, bob)
-    with pytest.raises(configs.ConfigError, match="no such"):
-        configs.use(conn, bob, cid)  # not bob's
+    configs.use(conn, bob, cid)  # saved by jane, used by bob: strategies are shared
+    assert configs.get(conn, bob, cid)["in_use"] is True
 
 
 def test_a_config_in_use_cannot_be_deleted_and_an_unused_one_can(env):
@@ -115,6 +115,6 @@ def test_a_config_in_use_cannot_be_deleted_and_an_unused_one_can(env):
     with pytest.raises(configs.ConfigError, match="in use"):
         configs.delete(conn, jane, used)
     with pytest.raises(configs.ConfigError, match="no such"):
-        configs.delete(conn, bob, spare)
+        configs.delete(conn, bob, uuid4())
     configs.delete(conn, jane, spare)
     assert [c["config_id"] for c in configs.list_for(conn, jane)] == [used]

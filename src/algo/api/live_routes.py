@@ -206,6 +206,9 @@ def live(
             "state": feed["state"] if feed else None,
             "last_tick_at": last_tick.isoformat() if last_tick else None,
         },
+        "depth": q["depth"]
+        if q and on
+        else None,  # the order book only while it is real; a stale book would mislead a trade
         "session_date": q["updated_at"].astimezone(IST).date().isoformat() if q else None,
         "quote": None
         if q is None

@@ -98,3 +98,94 @@ def test_a_sell_with_no_buy_before_it_and_a_second_buy_after_a_sell_are_handled(
     assert out[0] is None  # a replay that starts holding: no entry to price
     assert out[1] is out[2] and out[1]["status"] == "closed"
     assert out[3]["status"] == "open" and out[3] is not out[1]
+
+
+def test_totals_count_buys_sells_and_add_up_the_priced_round_trips_once_each():
+    from algo.strategies.trade_summary import rows_from_marks, totals
+
+    s = [
+        (D0 + timedelta(days=i), D(o), D(c))
+        for i, (o, c) in enumerate(
+            [(100, 100), (100, 101), (110, 110), (110, 111), (90, 90), (95, 95)]
+        )
+    ]
+    rows = rows_from_marks(s, {s[0][0]: "BUY", s[2][0]: "SELL", s[3][0]: "BUY"})
+    assert [r.fill_price for r in rows[:4]] == [
+        D(100),
+        None,
+        D(110),
+        D(90),
+    ]  # next session's open; a mark's fill is the following day
+    t = totals(rows, summarize(rows, cost))
+    assert (t["buys"], t["sells"], t["closed"], t["open"], t["wins"], t["losses"]) == (
+        2,
+        1,
+        1,
+        1,
+        1,
+        0,
+    )
+    first, second = t["trades"]
+    assert [(x["buy_day"], x["sell_day"]) for x in t["trades"]] == [
+        (str(s[0][0]), str(s[2][0])),
+        (str(s[3][0]), None),
+    ]  # the days the strategy called them, to attach its reasons
+    assert (
+        first["status"] == "closed"
+        and first["gross"] == "1000.00"
+        and second["status"] == "open"
+        and second["gross"] == "500.00"
+    )  # open: bought 90, marked at the last close 95
+    assert D(t["net"]) == D(first["net"]) + D(second["net"]) and D(t["gross"]) == D("1500.00")
+
+
+def test_a_trade_with_no_cost_schedule_is_left_out_of_the_money_totals_and_a_last_bar_buy_is_pending():
+    from algo.strategies.trade_summary import rows_from_marks, totals
+
+    s = [(D0 + timedelta(days=i), D(100), D(100)) for i in range(3)]
+    rows = rows_from_marks(s, {s[0][0]: "BUY", s[1][0]: "SELL", s[2][0]: "BUY"})
+    t = totals(rows, summarize(rows, lambda *a: None))
+    assert (t["unpriced"], t["pending_entry"], t["net"], t["cost"], t["gross"], t["closed"]) == (
+        1,
+        1,
+        None,
+        None,
+        "0.00",
+        1,
+    )  # money totals are withheld, not shown as zero
+
+
+def test_performance_follows_the_trade_day_by_day_and_sets_it_beside_buy_and_hold():
+    from algo.strategies.trade_summary import performance, rows_from_marks, unique_trades
+
+    closes = [100, 110, 120, 90, 100, 100]
+    s = [
+        (D0 + timedelta(days=i), D(c), D(c)) for i, c in enumerate(closes)
+    ]  # open == close, so fills are easy to work out
+    rows = rows_from_marks(
+        s, {s[0][0]: "BUY", s[2][0]: "SELL"}
+    )  # buys at day1's open 110, sells at day3's open 90
+    p = performance(s, unique_trades(summarize(rows, lambda *a: D(0))), {s[0][0]: "BULL"})
+    assert p["capital"] == "10000.00" and p["costs_included"] and p["sessions"] == 6
+    st, bh = p["strategy"], p["buy_hold"]
+    assert (
+        st["total_return_pct"] == "-20.10"
+    )  # 100 shares: day1 0 (bought at its open 110), day2 +1000, day3 the gap down to the 90 open -3000, minus 10 slippage
+    assert st["cost_pct_of_capital"] == "0.10"
+    assert (
+        st["exposure_pct"] == "33.33" and st["trades_per_year"] is None and st["cagr_pct"] is None
+    )  # held days 1-2 of 6; under a year: no CAGR
+    assert bh["total_return_pct"] == "0.00" and bh["exposure_pct"] == "100.00"
+    assert [(y["year"], y["trades"]) for y in p["by_year"]] == [(2025, 1)]
+    assert p["by_regime"][0]["regime"] == "BULL" and p["by_regime"][1]["regime"] == "UNKNOWN"
+    assert sum(r["sessions"] for r in p["by_regime"]) == 6
+
+
+def test_performance_with_an_unpriced_trade_withholds_the_cost_and_a_short_series_has_none():
+    from algo.strategies.trade_summary import performance, rows_from_marks, unique_trades
+
+    s = [(D0 + timedelta(days=i), D(100), D(100)) for i in range(4)]
+    rows = rows_from_marks(s, {s[0][0]: "BUY", s[1][0]: "SELL"})
+    p = performance(s, unique_trades(summarize(rows, lambda *a: None)), {})
+    assert p["costs_included"] is False and p["strategy"]["cost_pct_of_capital"] is None
+    assert performance(s[:1], [], {}) is None

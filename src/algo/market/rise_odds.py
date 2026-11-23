@@ -12,7 +12,11 @@ costs, a hit rate near 56%, never 70 to 80%: this ranks stocks, it does not prom
 Walk-forward, always: a model is trained on rows that ended at least 2 x horizon + 10 days before its `train_end` (so no training window overlaps what it scores) and scores only days
 from `train_end` on. The nightly run scores new days with the newest model allowed to score each, and trains a new one about every six weeks; `backfill` makes the history the same
 way, one model per year, so a past score is what the model would really have said then. Prices here are float32 (a score is a rank, not money). Nothing here reads the system
-clock: `now` is passed in."""
+clock: `now` is passed in.
+
+Prices are the Kite adjusted daily bars (delivery from the NSE bhavcopy, rescaled to Kite's volume), as in algo.market.momentum_signal: scripts/study_rise_odds_upgrade.py (2026-11-22, dev data
+2022-24, three walk-forward folds) found them better than the NSE raw bars plus a split mask the model used before (rank IC +0.0106, t 4.7 over 36 months; AUC 0.534 against 0.528). Only stocks
+Kite carries are in the panel, so a model trained here has not seen delisted names."""
 
 from __future__ import annotations
 
@@ -72,10 +76,23 @@ class Outcome:
 # --- the data ---------------------------------------------------------------------------------------------------------------
 
 
+# Kite's adjustment of a few schemes of arrangement is wrong: an instrument's history before its last unexplained one-day jump (more than 4x or under 0.25x) is dropped (as in algo.market.momentum_signal).
+_GUARD = (
+    "LEFT JOIN (SELECT instrument_id, max(ts) AS jts FROM (SELECT instrument_id, ts, close / NULLIF(lag(close) OVER (PARTITION BY instrument_id ORDER BY ts), 0) AS r FROM bar_1d WHERE source='kite') t"
+    " WHERE r > 4 OR r < 0.25 GROUP BY instrument_id) lj ON lj.instrument_id = k.instrument_id"
+)
+
+
 def load_panel(conn: psycopg.Connection, first: date, last: date) -> Panel:
+    """Kite adjusted bars; the delivery of the same day comes from the NSE bhavcopy, rescaled to the Kite (adjusted) volume so that delivery / volume is still the delivery share."""
     rows = conn.execute(
-        "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, high::float8, low::float8, close::float8, volume::float8, delivery_qty::float8"
-        " FROM bar_1d WHERE source='nse' AND series='EQ' AND ts >= %s::date AND ts < %s::date + 1 ORDER BY instrument_id, ts, dataset_version DESC",
+        "SELECT DISTINCT ON (k.instrument_id, k.ts) k.instrument_id, (k.ts AT TIME ZONE 'Asia/Kolkata')::date, k.high::float8, k.low::float8, k.close::float8, k.volume::float8,"
+        " (n.delivery_qty * k.volume / NULLIF(n.volume, 0))::float8 FROM bar_1d k"
+        " LEFT JOIN bar_1d n ON n.instrument_id = k.instrument_id AND n.ts = k.ts AND n.source = 'nse' AND n.series = 'EQ' "
+        + _GUARD
+        + " WHERE k.source='kite' AND (lj.jts IS NULL OR k.ts >= lj.jts) AND k.ts >= %s::date AND k.ts < %s::date + 1"
+        " AND k.instrument_id IN (SELECT DISTINCT instrument_id FROM bar_1d WHERE source='nse' AND series='EQ')"
+        " ORDER BY k.instrument_id, k.ts, k.dataset_version DESC",
         (first, last),
     ).fetchall()
     df = pd.DataFrame(rows, columns=["iid", "d", "h", "l", "c", "v", "dq"])
@@ -87,12 +104,8 @@ def load_panel(conn: psycopg.Connection, first: date, last: date) -> Panel:
 
 
 def load_splits(conn: psycopg.Connection) -> list[tuple[int, date]]:
-    return [
-        (int(i), d)
-        for i, d in conn.execute(
-            "SELECT instrument_id, ex_date FROM corporate_action WHERE kind IN ('split','bonus') AND status='ok'"
-        )
-    ]
+    """Splits and bonuses to mask around: none, Kite's prices are already adjusted for them (the study that chose Kite bars ran without a mask)."""
+    return []
 
 
 # --- features and labels --------------------------------------------------------------------------------------------------------
@@ -360,8 +373,10 @@ def store_scores(
 
 
 def _latest_bar_day(conn: psycopg.Connection) -> date | None:
+    """The newest day that has both the Kite prices and the NSE delivery: a day scored before its bhavcopy is in would have no delivery features."""
     row = conn.execute(
-        "SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM bar_1d WHERE source='nse' AND series='EQ'"
+        "SELECT least((SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM bar_1d WHERE source='kite'),"
+        " (SELECT max((ts AT TIME ZONE 'Asia/Kolkata')::date) FROM bar_1d WHERE source='nse' AND series='EQ'))"
     ).fetchone()
     return None if row is None else row[0]
 

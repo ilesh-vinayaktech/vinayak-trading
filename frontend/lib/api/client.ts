@@ -41,6 +41,8 @@ import {
   holdSignalSchema,
   holdSignalLatestSchema,
   holdSignalTodaySchema,
+  momentumSignalSchema,
+  riseTiltSchema,
   rankSignalSchema,
   rankSignalTodaySchema,
   stockScoreSchema,
@@ -55,6 +57,8 @@ import {
   paperRunsSchema,
   paperSummarySchema,
   liveSchema,
+  telegramSchema,
+  telegramLinkSchema,
   studiesSchema,
   studyResultsSchema,
   studyVerdictSchema,
@@ -64,6 +68,8 @@ import {
   familyCreatedSchema,
   studySchema,
   signalsSchema,
+  tradeSummarySchema,
+  strategyRegisteredSchema,
   stageHistorySchema,
   strategiesSchema,
   strategyCreatedSchema,
@@ -204,7 +210,7 @@ export async function post(path: string, body: unknown, fetcher: typeof fetch = 
 
 export type { StudySpec } from "@/lib/schemas";
 import type { StudySpec, SwitchAction } from "@/lib/schemas";
-export type StrategyBody = { name: string; strategy_id?: "trend_pullback" | "trend_ride"; universe: string; max_instruments: number | null; timeframe: string; params: Record<string, number>; screen?: { conditions: { field: string; op: string; value?: unknown }[]; match: string; sort: string; descending: boolean; segments: string[] } };
+export type StrategyBody = { name: string; strategy_id?: "trend_pullback" | "trend_ride" | "breakout_ride" | "rise_tilt"; universe: string; max_instruments: number | null; timeframe: string; params: Record<string, number>; screen?: { conditions: { field: string; op: string; value?: unknown }[]; match: string; sort: string; descending: boolean; segments: string[] } };
 
 // the paper account is the default and its requests carry no mode, so they are exactly what they always were
 const modeParam = (mode: Venue): Record<string, string> => (mode === "live" ? { mode } : {});
@@ -217,6 +223,9 @@ export const api = {
   changePassword: (current: string, next: string) => send("POST", "/api/auth/password", { current, new: next }, okSchema),
   mfaEnrol: () => send("POST", "/api/auth/mfa/enrol", undefined, mfaEnrolSchema),
   mfaConfirm: (code: string) => send("POST", "/api/auth/mfa/confirm", { code }, recoverySchema),
+  telegram: () => get("/api/telegram", telegramSchema),
+  telegramLink: () => send("POST", "/api/telegram/link", undefined, telegramLinkSchema),
+  telegramUnlink: () => send("DELETE", "/api/telegram", undefined, telegramSchema.pick({ linked: true })),
   mySessions: () => get("/api/auth/sessions", sessionListSchema),
   endSession: (id: string) => send("DELETE", `/api/auth/sessions/${encodeURIComponent(id)}`, undefined, okSchema),
   forgotPassword: (email: string) => send("POST", "/api/auth/forgot", { email }, okSchema),
@@ -264,6 +273,8 @@ export const api = {
   marketHoldSignal: (symbol: string) => get(`/api/market/hold-signal?symbol=${encodeURIComponent(symbol)}`, holdSignalSchema),
   marketHoldLatest: (ids: number[]) => get(`/api/market/hold-signal/latest?ids=${ids.join(",")}`, holdSignalLatestSchema),
   marketHoldToday: (limit = 20) => get(`/api/market/hold-signal/today?limit=${limit}`, holdSignalTodaySchema),
+  marketMomentumSignal: (symbol: string) => get(`/api/market/momentum-signal?symbol=${encodeURIComponent(symbol)}`, momentumSignalSchema),
+  marketRiseTilt: (symbol: string) => get(`/api/market/rise-tilt?symbol=${encodeURIComponent(symbol)}`, riseTiltSchema),
   marketRankSignal: (symbol: string) => get(`/api/market/rank-signal?symbol=${encodeURIComponent(symbol)}`, rankSignalSchema),
   marketRankToday: (limit = 20) => get(`/api/market/rank-signal/today?limit=${limit}`, rankSignalTodaySchema),
   liveQuotes: (ids: number[]) => get("/api/live/quotes", liveQuotesSchema, { ids: ids.join(",") }),
@@ -317,6 +328,12 @@ export const api = {
   live: (id: number, timeframe: string, adjust: string) => get(`/api/live/${id}`, liveSchema, { timeframe, adjust }),
   strategySignals: (id: string, p: { instrument_id: number; start: string; end: string; holding: boolean }) => get(`/api/strategies/${encodeURIComponent(id)}/signals`, signalsSchema, { ...p, holding: p.holding ? "true" : "false" }),
   builtinSignals: (strategyId: string, p: { instrument_id: number; start: string; end: string; cooldown: number; near_high: number }) => get(`/api/strategies/builtin/${encodeURIComponent(strategyId)}/signals`, signalsSchema, p),
+  tryDefinition: (p: { definition: unknown; instrument_id: number; start: string; end: string }) => send("POST", "/api/strategies/definitions/try", p, signalsSchema),
+  registerDefinition: (p: { definition: unknown; name?: string; reason: string }) => send("POST", "/api/strategies/definitions/register", p, strategyRegisteredSchema),
+  useStrategies: (ids: string[], mode: Venue = "paper") => send("POST", `/api/strategies/use-many${modeQuery(mode)}`, { config_ids: ids }, okSchema),
+  setDefinitionHidden: (strategyId: string, version: number, hidden: boolean) => send("POST", `/api/strategies/definitions/${encodeURIComponent(strategyId)}/${version}/visibility`, { hidden }, okSchema),
+  setStrategyHidden: (id: string, hidden: boolean) => send("POST", `/api/strategies/${id}/visibility`, { hidden }, okSchema),
+  tradeSummary: (p: { instrument_id: number; start: string; end: string; marks: { day: string; action: "BUY" | "SELL" }[] }) => send("POST", "/api/strategies/summary/trades", p, tradeSummarySchema),
   definitionSignals: (strategyId: string, version: number, p: { instrument_id: number; start: string; end: string }) => get(`/api/strategies/definitions/${encodeURIComponent(strategyId)}/${version}/signals`, signalsSchema, p),
   deleteStrategy: (id: string) => send("POST", `/api/strategies/${encodeURIComponent(id)}/delete`, undefined, okSchema),
   myDashboard: () => get("/api/dashboard/me", myDashboardSchema),

@@ -132,6 +132,16 @@ Common rules, stated in every manifest:
 - Version history:
   - 1 (2026-11-15): first version.
 
+## dist_sma_50_200d (version 1)
+
+- Definition: mean(close[t-49..t]) / mean(close[t-199..t]) - 1 (above 0: the 50-day average is above the 200-day average, a golden cross)
+- Formula `sma_gap`, parameters {'fast': 50, 'slow': 200}, inputs close, unit fraction
+- Warm-up: 200 bars (no value before the instrument has them)
+- Availability: the latest availability of every input bar (BarReader visible_after plus its publish lag); never served earlier
+- manifest_sha256: `747f6c8dd23934e4c40d7c44a6a443c72082f6253001f3f2f43394883732c2f7`
+- Version history:
+  - 1 (2026-11-15): first version.
+
 ## ret_252_21d (version 1)
 
 - Definition: close[t-21] / close[t-252] - 1 (12-month momentum that skips the latest month)

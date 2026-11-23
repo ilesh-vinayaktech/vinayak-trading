@@ -311,6 +311,7 @@ def definitions(conn: WConn) -> dict[str, Any]:
         "  AND (e.study->'spec'->'definition'->>'version')::int = d.version ORDER BY e.experiment_id DESC LIMIT 1) AS eid"
         " FROM strategy_definition d ORDER BY d.definition_id DESC"
     ).fetchall()
+    hidden = set(conn.execute("SELECT strategy_id, version FROM definition_hidden").fetchall())
     out = []
     for sid, version, defn, by, at, eid in rows:
         study, passed, trials, study_name = "none", None, 0, None
@@ -352,7 +353,7 @@ def definitions(conn: WConn) -> dict[str, Any]:
             {
                 "strategy_id": sid, "version": version, "description": defn["description"], "rebalance": defn["rebalance"],
                 "max_positions": defn["position"]["max_positions"], "entry": _rule(defn["entry"]), "exit": _rule(defn["exit"]), "plain": plain.describe(StrategyDef.model_validate(defn)),
-                "created_by": by, "created_at": at.isoformat(), "experiment_id": eid, "study_name": study_name, "study": study, "trials_done": trials, "verdict": passed, "earlier_verdict": None if earlier is None else bool(earlier[0]),
+                "hidden": (sid, version) in hidden, "created_by": by, "created_at": at.isoformat(), "experiment_id": eid, "study_name": study_name, "study": study, "trials_done": trials, "verdict": passed, "earlier_verdict": None if earlier is None else bool(earlier[0]),
             }
         )  # fmt: skip
     return {"definitions": out}

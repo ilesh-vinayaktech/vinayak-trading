@@ -137,7 +137,10 @@ ALGO_CORS_ORIGINS=https://algo.yourdomain.com
 
 # alerts: a failed or stale job tells you (otherwise it only reaches the system journal)
 ALGO_TELEGRAM_TOKEN=<bot token>
-ALGO_TELEGRAM_CHAT=<chat id>
+ALGO_TELEGRAM_CHAT=<chat id>                 # operator alerts (job failures)
+ALGO_TELEGRAM_BOT=<bot username>             # users connect their own chat from Account security
+ALGO_TELEGRAM_WEBHOOK_URL=https://trading.vinayaktechnocrats.com
+ALGO_TELEGRAM_WEBHOOK_SECRET=<openssl rand -hex 32>   # Telegram sends it back in a header; the API refuses messages without it
 
 # off-server copy of the raw lake (section 11)
 ALGO_LAKE_BACKUP_DIR=<a mounted directory on OVH object storage or another disk>

@@ -2,6 +2,12 @@
  "account": null,
  "label": "UNVALIDATED",
  "options": {
+  "breakout_params": {
+   "max_positions": [
+    10,
+    20
+   ]
+  },
   "params": {
    "cooldown": [
     0,

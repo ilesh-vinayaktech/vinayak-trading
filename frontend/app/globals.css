@@ -17,3 +17,8 @@ body {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
+
+@keyframes tester-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

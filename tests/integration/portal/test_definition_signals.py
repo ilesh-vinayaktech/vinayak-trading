@@ -1,6 +1,8 @@
 # ruff: noqa: E501, F811
 """A generated definition's buy/sell decisions for one stock on the chart: stored values inside the stored window, the days after it computed in memory, nothing written."""
 
+from datetime import date
+
 import pytest
 
 from algo.core.clock import SimClock
@@ -155,3 +157,123 @@ def test_a_request_that_starts_before_the_kept_range_recomputes_and_replaces_it(
         == wider["days"][0]["day"]
     )
     assert conn.execute("SELECT count(*) FROM definition_signal_series").fetchone() == (1,)
+
+
+def test_a_scratch_definition_runs_on_the_chart_and_nothing_is_stored(chart):
+    conn, ids, app = chart
+    c = sign_in(app, "jane@example.com")
+    body = {
+        "definition": DEFN.model_dump(mode="json"),
+        "instrument_id": ids[0],
+        "start": "2026-01-02",
+        "end": "2026-03-06",
+    }
+    r = c.post("/api/strategies/definitions/try", json=body)
+    assert r.status_code == 200, r.text
+    days = r.json()["days"]
+    assert (
+        days and days[-1]["day"] > "2026-02-28"
+    )  # a definition the owner typed is shown to the latest bar, past the research end (owner decision 2026-11-21)
+    assert any(
+        "NOT untouched" in n for n in r.json()["notes"]
+    )  # and says the holdout dates are not clean for it
+    assert r.json()["strategy"].endswith("(scratch)")
+    for t in ("definition_signal_series", "definition_signal_day"):
+        assert conn.execute(f"SELECT count(*) FROM {t}").fetchone() == (0,)
+    live = c.get(
+        URL, params={"instrument_id": ids[0], "start": "2026-01-02", "end": "2026-02-27"}
+    ).json()
+    assert [(d["day"], d["action"]) for d in live["days"]] == [
+        (d["day"], d["action"]) for d in days if d["day"] <= "2026-02-27"
+    ]  # same answer as the registered run
+
+
+def test_a_scratch_definition_that_is_invalid_or_not_allowed_is_refused(chart):
+    conn, ids, app = chart
+    ok = {
+        "definition": DEFN.model_dump(mode="json"),
+        "instrument_id": ids[0],
+        "start": "2026-01-02",
+        "end": "2026-02-01",
+    }
+    url = "/api/strategies/definitions/try"
+    assert sign_in(app, "viewer@example.com").post(url, json=ok).status_code == 403
+    c = sign_in(app, "jane@example.com")
+    assert c.post(url, json={**ok, "definition": {"strategy_id": "X"}}).status_code == 422
+    assert c.post(url, json={**ok, "start": "2026-03-01", "end": "2026-01-01"}).status_code == 422
+    assert c.post(url, json={**ok, "instrument_id": 999999}).status_code == 404
+
+
+def test_the_trade_summary_prices_the_marks_of_a_scratch_run(chart):
+    conn, ids, app = chart
+    c = sign_in(app, "jane@example.com")
+    q = {"instrument_id": ids[0], "start": "2026-01-02", "end": "2026-02-27"}
+    run = c.post(
+        "/api/strategies/definitions/try", json={"definition": DEFN.model_dump(mode="json"), **q}
+    ).json()
+    marks = [{"day": d["day"], "action": d["action"]} for d in run["days"] if d["action"]]
+    url = "/api/strategies/summary/trades"
+    r = c.post(url, json={**q, "marks": marks})
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert (t["buys"], t["sells"]) == (run["summary"]["buys"], run["summary"]["sells"]) and t[
+        "qty"
+    ] == 100
+    perf = t["performance"]
+    assert perf["sessions"] == len(run["days"]) and perf["buy_hold"]["exposure_pct"] == "100.00"
+    assert perf["by_year"][0]["year"] == 2026
+    assert (
+        sign_in(app, "viewer@example.com").post(url, json={**q, "marks": marks}).status_code == 403
+    )
+    assert c.post(url, json={**q, "end": "2025-01-01", "marks": []}).status_code == 422
+    assert c.post(url, json={**q, "instrument_id": 999999, "marks": []}).status_code == 404
+    assert (
+        c.post(url, json={**q, "marks": [{"day": "2026-01-05", "action": "HOLD"}]}).status_code
+        == 422
+    )
+
+
+def test_a_stored_window_that_starts_in_a_warm_up_month_with_no_values_still_runs(chart):
+    """The stored window can start in a month a feature stored as complete with no values (its warm-up): it used to end in a server error (min() of an empty set)."""
+    conn, ids, app = chart
+    fid = conn.execute(
+        "SELECT freeze_id FROM data_freeze ORDER BY taken_at DESC LIMIT 1"
+    ).fetchone()[0]
+    job.run(
+        conn, fid, date(2025, 6, 1), NOW, "abc", ready=lambda c, n: Readiness()
+    )  # months before the first bar: complete runs with no values
+    conn.commit()
+    assert conn.execute(
+        "SELECT count(*) FROM feature_run r JOIN feature_definition d USING (feature_id) WHERE d.name='traded_value_20d' AND r.month='2025-06-01' AND r.rows=0 AND r.status='complete'"
+    ).fetchone() == (1,)
+    c = sign_in(app, "jane@example.com")
+    q = {"instrument_id": ids[0], "start": "2026-01-02", "end": "2026-02-27"}
+    r = c.post(
+        "/api/strategies/definitions/try", json={"definition": DEFN.model_dump(mode="json"), **q}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["days"]
+
+
+def test_a_json_strategy_the_owner_registered_is_shown_to_the_latest_bar_but_a_generated_definition_is_not(
+    chart,
+):
+    conn, ids, app = chart
+    c = sign_in(app, "jane@example.com")
+    mine = {**DEFN.model_dump(mode="json"), "strategy_id": "TRY_OWNER_JSON", "version": 1}
+    made = c.post(
+        "/api/strategies/definitions/register",
+        json={"definition": mine, "name": "Owner JSON", "reason": "owner wants it shown to today"},
+    )
+    assert made.status_code == 200, made.text
+    q = {"instrument_id": ids[0], "start": "2026-01-02", "end": "2026-03-06"}
+    own = c.get(f"/api/strategies/{made.json()['config_id']}/signals", params=q).json()
+    assert (
+        own["days"][-1]["day"] > "2026-02-28"
+        and own["strategy"] == "Owner JSON"
+        and any("NOT untouched" in n for n in own["notes"])
+    )
+    gen = c.get(URL, params=q).json()  # the generated definition registered by the fixture
+    assert gen["days"][-1]["day"] <= "2026-02-28" and not any(
+        "NOT untouched" in n for n in gen["notes"]
+    )

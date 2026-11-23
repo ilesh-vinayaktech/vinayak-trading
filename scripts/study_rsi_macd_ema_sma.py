@@ -1,4 +1,4 @@
-# ruff: noqa: E501
+# ruff: noqa: E501, E741
 """4-indicator vote rule: RSI + MACD + EMA 9/21 + SMA 50/200 (2026-11-20). RESEARCH ONLY. FROZEN BEFORE THE FIRST RUN; nothing below was tuned.
 
 Owner's rule: "any 3 pass we buy, any 2 of 3 break we sell". Four conditions, each a yes/no state at a close:
@@ -30,7 +30,12 @@ from algo.market import rise_odds as ro
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
-ap.add_argument("--rsi", choices=["mid", "hold", "hyst", "own"], default="hyst", help="RSI condition: mid = RSI>50; hold = RSI>40; hyst = on above 60 (resistance), off below 40 (support)")
+ap.add_argument(
+    "--rsi",
+    choices=["mid", "hold", "hyst", "own"],
+    default="hyst",
+    help="RSI condition: mid = RSI>50; hold = RSI>40; hyst = on above 60 (resistance), off below 40 (support)",
+)
 a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
@@ -42,7 +47,9 @@ with psycopg.connect(a.db) as conn:
         "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, close::float8, volume::float8"
         f" FROM {BARS} WHERE source='kite' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC", (END,)
     ).fetchall()  # fmt: skip
-    splits = ro.load_splits(conn)  # Kite prices are already adjusted; the mask only keeps a window around each event out
+    splits = ro.load_splits(
+        conn
+    )  # Kite prices are already adjusted; the mask only keeps a window around each event out
 d = pd.DataFrame(rows, columns=["iid", "d", "o", "c", "v"])
 O, C, V = (d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "c", "v"))
 T, S = C.shape
@@ -58,7 +65,11 @@ tradable = (liq & ~bad & C.notna()).to_numpy()
 
 ema = lambda x, n: x.ewm(span=n, adjust=False).mean()  # noqa: E731
 dc = C.diff()
-rsi = 100 - 100 / (1 + dc.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean() / (-dc.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean())
+rsi = 100 - 100 / (
+    1
+    + dc.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+    / (-dc.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+)
 macd = ema(C, 12) - ema(C, 26)
 R = rsi.to_numpy()
 if a.rsi == "mid":  # first run: midline
@@ -74,8 +85,10 @@ else:  # hyst (2026-11-20 second run): passes once RSI breaks above resistance 6
         hi, lo_ = np.full(R.shape, 60.0), np.full(R.shape, 40.0)
     rsi_state = np.zeros(R.shape, bool)
     for t in range(1, T):
-        rsi_state[t] = np.where(R[t] > hi[t], True, np.where(R[t] < lo_[t], False, rsi_state[t - 1]))
-P =np.stack(  # (4, T, S) pass states: RSI, MACD, EMA, SMA
+        rsi_state[t] = np.where(
+            R[t] > hi[t], True, np.where(R[t] < lo_[t], False, rsi_state[t - 1])
+        )
+P = np.stack(  # (4, T, S) pass states: RSI, MACD, EMA, SMA
     [
         rsi_state,
         (macd > ema(macd, 9)).to_numpy(),
@@ -107,7 +120,9 @@ def simulate(t: int, s: int, k_break: int) -> tuple[int, float, str] | None:
         if (mine & ~P[:, j, s]).sum() >= k_break and j + 1 < T and np.isfinite(o[j + 1, s]):
             return j + 1, o[j + 1, s] / ent - 1, "break"
     j = t + MAXH
-    return (j, c[j, s] / ent - 1, "time") if j < T else None  # still open at the end of the data: dropped
+    return (
+        (j, c[j, s] / ent - 1, "time") if j < T else None
+    )  # still open at the end of the data: dropped
 
 
 def run(k_break: int, ent: np.ndarray) -> pd.DataFrame:
@@ -124,7 +139,11 @@ def run(k_break: int, ent: np.ndarray) -> pd.DataFrame:
 
 
 def tstat(x: pd.Series) -> float:
-    return float(x.mean() / (x.std(ddof=1) / np.sqrt(len(x)))) if len(x) > 5 and x.std(ddof=1) > 0 else float("nan")
+    return (
+        float(x.mean() / (x.std(ddof=1) / np.sqrt(len(x))))
+        if len(x) > 5 and x.std(ddof=1) > 0
+        else float("nan")
+    )
 
 
 def report(title: str, tr: pd.DataFrame, primary: bool = False) -> None:
@@ -132,8 +151,13 @@ def report(title: str, tr: pd.DataFrame, primary: bool = False) -> None:
         print(f"\n##### {title}: no trades")
         return
     tr = tr.assign(year=pd.DatetimeIndex(idx[tr.t]).year, days=tr.j - tr.t)
-    print(f"\n##### {title}: {len(tr):,} trades; exits " + ", ".join(f"{k} {100 * v:.0f}%" for k, v in tr.why.value_counts(normalize=True).items()))
-    print(f"  {'year':<7}{'n':>6}{'win %':>7}{'mean %':>8}{'avg win':>9}{'avg loss':>9}{'days':>6}{'excess %':>10}{'net %':>8}{'t(dates)':>9}")
+    print(
+        f"\n##### {title}: {len(tr):,} trades; exits "
+        + ", ".join(f"{k} {100 * v:.0f}%" for k, v in tr.why.value_counts(normalize=True).items())
+    )
+    print(
+        f"  {'year':<7}{'n':>6}{'win %':>7}{'mean %':>8}{'avg win':>9}{'avg loss':>9}{'days':>6}{'excess %':>10}{'net %':>8}{'t(dates)':>9}"
+    )
     yrs = {str(y): tr[tr.year == y] for y in range(2020, 2025)} | {"ALL": tr}
     pos_years = 0
     cost = flat_cost()
@@ -145,15 +169,25 @@ def report(title: str, tr: pd.DataFrame, primary: bool = False) -> None:
         net = g.ex - cost
         if name != "ALL" and net.mean() > 0:
             pos_years += 1
-        print(f"  {name:<7}{len(g):>6}{100 * (g.ret > 0).mean():>7.1f}{100 * g.ret.mean():>8.2f}{100 * w.mean():>9.2f}{100 * ls.mean():>9.2f}{g.days.mean():>6.1f}{100 * g.ex.mean():>10.2f}{100 * net.mean():>8.2f}{tstat(net.groupby(g.t).mean()):>9.1f}")
+        print(
+            f"  {name:<7}{len(g):>6}{100 * (g.ret > 0).mean():>7.1f}{100 * g.ret.mean():>8.2f}{100 * w.mean():>9.2f}{100 * ls.mean():>9.2f}{g.days.mean():>6.1f}{100 * g.ex.mean():>10.2f}{100 * net.mean():>8.2f}{tstat(net.groupby(g.t).mean()):>9.1f}"
+        )
     if primary:
         net = tr.ex - cost
         t_all = tstat(net.groupby(tr.t).mean())
-        verdict = "INCONCLUSIVE" if len(tr) < 300 else ("PASS" if net.mean() > 0 and t_all > 1.96 and pos_years >= 4 else "FAIL")
-        print(f"  VERDICT (frozen rule): {verdict}  [net excess {100 * net.mean():+.2f}%, t {t_all:.1f}, positive years {pos_years}/5]")
+        verdict = (
+            "INCONCLUSIVE"
+            if len(tr) < 300
+            else ("PASS" if net.mean() > 0 and t_all > 1.96 and pos_years >= 4 else "FAIL")
+        )
+        print(
+            f"  VERDICT (frozen rule): {verdict}  [net excess {100 * net.mean():+.2f}%, t {t_all:.1f}, positive years {pos_years}/5]"
+        )
 
 
-print(f"panel {T} sessions x {S} stocks ({idx[0]} .. {idx[-1]}), {int(entry.sum()):,} entry signals")
+print(
+    f"panel {T} sessions x {S} stocks ({idx[0]} .. {idx[-1]}), {int(entry.sum()):,} entry signals"
+)
 report("PRIMARY: buy any 3 of 4, sell when 2 of the entry set break", run(2, entry), primary=True)
 report("variant: sell when 1 of the entry set breaks", run(1, entry))
 report("variant: sell only when 3 of the entry set break", run(3, entry))

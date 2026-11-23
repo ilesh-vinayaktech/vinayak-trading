@@ -566,12 +566,26 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
             "end": sig_days[-1].isoformat(),
         },
     )
+    shots["trade_summary"] = c.post(
+        "/api/strategies/summary/trades",
+        json={
+            "instrument_id": infy,
+            "start": sig_days[250].isoformat(),
+            "end": sig_days[-1].isoformat(),
+            "marks": [
+                {"day": sig_days[260].isoformat(), "action": "BUY"},
+                {"day": sig_days[270].isoformat(), "action": "SELL"},
+                {"day": sig_days[280].isoformat(), "action": "BUY"},
+            ],
+        },
+    )
     from algo.live.bar_store import save_quotes, save_status
-    from algo.live.ticks import Tick
+    from algo.live.ticks import Depth, Tick
 
     save_status(conn, "CONNECTED", "497 instruments", subscribed=497, last_tick_at=start, last_bar_at=None, ticks=1, bars=0, bad_frames=0, late_ticks=0, now=start)  # fmt: skip
-    save_quotes(conn, {738561: Tick(738561, D("2900"), 1000, start, D("2850"), D("2905"), D("2845"), D("2850"))}, {738561: a}, start)  # fmt: skip
+    save_quotes(conn, {738561: Tick(738561, D("2900"), 1000, start, D("2850"), D("2905"), D("2845"), D("2850"), Depth(((D("2899.95"), 120, 3), (D("2899.9"), 80, 2)), ((D("2900.05"), 90, 4), (D("2900.1"), 60, 1)), 5000, 4200))}, {738561: a}, start)  # fmt: skip
     shots["live"] = c.get(f"/api/live/{a}")
+    shots["telegram"] = c.get("/api/telegram")
     from pathlib import Path
 
     from algo.backtest.costs import schedule_store
@@ -947,6 +961,32 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
         )
     shots["market_rank_signal"] = c.get("/api/market/rank-signal", params={"symbol": stock[1]})
     shots["market_rank_signal_today"] = c.get("/api/market/rank-signal/today")
+    shots["market_momentum_signal_unscored"] = c.get(
+        "/api/market/momentum-signal", params={"symbol": stock[1]}
+    )
+    for d, act, rank, held, entry in (
+        ("2026-10-30", "BUY", 97.2, True, "2026-10-30"),
+        ("2026-11-02", "HOLD", None, True, "2026-10-30"),
+        ("2026-11-09", "SELL", None, False, None),
+    ):
+        conn.execute(
+            "INSERT INTO momentum_signal (day, instrument_id, action, score, rank_pct, in_position, entry_day, rule_version) VALUES (%s,%s,%s,%s,%s,%s,%s,'momdel1')",
+            (d, stock[0], act, None if rank is None else 1.84, rank, held, entry),
+        )
+    shots["market_momentum_signal"] = c.get(
+        "/api/market/momentum-signal", params={"symbol": stock[1]}
+    )
+    shots["market_rise_tilt_unscored"] = c.get("/api/market/rise-tilt", params={"symbol": stock[1]})
+    for d, act, pct, held, entry in (
+        ("2026-11-02", "BUY", 97.4, True, "2026-11-02"),
+        ("2026-11-03", "HOLD", 88.0, True, "2026-11-02"),
+        ("2026-11-09", "SELL", 61.5, False, None),
+    ):
+        conn.execute(
+            "INSERT INTO rise_tilt_signal (day, instrument_id, action, pct, in_position, entry_day, rule_version) VALUES (%s,%s,%s,%s,%s,%s,'tilt1')",
+            (d, stock[0], act, pct, held, entry),
+        )
+    shots["market_rise_tilt"] = c.get("/api/market/rise-tilt", params={"symbol": stock[1]})
     c.post("/api/market/watchlist", json={"symbol": stock[1]})
     shots["market_watchlist"] = c.get("/api/market/watchlist")
     lake = (

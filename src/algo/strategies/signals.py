@@ -19,6 +19,7 @@ from decimal import Decimal
 from algo.data.reader import IST, AdjBar
 from algo.indicators import catalog, core
 from algo.strategies import hold_strong
+from algo.strategies.breakout_ride import BREAKOUT, COOLDOWN  # noqa: E402
 from algo.strategies.trend_pullback import RSI_LEN, WARMUP, TrendPullbackParams
 from algo.strategies.trend_ride import TrendRideParams
 
@@ -111,6 +112,41 @@ def ride_replay(
                 and b.close > max(x.close for x in bars[max(0, i - p.breakout) : i])
             ):
                 action, reason = "BUY", "fresh high in a strong uptrend"
+            held = held if action is None else action == "BUY"
+        nxt = bars[i + 1] if action and i + 1 < len(bars) else None
+        out.append(
+            SignalDay(
+                day, b.close, None, None, strong is not None, action, reason, held,
+                nxt.ts.astimezone(IST).date() if nxt else None, nxt.open if nxt else None,
+            )
+        )  # fmt: skip
+    return out
+
+
+def breakout_replay(
+    bars: Sequence[AdjBar], start: date, end: date, *, holding: bool = False
+) -> list[SignalDay]:
+    """The same walk for breakout_ride v1 (frozen): BUY any stock (not cooling) on a fresh 20-session closing high, SELL on a strong sell signal. One stock's signal, not the slot limit or the order among stocks."""
+    held, out = holding, []
+    for i, b in enumerate(bars):
+        day = b.ts.astimezone(IST).date()
+        if day > end:
+            break
+        if day < start:
+            continue
+        strong = hold_strong.read(bars[max(0, i + 1 - STRENGTH_BARS) : i + 1], COOLDOWN)
+        action = reason = None
+        if strong is not None:
+            if held:
+                if strong.sell:
+                    action, reason = "SELL", "strong_sell"
+            elif not strong.cooling and b.close > max(
+                x.close for x in bars[max(0, i - BREAKOUT) : i]
+            ):
+                action, reason = (
+                    "BUY",
+                    f"close above the highest close of the previous {BREAKOUT} sessions",
+                )
             held = held if action is None else action == "BUY"
         nxt = bars[i + 1] if action and i + 1 < len(bars) else None
         out.append(

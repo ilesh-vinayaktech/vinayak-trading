@@ -145,7 +145,9 @@ def portfolio(R: np.ndarray, t0: int, t1: int, mask: np.ndarray | None) -> pd.Da
 def ci_of(x: pd.Series | np.ndarray, block: float = 20, conf: float = 0.95) -> tuple[str, float]:
     s = [float(v) for v in np.asarray(x) if np.isfinite(v)]
     iv = (
-        bootstrap_interval(s, lambda xs: sum(xs) / len(xs), n_boot=500, mean_block=block, confidence=conf, seed=0)
+        bootstrap_interval(
+            s, lambda xs: sum(xs) / len(xs), n_boot=500, mean_block=block, confidence=conf, seed=0
+        )
         if len(s) > 30
         else None
     )
@@ -216,7 +218,11 @@ for name in VARIANTS:
         row["verdict"] = verdicts[name]
     tbl.append(row)
 out.append(pd.DataFrame(tbl).to_string(index=False))
-out += ["", "## Per fold: compounded net portfolio return % (market = equal-weight average stock)", ""]
+out += [
+    "",
+    "## Per fold: compounded net portfolio return % (market = equal-weight average stock)",
+    "",
+]
 fr = []
 for i, year in enumerate(FOLD_YEARS):
     r = {"year": year, "market%": round(((1 + ports["A"][i]["mkt"]).prod() - 1) * 100, 2)}
@@ -224,7 +230,11 @@ for i, year in enumerate(FOLD_YEARS):
         r[name] = round(((1 + ports[name][i]["ret"]).prod() - 1) * 100, 2)
     fr.append(r)
 out.append(pd.DataFrame(fr).to_string(index=False))
-out += ["", "## Descriptive only: A's own trades, net-market % by filter state at entry (pooled; never a candidate filter)", ""]
+out += [
+    "",
+    "## Descriptive only: A's own trades, net-market % by filter state at entry (pooled; never a candidate filter)",
+    "",
+]
 ta = pd.concat(trades["A"])
 dg = [
     {
@@ -237,7 +247,11 @@ dg = [
     for k in MASKS
 ]
 out.append(pd.DataFrame(dg).to_string(index=False))
-out += ["", "## Verdicts (frozen rule; development evidence only): " + ", ".join(f"{k}={v}" for k, v in verdicts.items())]
+out += [
+    "",
+    "## Verdicts (frozen rule; development evidence only): "
+    + ", ".join(f"{k}={v}" for k, v in verdicts.items()),
+]
 text = "\n".join(out)
 if a.out:
     open(a.out, "w").write(text + "\n")

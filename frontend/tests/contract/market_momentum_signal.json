@@ -1,0 +1,29 @@
+{
+ "latest": {
+  "action": "SELL",
+  "day": "2026-11-09",
+  "entry_day": null,
+  "in_position": false
+ },
+ "marks": [
+  {
+   "action": "BUY",
+   "day": "2026-10-30",
+   "rank_pct": 97.2
+  },
+  {
+   "action": "SELL",
+   "day": "2026-11-09",
+   "rank_pct": null
+  }
+ ],
+ "name": null,
+ "rule": {
+  "delivery_floor": 0.2,
+  "dma": 100,
+  "slots": 20,
+  "version": "momdel1"
+ },
+ "scored": true,
+ "symbol": "TCS"
+}

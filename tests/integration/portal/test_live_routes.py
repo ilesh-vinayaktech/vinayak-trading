@@ -8,7 +8,7 @@ from algo.core.clock import SimClock
 from algo.data.store.instruments import InstrumentRepo
 from algo.data.store.migrate import migrate
 from algo.live.bar_store import save_bars, save_quotes, save_status
-from algo.live.ticks import Tick
+from algo.live.ticks import Depth, Tick
 from tests.support.portal import add_user, make_app, settings, sign_in
 
 pytestmark = pytest.mark.integration
@@ -55,6 +55,7 @@ def test_before_any_tick_there_is_no_quote_and_the_feed_is_not_live(env):
         "candle": None,
         "live": False,
         "feed": {"state": None, "last_tick_at": None},
+        "depth": None,
         "session_date": None,
         "quote": None,
     }
@@ -297,3 +298,23 @@ def test_the_index_cards_show_live_quotes_with_a_minute_line_and_fall_back_to_da
     )
     s = cards["SENSEX"]
     assert (s["source"], s["ltp"], s["change"], s["spark"]) == ("daily", "82500", "500", [])
+
+
+def test_the_order_book_is_served_while_live_and_withheld_when_the_feed_is_silent(env):
+    conn, app, clock, iid = env
+    feed(conn, last_tick_at=START)
+    book = Depth(((D("2875.45"), 100, 3),), ((D("2875.55"), 80, 2),), 900, 700)
+    t = Tick(TOKEN, D("2875.5"), 1, START, D("2860"), D("2880"), D("2855"), D("2865"), book)
+    save_quotes(conn, {TOKEN: t}, {TOKEN: iid}, START)
+    c = sign_in(app, "viewer@example.com")
+    assert c.get(f"/api/live/{iid}").json()["depth"] == {
+        "buy": [{"price": "2875.45", "qty": 100, "orders": 3}],
+        "sell": [{"price": "2875.55", "qty": 80, "orders": 2}],
+        "total_buy": 900, "total_sell": 700,
+    }  # fmt: skip
+    save_quotes(
+        conn, {TOKEN: Tick(TOKEN, D("2876"), None, None)}, {TOKEN: iid}, START
+    )  # a price-only tick keeps the book
+    assert c.get(f"/api/live/{iid}").json()["depth"]["total_buy"] == 900
+    clock.advance(timedelta(seconds=45))
+    assert c.get(f"/api/live/{iid}").json()["depth"] is None

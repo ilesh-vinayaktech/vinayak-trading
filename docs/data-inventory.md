@@ -38,7 +38,7 @@ that touch the table; a table read only by `data`/`research` is data the portal 
 
 | Data | Rows | Range | Read by | Notes |
 |---|---:|---|---|---|
-| `feature_value` (37 features: returns 1d..252d, RSI, ATR, distance from SMA and 52-week high/low, volume ratio, drawdown, volatility, 20 fundamental ratios) | **49.2M** | 2017-12 .. **2024-12-31** | alpha, features | stops at the development-window end, not refreshed to today; the portal and screener do not use it |
+| `feature_value` (38 features: returns 1d..252d, RSI, ATR, distance from SMA and 52-week high/low, volume ratio, drawdown, volatility, 20 fundamental ratios) | **49.2M** | 2017-12 .. **2024-12-31** | alpha, features | stops at the development-window end, not refreshed to today; the portal and screener do not use it |
 | `screener_snapshot` | 2.6k (today's row per stock) | rebuilt daily | screener | about 60 fields per stock already: price changes 1d..1y, RSI, ADX, MACD hist, SMA position, volume ratio, delivery % and 20-day delivery, 52-week position, PE/PB/ROE/ROCE/margins, FII/DII/promoter % and change, sector, market cap |
 
 ## Gaps and fixes found

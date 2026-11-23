@@ -4,6 +4,7 @@ on the Postgres channel `live_bar` as "<instrument_id>,<minute open>" so a strat
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -114,16 +115,34 @@ QUOTE_KEYS = (
     "minute_high",
     "minute_low",
     "minute_volume",
+    "depth",
 )
+
+
+def _depth_json(t: Tick) -> str | None:
+    d = t.depth
+    if d is None:
+        return None
+    return json.dumps(
+        {
+            "buy": [{"price": format(p, "f"), "qty": q, "orders": o} for p, q, o in d.buy],
+            "sell": [{"price": format(p, "f"), "qty": q, "orders": o} for p, q, o in d.sell],
+            "total_buy": d.total_buy,
+            "total_sell": d.total_sell,
+        }
+    )
+
+
 UPSERT_QUOTE = (
     "INSERT INTO live_quote (instrument_id, ltp, day_open, day_high, day_low, prev_close, volume, exchange_ts, updated_at,"
-    " minute_ts, minute_open, minute_high, minute_low, minute_volume) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+    " minute_ts, minute_open, minute_high, minute_low, minute_volume, depth) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)"
     " ON CONFLICT (instrument_id) DO UPDATE SET ltp=EXCLUDED.ltp,"
     " day_open=COALESCE(EXCLUDED.day_open, live_quote.day_open), day_high=COALESCE(EXCLUDED.day_high, live_quote.day_high),"
     " day_low=COALESCE(EXCLUDED.day_low, live_quote.day_low), prev_close=COALESCE(EXCLUDED.prev_close, live_quote.prev_close),"
     " volume=COALESCE(EXCLUDED.volume, live_quote.volume), exchange_ts=COALESCE(EXCLUDED.exchange_ts, live_quote.exchange_ts),"
     " updated_at=EXCLUDED.updated_at, minute_ts=EXCLUDED.minute_ts, minute_open=EXCLUDED.minute_open,"
-    " minute_high=EXCLUDED.minute_high, minute_low=EXCLUDED.minute_low, minute_volume=EXCLUDED.minute_volume"
+    " minute_high=EXCLUDED.minute_high, minute_low=EXCLUDED.minute_low, minute_volume=EXCLUDED.minute_volume,"
+    " depth=COALESCE(EXCLUDED.depth, live_quote.depth)"
 )
 
 
@@ -145,7 +164,7 @@ def save_quotes(
         m = (minutes or {}).get(token)
         rows.append(
             (iid, t.ltp, t.day_open, t.day_high, t.day_low, t.prev_close, t.volume, t.exchange_ts, now,
-             *((m.ts, m.open, m.high, m.low, m.volume) if m else (None,) * 5))
+             *((m.ts, m.open, m.high, m.low, m.volume) if m else (None,) * 5), _depth_json(t))
         )  # fmt: skip
     if rows:
         with conn.cursor() as cur:

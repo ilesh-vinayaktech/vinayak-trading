@@ -86,7 +86,7 @@ stop_one() {
 }
 
 status() {
-  for n in api web worker feed; do
+  for n in api web worker feed bot; do
     if alive $n; then say "  $n: running (pid $(cat "$RUN/$n.pid"))"; else say "  $n: not running"; fi
   done
   if port_open 8000; then say "  port 8000 (API): open"; else say "  port 8000 (API): closed"; fi
@@ -94,7 +94,7 @@ status() {
   if db_running; then say "  database: running"; else say "  database: not running"; fi
 }
 
-SERVICES="db api web worker feed"
+SERVICES="db api web worker feed bot"
 
 start_api() {
   if port_open 8000 && ! alive api; then say "  api: port 8000 is already in use (started by hand?), leaving it"; return; fi
@@ -110,6 +110,11 @@ start_worker() {
 start_feed() {
   if elsewhere "scripts/feed_service.py" && ! alive feed; then say "  feed: already running (started by hand), leaving it"; return; fi
   launch feed uv run python scripts/feed_service.py --wait
+}
+
+start_bot() {
+  if elsewhere "scripts/telegram_bot.py" && ! alive bot; then say "  bot: already running (started by hand), leaving it"; return; fi
+  launch bot uv run python scripts/telegram_bot.py
 }
 
 stop_db() {
@@ -128,6 +133,7 @@ start_one() {
     web) start_web ;;
     worker) start_worker ;;
     feed) start_feed ;;
+    bot) start_bot ;;
   esac
 }
 
@@ -146,13 +152,14 @@ case "${1:-start}" in
     start_web
     start_worker
     start_feed
+    start_bot
     say "Open http://localhost:3000"
     ;;
   status) say "Status:"; status ;;
   stop)
     if [ -n "${2:-}" ]; then say "Stopping $2:"; stop_svc "$2"; exit 0; fi
     say "Stopping:"
-    for n in feed worker web api; do stop_one $n; done  # the database is left running; stop it by name
+    for n in bot feed worker web api; do stop_one $n; done  # the database is left running; stop it by name
     ;;
   restart)
     if [ -z "${2:-}" ]; then say "usage: $0 restart <service>   (one of: $SERVICES)"; exit 1; fi

@@ -1,0 +1,2560 @@
+[
+ {
+  "strategy_id": "BASE_LONG_0930",
+  "version": 1,
+  "description": "Baseline: long every stock at 09:30, out 15:10",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 15
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BASE_LONG_1100",
+  "version": 1,
+  "description": "Baseline: long every stock at 11:00, out 15:10",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 105
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "11:00"
+  },
+  "exit": {
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BASE_SHORT_0930",
+  "version": 1,
+  "description": "Baseline: short every stock at 09:30, out 15:10",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 15
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BASE_SHORT_1100",
+  "version": 1,
+  "description": "Baseline: short every stock at 11:00, out 15:10",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 105
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "11:00"
+  },
+  "exit": {
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB5_LONG",
+  "version": 1,
+  "description": "Close breaks above the first-5-minute high; stop 2 ATR, target 2R",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb5_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:25",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB5_SHORT",
+  "version": 1,
+  "description": "Close breaks below the first-5-minute low; stop 2 ATR, target 2R",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb5_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:25",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_LONG",
+  "version": 1,
+  "description": "Close breaks above the first-15-minute high; stop 2 ATR, target 2R",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_SHORT",
+  "version": 1,
+  "description": "Close breaks below the first-15-minute low; stop 2 ATR, target 2R",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB30_LONG",
+  "version": 1,
+  "description": "Close breaks above the first-30-minute high; stop 2 ATR, target 2R",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb30_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:50",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB30_SHORT",
+  "version": 1,
+  "description": "Close breaks below the first-30-minute low; stop 2 ATR, target 2R",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb30_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:50",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB60_LONG",
+  "version": 1,
+  "description": "Close breaks above the first-60-minute high; stop 2 ATR, target 2R",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb60_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:20",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB60_SHORT",
+  "version": 1,
+  "description": "Close breaks below the first-60-minute low; stop 2 ATR, target 2R",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb60_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:20",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_LONG_VOL",
+  "version": 1,
+  "description": "ORB15 long with volume 1.5x normal and price above VWAP",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_SHORT_VOL",
+  "version": 1,
+  "description": "ORB15 short with volume 1.5x normal and price below VWAP",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_LONG_GAPUP",
+  "version": 1,
+  "description": "ORB15 long only when the stock gapped up 0.5%+",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "gap_pct",
+     "op": ">",
+     "value": 0.5
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_SHORT_GAPDN",
+  "version": 1,
+  "description": "ORB15 short only when the stock gapped down 0.5%+",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "gap_pct",
+     "op": "<",
+     "value": -0.5
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_LONG_TRAIL",
+  "version": 1,
+  "description": "ORB15 long, 3 ATR trailing stop, no target",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ORB15_SHORT_TRAIL",
+  "version": 1,
+  "description": "ORB15 short, 3 ATR trailing stop, no target",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_BREAK_LONG",
+  "version": 1,
+  "description": "Close crosses above yesterday's high; stop 2 ATR, target 2R",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDL_BREAK_SHORT",
+  "version": 1,
+  "description": "Close crosses below yesterday's low; stop 2 ATR, target 2R",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDL_BOUNCE_LONG",
+  "version": 1,
+  "description": "Price dips under yesterday's low then closes back above it (failed breakdown)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_low_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT",
+  "version": 1,
+  "description": "Price pokes over yesterday's high then closes back below it (failed breakout)",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VWAP_CROSS_LONG_TREND",
+  "version": 1,
+  "description": "Close crosses above VWAP while the stock is over its daily 20-day average",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VWAP_CROSS_SHORT_TREND",
+  "version": 1,
+  "description": "Close crosses below VWAP while the stock is under its daily 20-day average",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VWAP_PULLBACK_LONG",
+  "version": 1,
+  "description": "Up 0.7%+ since open, pulls back to VWAP and closes back above it",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 0.7
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0.1
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VWAP_PULLBACK_SHORT",
+  "version": 1,
+  "description": "Down 0.7%+ since open, bounces to VWAP and closes back below it",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -0.7
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": -0.1
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VWAP_REVERT_LONG",
+  "version": 1,
+  "description": "Price 1.5%+ under VWAP: buy, target 1%, stop 1%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": -1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "target_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VWAP_REVERT_SHORT",
+  "version": 1,
+  "description": "Price 1.5%+ over VWAP: short, target 1%, stop 1%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "target_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "GAP_FADE_SHORT",
+  "version": 1,
+  "description": "Gap up 1.5%+ and the first two bars close below the open: short the fade, stop 1%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_pct",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:25",
+   "to": "09:25"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "GAP_FADE_LONG",
+  "version": 1,
+  "description": "Gap down 1.5%+ and the first bar closes above its open: buy the fade, stop 1%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_pct",
+     "op": "<",
+     "value": -1.5
+    },
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:20",
+   "to": "09:20"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "GAP_GO_LONG",
+  "version": 1,
+  "description": "Gap up 1.5%+ and holds above the first-15-minute high at 09:35",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_pct",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "09:35"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "GAP_GO_SHORT",
+  "version": 1,
+  "description": "Gap down 1.5%+ and holds below the first-15-minute low at 09:35",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_pct",
+     "op": "<",
+     "value": -1.5
+    },
+    {
+     "feature": "orb15_low_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "09:35"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "GAPATR_FADE_SHORT",
+  "version": 1,
+  "description": "Gap up by 1+ daily ranges, fade at 09:30",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_atr",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 15
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "stop_pct": 1.5,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "GAPATR_FADE_LONG",
+  "version": 1,
+  "description": "Gap down by 1+ daily ranges, buy at 09:30",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_atr",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 15
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "stop_pct": 1.5,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI2_LONG_UPTREND",
+  "version": 1,
+  "description": "5-min RSI(2) under 10 in a daily uptrend: buy, exit when RSI(2) tops 70",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_2",
+     "op": "<",
+     "value": 10
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "signal": {
+    "all": [
+     {
+      "feature": "rsi_2",
+      "op": ">",
+      "value": 70
+     }
+    ]
+   },
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI2_SHORT_DOWNTREND",
+  "version": 1,
+  "description": "5-min RSI(2) over 90 in a daily downtrend: short, cover when RSI(2) is under 30",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_2",
+     "op": ">",
+     "value": 90
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "signal": {
+    "all": [
+     {
+      "feature": "rsi_2",
+      "op": "<",
+      "value": 30
+     }
+    ]
+   },
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI14_OVERSOLD_LONG",
+  "version": 1,
+  "description": "RSI(14) crosses back above 30: buy",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_14",
+     "op": "CROSSES_ABOVE",
+     "value": 30
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI14_OVERBOUGHT_SHORT",
+  "version": 1,
+  "description": "RSI(14) crosses back under 70: short",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_14",
+     "op": "CROSSES_BELOW",
+     "value": 70
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI14_MOM_LONG",
+  "version": 1,
+  "description": "RSI(14) crosses above 60 with price over VWAP: momentum buy",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_14",
+     "op": "CROSSES_ABOVE",
+     "value": 60
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI14_MOM_SHORT",
+  "version": 1,
+  "description": "RSI(14) crosses under 40 with price under VWAP: momentum short",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_14",
+     "op": "CROSSES_BELOW",
+     "value": 40
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI7_REVERT_LONG",
+  "version": 1,
+  "description": "RSI(7) under 20 and 1% under VWAP: buy the flush, target 0.7%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_7",
+     "op": "<",
+     "value": 20
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": -1.0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "target_pct": 0.7,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "RSI7_REVERT_SHORT",
+  "version": 1,
+  "description": "RSI(7) over 80 and 1% over VWAP: short the spike, target 0.7%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "rsi_7",
+     "op": ">",
+     "value": 80
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 1.0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "target_pct": 0.7,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "EMA9_21_CROSS_LONG",
+  "version": 1,
+  "description": "EMA9 crosses above EMA21 with price over VWAP; exit on the cross back",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ema_9_21_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "signal": {
+    "all": [
+     {
+      "feature": "ema_9_21_pct",
+      "op": "<",
+      "value": 0
+     }
+    ]
+   },
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "EMA9_21_CROSS_SHORT",
+  "version": 1,
+  "description": "EMA9 crosses below EMA21 with price under VWAP; exit on the cross back",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ema_9_21_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "signal": {
+    "all": [
+     {
+      "feature": "ema_9_21_pct",
+      "op": ">",
+      "value": 0
+     }
+    ]
+   },
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "EMA20_50_CROSS_LONG",
+  "version": 1,
+  "description": "EMA20 crosses above EMA50; exit on the cross back",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ema_20_50_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "signal": {
+    "all": [
+     {
+      "feature": "ema_20_50_pct",
+      "op": "<",
+      "value": 0
+     }
+    ]
+   },
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "EMA20_50_CROSS_SHORT",
+  "version": 1,
+  "description": "EMA20 crosses below EMA50; exit on the cross back",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ema_20_50_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "signal": {
+    "all": [
+     {
+      "feature": "ema_20_50_pct",
+      "op": ">",
+      "value": 0
+     }
+    ]
+   },
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "EMA21_PULLBACK_LONG",
+  "version": 1,
+  "description": "Trend (ADX 25+, EMA9 over EMA21): price dips to EMA21 and closes back over it",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 25
+    },
+    {
+     "feature": "ema_9_21_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "ema21_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "EMA21_PULLBACK_SHORT",
+  "version": 1,
+  "description": "Trend (ADX 25+, EMA9 under EMA21): price rallies to EMA21 and closes back under it",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 25
+    },
+    {
+     "feature": "ema_9_21_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "ema21_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MACD_CROSS_LONG",
+  "version": 1,
+  "description": "MACD histogram crosses above 0 with ADX over 20",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "macd_hist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 20
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MACD_CROSS_SHORT",
+  "version": 1,
+  "description": "MACD histogram crosses below 0 with ADX over 20",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "macd_hist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 20
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ADX_TREND_LONG",
+  "version": 1,
+  "description": "ADX over 30, EMA9 over EMA21, price over VWAP and EMA50, last bar up: ride with a 3 ATR trail",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 30
+    },
+    {
+     "feature": "ema_9_21_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "ema50_dist_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "ret_5m",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "ADX_TREND_SHORT",
+  "version": 1,
+  "description": "ADX over 30, EMA9 under EMA21, price under VWAP and EMA50, last bar down: ride with a 3 ATR trail",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 30
+    },
+    {
+     "feature": "ema_9_21_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "ema50_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "ret_5m",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BB_REVERT_LONG",
+  "version": 1,
+  "description": "Close under the lower Bollinger band (20, 2): buy, target 0.6%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "bb_pctb",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 0.8,
+   "target_pct": 0.6,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BB_REVERT_SHORT",
+  "version": 1,
+  "description": "Close over the upper Bollinger band (20, 2): short, target 0.6%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "bb_pctb",
+     "op": "CROSSES_ABOVE",
+     "value": 1
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 0.8,
+   "target_pct": 0.6,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BB_BREAKOUT_LONG",
+  "version": 1,
+  "description": "Squeeze breakout: close over the upper band after narrow bands, volume 2x the bar norm",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "bb_pctb",
+     "op": "CROSSES_ABOVE",
+     "value": 1
+    },
+    {
+     "feature": "bb_width_pct",
+     "op": "<",
+     "value": 0.8
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 2
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "BB_BREAKOUT_SHORT",
+  "version": 1,
+  "description": "Squeeze breakout down: close under the lower band after narrow bands, volume 2x",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "bb_pctb",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "bb_width_pct",
+     "op": "<",
+     "value": 0.8
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 2
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "STOCH_LONG",
+  "version": 1,
+  "description": "Stochastic %K(14) crosses back above 20 in a daily uptrend",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "stoch_k_14",
+     "op": "CROSSES_ABOVE",
+     "value": 20
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "STOCH_SHORT",
+  "version": 1,
+  "description": "Stochastic %K(14) crosses back under 80 in a daily downtrend",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "stoch_k_14",
+     "op": "CROSSES_BELOW",
+     "value": 80
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "CCI_REVERT_LONG",
+  "version": 1,
+  "description": "CCI(20) crosses back above -100",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "cci_20",
+     "op": "CROSSES_ABOVE",
+     "value": -100
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "CCI_REVERT_SHORT",
+  "version": 1,
+  "description": "CCI(20) crosses back under 100",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "cci_20",
+     "op": "CROSSES_BELOW",
+     "value": 100
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "CCI_BREAK_LONG",
+  "version": 1,
+  "description": "CCI(20) crosses above 100 with volume 1.5x: momentum",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "cci_20",
+     "op": "CROSSES_ABOVE",
+     "value": 100
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "CCI_BREAK_SHORT",
+  "version": 1,
+  "description": "CCI(20) crosses under -100 with volume 1.5x: momentum",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "cci_20",
+     "op": "CROSSES_BELOW",
+     "value": -100
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DONCH20_LONG",
+  "version": 1,
+  "description": "Close breaks the 20-bar (100-minute) high; stop 2 ATR, target 2R",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "donchian20_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DONCH20_SHORT",
+  "version": 1,
+  "description": "Close breaks the 20-bar low; stop 2 ATR, target 2R",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "donchian20_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DONCH10_LONG_VOL",
+  "version": 1,
+  "description": "Close breaks the 10-bar high with volume 2x the bar norm",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "donchian10_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 2
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DONCH10_SHORT_VOL",
+  "version": 1,
+  "description": "Close breaks the 10-bar low with volume 2x the bar norm",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "donchian10_low_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 2
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VOLSPIKE_UP_LONG",
+  "version": 1,
+  "description": "Big green bar (3x volume, closes in the top 20% of its range, body 0.3%+): buy",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 3
+    },
+    {
+     "feature": "bar_close_pos",
+     "op": ">",
+     "value": 0.8
+    },
+    {
+     "feature": "bar_body_pct",
+     "op": ">",
+     "value": 0.3
+    }
+   ]
+  },
+  "window": {
+   "from": "09:45",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VOLSPIKE_DN_SHORT",
+  "version": 1,
+  "description": "Big red bar (3x volume, closes in the bottom 20% of its range, body 0.3%+): short",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 3
+    },
+    {
+     "feature": "bar_close_pos",
+     "op": "<",
+     "value": 0.2
+    },
+    {
+     "feature": "bar_body_pct",
+     "op": "<",
+     "value": -0.3
+    }
+   ]
+  },
+  "window": {
+   "from": "09:45",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VOLSPIKE_UP_FADE",
+  "version": 1,
+  "description": "Big green bar on 3x volume: fade it (short), target 0.5%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 3
+    },
+    {
+     "feature": "bar_close_pos",
+     "op": ">",
+     "value": 0.8
+    },
+    {
+     "feature": "bar_body_pct",
+     "op": ">",
+     "value": 0.3
+    }
+   ]
+  },
+  "window": {
+   "from": "09:45",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 0.8,
+   "target_pct": 0.5,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "VOLSPIKE_DN_FADE",
+  "version": 1,
+  "description": "Big red bar on 3x volume: fade it (buy), target 0.5%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 3
+    },
+    {
+     "feature": "bar_close_pos",
+     "op": "<",
+     "value": 0.2
+    },
+    {
+     "feature": "bar_body_pct",
+     "op": "<",
+     "value": -0.3
+    }
+   ]
+  },
+  "window": {
+   "from": "09:45",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 0.8,
+   "target_pct": 0.5,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DAYHIGH_BREAK_LONG",
+  "version": 1,
+  "description": "New high of day after 11:00 with volume 1.5x and price over VWAP",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "new_day_high",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DAYLOW_BREAK_SHORT",
+  "version": 1,
+  "description": "New low of day after 11:00 with volume 1.5x and price under VWAP",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "new_day_low",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "R1_BREAK_LONG",
+  "version": 1,
+  "description": "Close crosses above the day's R1 pivot with a narrow CPR (under 0.3%)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "r1_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "cpr_width_pct",
+     "op": "<",
+     "value": 0.3
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "S1_BREAK_SHORT",
+  "version": 1,
+  "description": "Close crosses below the S1 pivot with a narrow CPR (under 0.3%)",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "s1_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "cpr_width_pct",
+     "op": "<",
+     "value": 0.3
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PIVOT_BOUNCE_LONG",
+  "version": 1,
+  "description": "Close crosses back above the central pivot in a daily uptrend",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "pivot_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PIVOT_REJECT_SHORT",
+  "version": 1,
+  "description": "Close crosses back under the central pivot in a daily downtrend",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "pivot_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_LONG",
+  "version": 1,
+  "description": "Up 1%+ since the open at 10:30 with volume 1.5x normal and over VWAP: hold to 15:10, stop 1%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT",
+  "version": 1,
+  "description": "Down 1%+ since the open at 10:30 with volume 1.5x normal and under VWAP: hold to 15:10, stop 1%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_REV_LONG",
+  "version": 1,
+  "description": "Down 1.5%+ since the open at 10:30: buy the reversal, stop 1%",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_REV_SHORT",
+  "version": 1,
+  "description": "Up 1.5%+ since the open at 10:30: short the reversal, stop 1%",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "AFTERNOON_MOM_LONG",
+  "version": 1,
+  "description": "Up 1.5%+ on the day at 14:00 and in the top of the day range: ride into the close",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "range_pos_day",
+     "op": ">",
+     "value": 0.9
+    }
+   ]
+  },
+  "window": {
+   "from": "14:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 0.7,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "AFTERNOON_MOM_SHORT",
+  "version": 1,
+  "description": "Down 1.5%+ on the day at 14:00 and in the bottom of the day range: ride into the close",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.5
+    },
+    {
+     "feature": "range_pos_day",
+     "op": "<",
+     "value": 0.1
+    }
+   ]
+  },
+  "window": {
+   "from": "14:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_pct": 0.7,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "OPEN_DRIVE_LONG",
+  "version": 1,
+  "description": "Open drive: up 0.7%+ at 09:30 with a gap up and the close in the top of the range",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 0.7
+    },
+    {
+     "feature": "gap_pct",
+     "op": ">",
+     "value": 0.3
+    },
+    {
+     "feature": "range_pos_day",
+     "op": ">",
+     "value": 0.85
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "OPEN_DRIVE_SHORT",
+  "version": 1,
+  "description": "Open drive down: down 0.7%+ at 09:30 with a gap down and the close at the bottom of the range",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -0.7
+    },
+    {
+     "feature": "gap_pct",
+     "op": "<",
+     "value": -0.3
+    },
+    {
+     "feature": "range_pos_day",
+     "op": "<",
+     "value": 0.15
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "TREND_DAY_LONG",
+  "version": 1,
+  "description": "Strong day: up 1 daily range, over VWAP, volume 1.5x, stock over daily SMA20: buy at 10:30, 3 ATR trail",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_atr",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "TREND_DAY_SHORT",
+  "version": 1,
+  "description": "Weak day: down 1 daily range, under VWAP, volume 1.5x, stock under daily SMA20: short at 10:30, 3 ATR trail",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_atr",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "NR_BREAK_LONG",
+  "version": 1,
+  "description": "Quiet morning (day range under 0.6 daily ranges) then the close breaks the day high with volume",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "day_range_atr",
+     "op": "<",
+     "value": 0.6
+    },
+    {
+     "feature": "new_day_high",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "NR_BREAK_SHORT",
+  "version": 1,
+  "description": "Quiet morning then the close breaks the day low with volume",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "day_range_atr",
+     "op": "<",
+     "value": 0.6
+    },
+    {
+     "feature": "new_day_low",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ }
+]

@@ -1,0 +1,920 @@
+[
+ {
+  "strategy_id": "ORB15_VOL_SCALED",
+  "version": 1,
+  "description": "Close breaks the first-15-minute high on 1.5x volume, over VWAP; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "ORB15_VOL_ALLIN",
+  "version": 1,
+  "description": "Close breaks the first-15-minute high on 1.5x volume, over VWAP; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "ORB30_SCALED",
+  "version": 1,
+  "description": "Close breaks the first-30-minute high; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb30_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:50",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "ORB30_ALLIN",
+  "version": 1,
+  "description": "Close breaks the first-30-minute high; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "orb30_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:50",
+   "to": "13:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "PDH_BREAK_SCALED",
+  "version": 1,
+  "description": "Close crosses above yesterday's high; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "PDH_BREAK_ALLIN",
+  "version": 1,
+  "description": "Close crosses above yesterday's high; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "VWAP_CROSS_TREND_SCALED",
+  "version": 1,
+  "description": "Close crosses above VWAP, stock over its daily 20-day average; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "VWAP_CROSS_TREND_ALLIN",
+  "version": 1,
+  "description": "Close crosses above VWAP, stock over its daily 20-day average; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "vwap_dist_pct",
+     "op": "CROSSES_ABOVE",
+     "value": 0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "DAYHIGH_BREAK_SCALED",
+  "version": 1,
+  "description": "New high of day after 11:00, volume 1.5x, over VWAP; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "new_day_high",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "DAYHIGH_BREAK_ALLIN",
+  "version": 1,
+  "description": "New high of day after 11:00, volume 1.5x, over VWAP; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "new_day_high",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SCALED",
+  "version": 1,
+  "description": "Up 1%+ since open at 10:30, volume 1.5x, over VWAP; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_ALLIN",
+  "version": 1,
+  "description": "Up 1%+ since open at 10:30, volume 1.5x, over VWAP; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "TREND_DAY_SCALED",
+  "version": 1,
+  "description": "Up 1 daily range, over VWAP, volume 1.5x, over daily SMA20, at 10:30; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_atr",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "TREND_DAY_ALLIN",
+  "version": 1,
+  "description": "Up 1 daily range, over VWAP, volume 1.5x, over daily SMA20, at 10:30; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_atr",
+     "op": ">",
+     "value": 1.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "NR_BREAK_SCALED",
+  "version": 1,
+  "description": "Quiet morning then the close breaks the day high with volume; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "day_range_atr",
+     "op": "<",
+     "value": 0.6
+    },
+    {
+     "feature": "new_day_high",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "NR_BREAK_ALLIN",
+  "version": 1,
+  "description": "Quiet morning then the close breaks the day high with volume; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "day_range_atr",
+     "op": "<",
+     "value": 0.6
+    },
+    {
+     "feature": "new_day_high",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 1.5
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "GAP_GO_SCALED",
+  "version": 1,
+  "description": "Gap up 1.5%+ and holds above the first-15-minute high at 09:35; 500 first, +300 after +1 ATR, +200 after +2 ATR (price over VWAP)",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_pct",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "09:35"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    500,
+    300,
+    200
+   ],
+   "confirm": [
+    {
+     "move_atr": 1.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "move_atr": 2.0,
+     "all": [
+      {
+       "feature": "vwap_dist_pct",
+       "op": ">",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "strategy_id": "GAP_GO_ALLIN",
+  "version": 1,
+  "description": "Gap up 1.5%+ and holds above the first-15-minute high at 09:35; 1000 shares at once",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "gap_pct",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "orb15_high_dist_pct",
+     "op": ">",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "09:35"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "BASE_0930_ALLIN",
+  "version": 1,
+  "description": "Baseline: 1000 shares of every stock at 09:30",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 15
+    }
+   ]
+  },
+  "window": {
+   "from": "09:30",
+   "to": "09:30"
+  },
+  "exit": {
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ },
+ {
+  "strategy_id": "BASE_1100_ALLIN",
+  "version": 1,
+  "description": "Baseline: 1000 shares of every stock at 11:00",
+  "side": "LONG",
+  "entry": {
+   "all": [
+    {
+     "feature": "mins_since_open",
+     "op": ">=",
+     "value": 105
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "11:00"
+  },
+  "exit": {
+   "time": "15:10"
+  },
+  "position": {
+   "tranches": [
+    1000
+   ]
+  }
+ }
+]

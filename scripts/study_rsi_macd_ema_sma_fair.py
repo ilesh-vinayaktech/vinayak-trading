@@ -1,3 +1,4 @@
+# ruff: noqa: E741
 # RE-RUN 2026-11-20 of study_rsi_macd_ema_sma.py with a FAIR BENCHMARK (only the market comparison changed; rules, data, costs and success rule are exactly the original's, which stays as the record).
 # Market = the mean buy-and-hold return of the liquid stocks over the trade's own window (same stocks the day the trade starts), not a daily-rebalanced index compounded over the window (audit 2026-11-20: that index is too high by ~0.7 pts per 20 sessions, ~2.3 per 60).
 

@@ -1,0 +1,30 @@
+{
+ "latest": {
+  "action": "SELL",
+  "day": "2026-11-09",
+  "entry_day": null,
+  "in_position": false,
+  "rank_pct": 61.5
+ },
+ "marks": [
+  {
+   "action": "BUY",
+   "day": "2026-11-02",
+   "rank_pct": 97.4
+  },
+  {
+   "action": "SELL",
+   "day": "2026-11-09",
+   "rank_pct": 61.5
+  }
+ ],
+ "name": null,
+ "rule": {
+  "buy_at": 95.0,
+  "cadence": "first session of each week",
+  "keep_at": 80.0,
+  "version": "tilt1"
+ },
+ "scored": true,
+ "symbol": "TCS"
+}

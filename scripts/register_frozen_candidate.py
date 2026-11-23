@@ -31,7 +31,9 @@ if __name__ == "__main__":
     ap.add_argument("--by", default="owner")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
-    print(f"{DEFN.strategy_id} v{DEFN.version} sha {DEFN.sha256[:16]} warm-up {DEFN.warmup_bars()} sessions, features {sorted(DEFN.required_features())}")
+    print(
+        f"{DEFN.strategy_id} v{DEFN.version} sha {DEFN.sha256[:16]} warm-up {DEFN.warmup_bars()} sessions, features {sorted(DEFN.required_features())}"
+    )
     if a.dry_run:
         sys.exit(0)
     if not a.db:
@@ -39,4 +41,13 @@ if __name__ == "__main__":
     with psycopg.connect(a.db, autocommit=True) as conn:
         if registry.versions(conn, DEFN.strategy_id):
             sys.exit("already registered: nothing written")
-        print("registered row", registry.register(conn, DEFN, by=a.by, reason="owner's frozen candidate 2026-11-20, chosen after development results", now=datetime.now(UTC)))
+        print(
+            "registered row",
+            registry.register(
+                conn,
+                DEFN,
+                by=a.by,
+                reason="owner's frozen candidate 2026-11-20, chosen after development results",
+                now=datetime.now(UTC),
+            ),
+        )

@@ -36,6 +36,11 @@ def test_only_people_who_may_trade_can_use_the_strategy_routes(env):  # noqa: F8
         ("POST", f"/api/strategies/{cid}"),
         ("POST", f"/api/strategies/{cid}/use"),
         ("POST", f"/api/strategies/{cid}/delete"),
+        ("POST", f"/api/strategies/{cid}/visibility"),
+        ("POST", "/api/strategies/definitions/register"),
+        ("POST", "/api/strategies/definitions/try"),
+        ("POST", "/api/strategies/use-many"),
+        ("POST", "/api/strategies/definitions/X/1/visibility"),
         ("GET", f"/api/strategies/{cid}/stage"),
         ("POST", f"/api/strategies/{cid}/stage"),
     ]
@@ -73,7 +78,7 @@ def test_bad_settings_names_and_other_peoples_ids_are_refused_and_change_nothing
     conn, app, clock, _ = env
     _, c = trader(conn, app, clock)
     _, c2 = trader(conn, app, clock, "bob@example.com")
-    cid = c.post("/api/strategies", json=BODY).json()["config_id"]
+    c.post("/api/strategies", json=BODY)
     assert c.post("/api/strategies", json=BODY).status_code == 400  # name taken
     for bad in (
         {**BODY, "name": "B1", "universe": "x"},
@@ -86,10 +91,11 @@ def test_bad_settings_names_and_other_peoples_ids_are_refused_and_change_nothing
         c.post("/api/strategies", json={**BODY, "name": "B4", "max_instruments": 3}).status_code
         == 422
     )
-    assert c2.post(f"/api/strategies/{cid}", json=BODY).status_code == 404
-    assert c2.post(f"/api/strategies/{cid}/use", json={}).status_code == 404
-    assert c2.post(f"/api/strategies/{cid}/delete", json={}).status_code == 404
+    assert c2.post(f"/api/strategies/{uuid4()}", json=BODY).status_code == 404
+    assert c2.post(f"/api/strategies/{uuid4()}/use", json={}).status_code == 404
+    assert c2.post(f"/api/strategies/{uuid4()}/delete", json={}).status_code == 404
     assert len(c.get("/api/strategies").json()["strategies"]) == 1
+    assert len(c2.get("/api/strategies").json()["strategies"]) == 1  # saved strategies are shared by every login
     assert audit_actions(conn, "strategy.%") == ["strategy.created"]
 
 
@@ -312,7 +318,7 @@ def test_the_frozen_trend_strategies_are_shown_to_the_end_asked_with_the_holdout
     )
 
 
-def test_the_signals_refuse_other_peoples_strategies_unknown_stocks_and_bad_ranges(env):  # noqa: F811
+def test_the_signals_refuse_unknown_strategies_unknown_stocks_and_bad_ranges(env):  # noqa: F811
     conn, app, clock, ids = env
     _, c = trader(conn, app, clock)
     _, c2 = trader(conn, app, clock, "bob@example.com")
@@ -321,7 +327,7 @@ def test_the_signals_refuse_other_peoples_strategies_unknown_stocks_and_bad_rang
     assert (
         c.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 200
     )  # no bars before: nothing ready, still answers
-    assert c2.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 404
+    assert c2.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 200  # shared by every login
     assert c.get(f"/api/strategies/{uuid4()}/signals", params=ok).status_code == 404
     assert (
         c.get(f"/api/strategies/{cid}/signals", params={**ok, "instrument_id": 999999}).status_code
@@ -369,17 +375,253 @@ def test_a_strategy_moves_to_paper_with_a_reason_but_cannot_go_live_without_a_ru
     assert audit_actions(conn, "strategy.stage%") == ["strategy.stage_changed"]
 
 
-def test_another_persons_strategy_has_no_stage_to_read_or_move(env):  # noqa: F811
+def test_a_stage_is_readable_by_every_login_and_an_unknown_strategy_has_none(env):  # noqa: F811
     conn, app, clock, _ = env
     _, jane = trader(conn, app, clock)
     cid = jane.post("/api/strategies", json=BODY).json()["config_id"]
     add_user(conn, clock, "TRADER", "other@example.com")
     other = sign_in(app, "other@example.com")
-    assert other.get(f"/api/strategies/{cid}/stage").status_code == 404
+    assert other.get(f"/api/strategies/{cid}/stage").json()["stage"] == "RESEARCH"  # shared by every login
+    assert other.get(f"/api/strategies/{uuid4()}/stage").status_code == 404
     assert (
         other.post(
-            f"/api/strategies/{cid}/stage", json={"to_stage": "PAPER", "reason": "r"}
+            f"/api/strategies/{uuid4()}/stage", json={"to_stage": "PAPER", "reason": "r"}
         ).status_code
         == 404
     )
     assert jane.get(f"/api/strategies/{cid}/stage").json()["stage"] == "RESEARCH"
+
+
+def test_a_breakout_ride_strategy_is_saved_with_10_or_20_slots_replayed_used_on_paper_and_listed_as_a_built_in(
+    env,  # noqa: F811
+):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    body = {**BODY, "name": "Breakout 10", "strategy_id": "breakout_ride", "params": {}}
+    cid = c.post("/api/strategies", json=body).json()["config_id"]
+    listing = c.get("/api/strategies").json()
+    mine = next(s for s in listing["strategies"] if s["config_id"] == cid)
+    assert mine["strategy_id"] == "breakout_ride" and mine["params"] == {
+        "max_positions": 10
+    }  # 10 slots is the primary setting
+    assert listing["options"]["breakout_params"] == {"max_positions": [10, 20]}
+    for bad in (
+        {"max_positions": 15},
+        {"max_positions": 5},
+        {"breakout": 55},
+        {"cooldown": 10},
+    ):  # not allowed, or frozen
+        assert (
+            c.post("/api/strategies", json={**body, "name": "Bad", "params": bad}).status_code
+            == 400
+        )
+    days = _series(conn, ids["BBB"])
+    q = {"instrument_id": ids["BBB"], "start": days[255].isoformat(), "end": days[-1].isoformat()}
+    d = c.get(f"/api/strategies/{cid}/signals", params=q).json()
+    assert d["strategy"] == "Breakout 10" and "FROZEN" in " ".join(d["notes"])
+    built = c.get(
+        "/api/strategies/builtin/breakout_ride/signals", params={**q, "cooldown": 0}
+    ).json()  # the frozen cooldown ignores the query
+    assert (
+        built["strategy"] == "Breakout ride v1 (frozen)"
+        and built["params"] == {"max_positions": 10}
+        and built["summary"] == d["summary"]
+    )
+    assert c.post(
+        f"/api/strategies/{cid}", json={**body, "params": {"max_positions": 20}}
+    ).json() == {"ok": True}  # 10 -> 20
+    accounts(conn, uid)
+    assert c.post(f"/api/strategies/{cid}/use", json={}).json() == {"ok": True}
+    a = c.get("/api/paper/account").json()["account"]
+    assert a["strategy_id"] == "breakout_ride" and a["params"] == {"max_positions": 20}
+    assert (
+        c.post("/api/paper/account/settings", json={"params": {"max_positions": 10}}).status_code
+        == 200
+    )
+    assert c.get("/api/paper/account").json()["account"]["params"] == {"max_positions": 10}
+    assert (
+        c.post("/api/paper/account/settings", json={"params": {"max_positions": 12}}).status_code
+        == 400
+    )
+
+
+JSON_STRATEGY = {
+    "strategy_id": "TRY_JSON_ONE", "version": 1, "description": "Buy the strongest fifth by 5-day return, sell the weakest half.", "universe": "MEMBERS", "timeframe": "DAILY",
+    "entry": {"all": [{"feature": "ret_5d", "op": "TOP_PERCENT", "value": 20}]}, "exit": {"any": [{"feature": "ret_5d", "op": "BOTTOM_PERCENT", "value": 50}]},
+    "ranking": {"feature": "ret_5d", "order": "DESC"}, "position": {"max_positions": 10, "sizing": "EQUAL_WEIGHT"}, "risk": {"max_position_percent": 10},
+}  # fmt: skip
+
+
+def test_a_json_strategy_is_registered_saved_hidden_shown_and_given_to_the_paper_account(env):  # noqa: F811
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    url = "/api/strategies/definitions/register"
+    why = "owner wants to paper trade this rule"
+    r = c.post(url, json={"definition": JSON_STRATEGY, "name": "My JSON", "reason": why})
+    assert r.status_code == 200, r.text
+    assert (r.json()["strategy_id"], r.json()["version"]) == ("TRY_JSON_ONE", 1)
+    cid = r.json()["config_id"]
+    mine = next(s for s in c.get("/api/strategies").json()["strategies"] if s["config_id"] == cid)
+    assert (
+        mine["strategy_id"] == "definition"
+        and mine["hidden"] is False
+        and mine["definition"]["version"] == 1
+        and mine["name"] == "My JSON"
+    )
+    assert conn.execute(
+        "SELECT count(*), min(created_by) FROM strategy_definition WHERE strategy_id='TRY_JSON_ONE'"
+    ).fetchone() == (1, f"portal:{uid}")  # permanent, with who and why
+    # refused: the same rules again, a bad definition, a short reason, a name already taken, an edit
+    assert c.post(url, json={"definition": JSON_STRATEGY, "reason": why}).status_code == 409
+    assert c.post(url, json={"definition": {"strategy_id": "X"}, "reason": why}).status_code == 422
+    bad = {
+        **JSON_STRATEGY,
+        "entry": {"all": [{"feature": "dist_sma_50_999d", "op": ">", "value": 0}]},
+    }
+    r = c.post(url, json={"definition": bad, "reason": why})
+    assert (
+        r.status_code == 422
+        and "unknown feature(s) dist_sma_50_999d" in r.json()["detail"]
+        and "pydantic" not in r.json()["detail"]
+    )  # plain words, not the library's dump
+    assert c.post(url, json={"definition": JSON_STRATEGY, "reason": "short"}).status_code == 422
+    v2 = {
+        **JSON_STRATEGY,
+        "version": 2,
+        "entry": {"all": [{"feature": "ret_5d", "op": "TOP_PERCENT", "value": 10}]},
+    }
+    assert (
+        c.post(url, json={"definition": v2, "name": "My JSON", "reason": why}).status_code == 400
+    )  # a new version needs its own name
+    assert (
+        c.post(url, json={"definition": v2, "name": "My JSON v2", "reason": why}).status_code == 200
+    )
+    body = {**BODY, "name": "My JSON", "params": {}}
+    assert (
+        c.post(f"/api/strategies/{cid}", json=body).status_code == 400
+    )  # a registered strategy is not edited
+    # hide: gone from use, still in the list, still there after being shown again
+    accounts(conn, uid)
+    assert c.post(f"/api/strategies/{cid}/visibility", json={"hidden": True}).json() == {"ok": True}
+    assert (
+        next(s for s in c.get("/api/strategies").json()["strategies"] if s["config_id"] == cid)[
+            "hidden"
+        ]
+        is True
+    )
+    assert (
+        c.post(f"/api/strategies/{cid}/use", json={}).status_code == 400
+    )  # hidden: not for paper trading
+    assert c.post(f"/api/strategies/{cid}/visibility", json={"hidden": False}).json() == {
+        "ok": True
+    }
+    assert c.post(f"/api/strategies/{cid}/use", json={}).json() == {"ok": True}
+    a = conn.execute(
+        "SELECT strategy_id, universe, params, definition->>'name', definition->'universe', definition->'definition'->>'strategy_id' FROM paper_account WHERE user_id=%s",
+        (uid,),
+    ).fetchone()
+    assert a == (
+        "dsl",
+        "nifty200",
+        {},
+        "My JSON",
+        None,
+        "TRY_JSON_ONE",
+    )  # the account runs the definition itself on the index
+    assert (
+        c.post(f"/api/strategies/{cid}/visibility", json={"hidden": True}).status_code == 409
+    )  # in use: switch first
+    assert c.post(f"/api/strategies/{uuid4()}/visibility", json={"hidden": True}).status_code == 404
+    assert c.get("/api/paper/account").json()["account"]["definition"] == "My JSON"
+
+
+def test_a_rise_tilt_strategy_is_saved_without_settings_used_on_paper_and_charted_by_its_own_option(
+    env,
+):  # noqa: F811
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    body = {
+        **BODY,
+        "name": "Rise basket",
+        "universe": "nifty500",
+        "max_instruments": None,
+        "strategy_id": "rise_tilt",
+        "params": {},
+    }
+    made = c.post("/api/strategies", json=body)
+    assert made.status_code == 200, made.text
+    cid = made.json()["config_id"]
+    mine = next(s for s in c.get("/api/strategies").json()["strategies"] if s["config_id"] == cid)
+    assert (
+        mine["strategy_id"] == "rise_tilt"
+        and mine["params"] == {}
+        and mine["universe"] == "nifty500"
+    )
+    for bad in (
+        {"buy_pct": 90},
+        {"max_positions": 10},
+    ):  # the rule is frozen: no setting is accepted
+        assert (
+            c.post("/api/strategies", json={**body, "name": "Bad", "params": bad}).status_code
+            == 400
+        )
+    days = _series(conn, ids["BBB"])
+    q = {"instrument_id": ids["BBB"], "start": days[255].isoformat(), "end": days[-1].isoformat()}
+    chart = c.get(f"/api/strategies/{cid}/signals", params=q)
+    assert (
+        chart.status_code == 400 and "Rise odds basket" in chart.json()["detail"]
+    )  # it reads stored ranks, not one stock's bars: the chart has its own option
+    assert (
+        c.post(f"/api/strategies/{cid}", json={**body, "strategy_id": "trend_ride"}).status_code
+        == 400
+    )  # a strategy stays the kind it was created as
+    accounts(conn, uid)
+    assert c.post(f"/api/strategies/{cid}/use", json={}).json() == {"ok": True}
+    a = c.get("/api/paper/account").json()["account"]
+    assert a["strategy_id"] == "rise_tilt" and a["params"] == {}
+
+
+def test_several_strategies_are_given_to_the_account_together_and_one_takes_it_back(env):  # noqa: F811
+    conn, app, clock, _ = env
+    uid, c = trader(conn, app, clock)
+    ids = []
+    for name in ("One", "Two"):
+        r = c.post("/api/strategies", json={**BODY, "name": name})
+        ids.append(r.json()["config_id"])
+    assert c.post("/api/strategies/use-many", json={"config_ids": ids}).status_code == 400  # no account yet
+    accounts(conn, uid)
+    assert c.post("/api/strategies/use-many", json={"config_ids": ids}).json() == {"ok": True}
+    assert all(s["in_use"] for s in c.get("/api/strategies").json()["strategies"])
+    assert c.post("/api/strategies/use-many", json={"config_ids": []}).status_code in (400, 409, 422)
+    assert c.post("/api/strategies/use-many", json={"config_ids": ids[:1]}).json() == {"ok": True}
+    assert [s["in_use"] for s in c.get("/api/strategies").json()["strategies"]] == [True, False]
+
+
+def test_a_generated_definition_is_hidden_and_shown_again_without_changing_it(env):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    r = c.post("/api/strategies/definitions/register", json={"definition": JSON_STRATEGY, "reason": "owner wants to paper trade this rule"})
+    sid, version = r.json()["strategy_id"], r.json()["version"]
+    url = f"/api/strategies/definitions/{sid}/{version}/visibility"
+    shown = lambda: next(d["hidden"] for d in c.get("/api/intel/definitions").json()["definitions"] if d["strategy_id"] == sid)  # noqa: E731
+    assert shown() is False
+    assert c.post(url, json={"hidden": True}).json() == {"ok": True} and shown() is True
+    assert c.post(url, json={"hidden": True}).json() == {"ok": True}  # again: still hidden, no error
+    assert c.post(url, json={"hidden": False}).json() == {"ok": True} and shown() is False
+    assert c.post(f"/api/strategies/definitions/{sid}/99/visibility", json={"hidden": True}).status_code == 404
+
+
+def test_a_builtin_rule_ticked_for_paper_is_saved_once_with_default_settings(env):  # noqa: F811
+    conn, app, clock, _ = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    two = ["builtin:trend_ride", "builtin:rise_tilt"]
+    assert c.post("/api/strategies/use-many", json={"config_ids": two}).json() == {"ok": True}
+    saved = {s["name"]: s for s in c.get("/api/strategies").json()["strategies"]}
+    assert set(saved) == {"Trend ride v2", "Rise odds basket (frozen rule D)"}
+    assert all(s["in_use"] and s["timeframe"] == "1D" for s in saved.values())
+    assert saved["Trend ride v2"]["strategy_id"] == "trend_ride"
+    assert c.post("/api/strategies/use-many", json={"config_ids": two}).json() == {"ok": True}
+    assert len(c.get("/api/strategies").json()["strategies"]) == 2  # the second tick reuses the saved copies
+    assert c.post("/api/strategies/use-many", json={"config_ids": ["builtin:nope"]}).status_code == 422
+    assert c.post("/api/strategies/use-many", json={"config_ids": ["not-a-uuid"]}).status_code == 422

@@ -1,5 +1,7 @@
 "use client";
 
+import { StrategyTester } from "@/components/strategies/StrategyTester";
+import { BUILTIN_STRATEGIES, SAVED_BUILTIN_NAMES } from "@/lib/builtinStrategies";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useSearchParams } from "next/navigation";
@@ -16,11 +18,11 @@ import { StockNotesPanel } from "@/components/market/StockNotesPanel";
 import { ScorePanel } from "@/components/market/ScorePanel";
 import { RiseEffectPanel } from "@/components/market/RiseEffectPanel";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { MarketDepth } from "@/components/charts/MarketDepth";
 import type { LiveView, Mark } from "@/components/charts/PriceChart";
 import { useAuth } from "@/lib/auth";
 import { Badge } from "@/components/status/Badge";
 import { Card, Stat } from "@/components/status/LoadState";
-import { DecisionList } from "@/components/charts/DecisionList";
 import { DataTable } from "@/components/tables/DataTable";
 import { api } from "@/lib/api/client";
 import { shortHash } from "@/lib/formatting";
@@ -34,6 +36,9 @@ import { type Cadence, cadenceFits, intradayStart, isIntraday, latestDay } from 
 
 const HOLD_ID = "hold:v1"; // the built-in hold signal, offered beside the saved strategies
 const RANK_ID = "rank:v1"; // the built-in rank signal (frozen rule), offered the same way
+const TRY_ID = "try:scratch"; // a definition typed on the chart (scratch run, nothing is stored)
+const MOM_ID = "momdel:v1"; // the built-in momentum x delivery signal (frozen rule), offered the same way
+const TILT_ID = "risetilt:v1"; // the built-in rise-odds basket (rule D, frozen), offered the same way
 const BUILTIN_PREFIX = "builtin:"; // built-in rule strategies run with their default settings, no saved strategy needed
 
 type Action = InstrumentDetail["actions"][number];
@@ -78,6 +83,10 @@ function Explorer() {
   const [nearHigh, setNearHigh] = useState(90); // percent of its 1-year high a stock must be at or above (built-in strategies)
   const [cooldown, setCooldown] = useState(20); // sessions a sell signal blocks buying the stock again (built-in strategies)
   const [strategyId, setStrategyId] = useState(HOLD_ID); // the hold signal is drawn unless another strategy (or none) is chosen
+  const [scratchText, setScratchText] = useState(""); // the JSON typed in the scratch panel
+  const [scratch, setScratch] = useState<unknown>(null); // the parsed definition last run
+  const [ranText, setRanText] = useState(""); // its text: typing in the editor does not re-run it, "Add to chart" does
+  const [scratchError, setScratchError] = useState("");
   const [picked, setPicked] = useState<Instrument | null>(null);
   const adjust: Adjust = "none"; // the chart shows prices as traded; there is no basis control
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
@@ -86,6 +95,9 @@ function Explorer() {
     start: string;
     end: string;
   }>({ id: null, start: "", end: "" });
+  useEffect(() => {
+    if (linked !== null) setPicked(null); // a new ?id= (header search) wins over the last in-page pick
+  }, [linked]);
   const id = picked?.id ?? linked;
 
   const detail = useQuery({
@@ -110,7 +122,8 @@ function Explorer() {
     queryFn: api.strategies,
     enabled: can("strategy:own"),
   });
-  const strategies = saved.data?.strategies ?? [];
+  const strategies = (saved.data?.strategies ?? []).filter((x) => !x.hidden && !SAVED_BUILTIN_NAMES.has(x.name)); // a hidden strategy stays saved but is not offered here; the saved copy of a built-in rule is offered as the built-in
+  const ownDefinitions = new Set((saved.data?.strategies ?? []).flatMap((x) => (x.definition ? [x.definition.strategy_id] : []))); // a registered JSON strategy is offered through its saved strategy (so hiding works), not twice
   // the generated strategy definitions are offered too, as "def:ID:VERSION"; they are drawn over the chart's own range, to the latest bar
   const defs = useQuery({
     queryKey: ["intel", "definitions"],
@@ -121,45 +134,57 @@ function Explorer() {
   const offered = [
     { id: HOLD_ID, name: "Hold signal (frozen rule)", cadence: "DAILY" as Cadence },
     { id: RANK_ID, name: "Rank signal (frozen rule)", cadence: "DAILY" as Cadence },
-    { id: `${BUILTIN_PREFIX}trend_pullback`, name: "Trend pullback v2 (strong stocks, hold until strong sell)", cadence: "DAILY" as Cadence },
-    { id: `${BUILTIN_PREFIX}trend_ride`, name: "Trend ride v2 (strong breakouts, hold until strong sell)", cadence: "DAILY" as Cadence },
+    { id: MOM_ID, name: "Momentum + delivery (frozen rule)", cadence: "DAILY" as Cadence },
+    { id: TILT_ID, name: "Rise odds basket (frozen rule D: weekly, top 5% by rise odds)", cadence: "DAILY" as Cadence },
+    ...BUILTIN_STRATEGIES.map((b) => ({ id: `${BUILTIN_PREFIX}${b.kind}`, name: b.label, cadence: "DAILY" as Cadence })),
+    ...(scratch !== null ? [{ id: TRY_ID, name: "Scratch definition (not stored)", cadence: "DAILY" as Cadence }] : []),
     ...strategies.map((s) => ({ id: s.config_id, name: s.name, cadence: "DAILY" as Cadence })),
-    ...(defs.data?.definitions ?? []).map((d) => ({
+    ...(defs.data?.definitions ?? []).filter((d) => !d.hidden && !ownDefinitions.has(d.strategy_id)).map((d) => ({
       id: `def:${d.strategy_id}:${d.version}`,
       name: `Definition: ${d.strategy_id}`,
       cadence: d.rebalance as Cadence,
     })),
   ].filter((o) => cadenceFits(timeframe, o.cadence));
   const chosen = offered.some((o) => o.id === strategyId) ? strategyId : "";
+  // The strategy is calculated for the period the chart showed when it was chosen (or when the stock, its settings or the typed definition changed). Zooming or panning does NOT re-run it: the refresh button does.
+  const runKey = `${chosen}|${id}|${cooldown}|${nearHigh}|${chosen === TRY_ID ? ranText : ""}`;
+  const [applied, setApplied] = useState<{ key: string; start: string; end: string } | null>(null);
+  const calc = applied?.key === runKey ? applied : { key: runKey, start: range.start, end: range.end };
+  useEffect(() => {
+    if (ready && applied?.key !== runKey) setApplied({ key: runKey, start: range.start, end: range.end });
+  }, [ready, applied, runKey, range.start, range.end]);
+  const stale = ready && applied?.key === runKey && (applied.start !== range.start || applied.end !== range.end);
   const signals = useQuery({
-    queryKey: ["signals", chosen, id, range.start, range.end, cooldown, nearHigh],
+    queryKey: ["signals", chosen, id, calc.start, calc.end, cooldown, nearHigh, chosen === TRY_ID ? ranText : null],
     queryFn: () => {
+      if (chosen === TRY_ID)
+        return api.tryDefinition({ definition: scratch, instrument_id: id as number, start: calc.start, end: calc.end });
       if (chosen.startsWith("def:")) {
         const [, sid = "", version = "1"] = chosen.split(":");
         return api.definitionSignals(sid, Number(version), {
           instrument_id: id as number,
-          start: range.start,
-          end: range.end,
+          start: calc.start,
+          end: calc.end,
         });
       }
       if (chosen.startsWith(BUILTIN_PREFIX)) {
         return api.builtinSignals(chosen.slice(BUILTIN_PREFIX.length), {
           instrument_id: id as number,
-          start: range.start,
-          end: range.end,
+          start: calc.start,
+          end: calc.end,
           cooldown,
           near_high: nearHigh,
         });
       }
       return api.strategySignals(chosen, {
         instrument_id: id as number,
-        start: range.start,
-        end: range.end,
+        start: calc.start,
+        end: calc.end,
         holding: false,
       });
     },
     enabled:
-      chosen !== "" && chosen !== HOLD_ID && chosen !== RANK_ID && ready && range.start <= range.end && !isIntraday(timeframe),
+      chosen !== "" && chosen !== HOLD_ID && chosen !== RANK_ID && chosen !== MOM_ID && chosen !== TILT_ID && (chosen !== TRY_ID || scratch !== null) && ready && calc.start <= calc.end && !isIntraday(timeframe),
   });
   // the hold signal: its BUY and SELL days for the open stock (one request; the chart draws those inside its range)
   const hold = useQuery({
@@ -174,6 +199,22 @@ function Explorer() {
     queryKey: ["market", "rank-signal", detail.data?.symbol],
     queryFn: () => api.marketRankSignal(detail.data?.symbol ?? ""),
     enabled: chosen === RANK_ID && !!detail.data?.symbol && !isIntraday(timeframe),
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  // the momentum x delivery signal: its BUY and SELL days for the open stock
+  const mom = useQuery({
+    queryKey: ["market", "momentum-signal", detail.data?.symbol],
+    queryFn: () => api.marketMomentumSignal(detail.data?.symbol ?? ""),
+    enabled: chosen === MOM_ID && !!detail.data?.symbol && !isIntraday(timeframe),
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  // the rise-odds basket (rule D): its BUY and SELL days for the open stock
+  const tilt = useQuery({
+    queryKey: ["market", "rise-tilt", detail.data?.symbol],
+    queryFn: () => api.marketRiseTilt(detail.data?.symbol ?? ""),
+    enabled: chosen === TILT_ID && !!detail.data?.symbol && !isIntraday(timeframe),
     staleTime: 10 * 60_000,
     retry: false,
   });
@@ -211,6 +252,26 @@ function Explorer() {
             label: m.action === "BUY" ? "H-BUY" : "H-SELL",
             reason: `Hold signal: rank ${Math.round(m.rank_pct)} of 100 on this day, so the frozen rule ${m.action === "BUY" ? "buys at the next open (rank 90 or more)" : "sells at the next open (rank 20 or less)"}. A lean from past prices, not advice.`,
           }))
+        : chosen === MOM_ID
+          ? (mom.data?.marks ?? []).map((m) => ({
+              day: m.day,
+              action: m.action,
+              label: m.action === "BUY" ? "M-BUY" : "M-SELL",
+              reason:
+                m.action === "BUY"
+                  ? `Momentum + delivery: month-end, rank ${m.rank_pct === null ? "-" : Math.round(m.rank_pct)} of 100 on 12-1 month momentum plus delivery %, a slot free among the rule's 20 and the close above its 100-session average, so the frozen rule buys at the next open. It beat the market in development but not on 2025-26. Not advice.`
+                  : `Momentum + delivery: the first close under its 100-session average, so the frozen rule sells at the next open. Not advice.`,
+            }))
+        : chosen === TILT_ID
+          ? (tilt.data?.marks ?? []).map((m) => ({
+              day: m.day,
+              action: m.action,
+              label: m.action === "BUY" ? "T-BUY" : "T-SELL",
+              reason:
+                m.action === "BUY"
+                  ? `Rise odds basket: first session of the week, rank ${m.rank_pct === null ? "-" : Math.round(m.rank_pct)} of 100 on rise odds (95 or more), so the frozen rule buys at the next open, equal weight with the rest of the basket. Development evidence only: not separable from the plain basket, and it loses at double the trading cost. Not advice.`
+                  : `Rise odds basket: first session of the week, ${m.rank_pct === null ? "no rank (not scored)" : `rank ${Math.round(m.rank_pct)}, under 80`}, so the frozen rule sells at the next open. Not advice.`,
+            }))
         : chosen === RANK_ID
           ? (rank.data?.marks ?? []).map((m) => ({
               day: m.day,
@@ -224,7 +285,7 @@ function Explorer() {
           : (signals.data?.days ?? []).flatMap((d) =>
             d.action ? [{ day: d.day, action: d.action, reason: d.reason, plain, trade: d.trade }] : [],
           ),
-    [signals.data, plain, chosen, hold.data, rank.data],
+    [signals.data, plain, chosen, hold.data, rank.data, mom.data, tilt.data],
   );
   const buys = marks.filter((m) => m.action === "BUY").length;
   const strategyStatus =
@@ -238,6 +299,22 @@ function Explorer() {
             : !hold.data.scored
               ? "Not scored (outside the rule's stocks)"
               : `${buys} buy, ${marks.length - buys} sell${hold.data.latest ? `; today ${hold.data.latest.action === "NONE" ? "no call" : hold.data.latest.action}, rank ${Math.round(hold.data.latest.rank_pct)}` : ""}`
+        : chosen === MOM_ID
+          ? mom.isError
+            ? "Could not load"
+            : mom.isFetching || !mom.data
+              ? "Loading..."
+              : !mom.data.scored
+                ? "Never held by the rule"
+                : `${buys} buy, ${marks.length - buys} sell${mom.data.latest ? `; newest call ${mom.data.latest.action}${mom.data.latest.in_position ? " (held)" : ""}` : ""}`
+        : chosen === TILT_ID
+          ? tilt.isError
+            ? "Could not load"
+            : tilt.isFetching || !tilt.data
+              ? "Loading..."
+              : !tilt.data.scored
+                ? "Never held by the rule"
+                : `${buys} buy, ${marks.length - buys} sell${tilt.data.latest ? `; newest call ${tilt.data.latest.action}${tilt.data.latest.in_position ? " (held)" : ""}` : ""}`
         : chosen === RANK_ID
           ? rank.isError
             ? "Could not load"
@@ -339,10 +416,17 @@ function Explorer() {
           value: chosen,
           onChange: setStrategyId,
           status: strategyStatus,
+          stale,
+          onRefresh: () => {
+            if (stale) setApplied({ key: runKey, start: range.start, end: range.end });
+            else void signals.refetch();
+          },
         }}
       />
 
-      {chosen.startsWith(BUILTIN_PREFIX) ? (
+      {liveQ.data?.depth ? <MarketDepth depth={liveQ.data.depth} /> : null}
+
+      {chosen.startsWith(BUILTIN_PREFIX) && chosen !== `${BUILTIN_PREFIX}breakout_ride` ? (
         <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
         <label className="flex items-center gap-2">
           Buy only within this % of the 1-year high
@@ -363,9 +447,33 @@ function Explorer() {
         </div>
       ) : null}
 
-      {chosen !== "" && chosen !== HOLD_ID && chosen !== RANK_ID && signals.data && !isIntraday(timeframe) ? (
-        <DecisionList days={signals.data.days} name={signals.data.strategy} />
-      ) : null}
+      <StrategyTester
+        instrumentId={id}
+        start={calc.start}
+        end={calc.end}
+        marks={marks.filter((m) => m.day >= calc.start && m.day <= calc.end)}
+        strategyName={offered.find((o) => o.id === chosen)?.name ?? ""}
+        running={chosen === TRY_ID && signals.isFetching}
+        error={chosen === TRY_ID && signals.isError ? (signals.error as Error).message : ""}
+        scratchText={scratchText}
+        onScratchText={setScratchText}
+        jsonError={scratchError}
+        onRun={() => {
+          // say why nothing runs instead of doing nothing
+          if (id === null) return setScratchError("Open a stock on the chart first (search a symbol above).");
+          if (isIntraday(timeframe)) return setScratchError("Strategies decide on daily bars or longer: switch the chart to 1D, 1W or 1M.");
+          if (!ready) return setScratchError("The chart is still loading this stock: try again in a moment.");
+          try {
+            setScratch(JSON.parse(scratchText));
+            setRanText(scratchText);
+            setApplied({ key: `${TRY_ID}|${id}|${cooldown}|${nearHigh}|${scratchText}`, start: range.start, end: range.end }); // "Add to chart" runs for the period on screen now
+            setScratchError("");
+            setStrategyId(TRY_ID);
+          } catch {
+            setScratchError("Not valid JSON");
+          }
+        }}
+      />
 
       {bars.data ? (
         <div

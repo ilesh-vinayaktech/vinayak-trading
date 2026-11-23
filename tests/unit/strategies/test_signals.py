@@ -8,7 +8,7 @@ import pytest
 
 from algo.data.reader import AdjBar
 from algo.strategies import hold_strong
-from algo.strategies.signals import replay, ride_replay
+from algo.strategies.signals import breakout_replay, replay, ride_replay
 from algo.strategies.trend_pullback import TrendPullbackParams, _indicators
 from algo.strategies.trend_ride import TrendRideParams
 
@@ -216,3 +216,39 @@ def test_the_ride_replay_does_not_buy_weak_cooling_flat_or_unready_stocks(streng
     assert [r.day for r in ride_replay(b, TrendRideParams(), ds[270], ds[272])] == ds[
         270:273
     ]  # stops at `end`
+
+
+def test_the_breakout_replay_buys_a_fresh_20_session_high_in_any_stock_and_sells_on_a_strong_sell(
+    strength,
+):
+    ds, b = bars(
+        [D(100) + D(i % 2) for i in range(299)] + [D(105)] + [D(105)] * 5
+    )  # flat, then a jump above every earlier close, then flat
+    strength(
+        firm=False, sell={ds[303]}
+    )  # not a strong stock: v2 would refuse it, the breakout does not
+    rows = breakout_replay(b, ds[270], ds[-1])
+    acts = [(r.day, r.action, r.reason) for r in rows if r.action]
+    assert acts == [
+        (ds[299], "BUY", "close above the highest close of the previous 20 sessions"),
+        (ds[303], "SELL", "strong_sell"),
+    ]
+    assert (rows[299 - 270].fill_day, rows[299 - 270].fill_price) == (
+        ds[300],
+        b[300].open,
+    ) and rows[-1].fill_day is None
+    assert all(r.sma is None and r.rsi is None for r in rows)
+    assert [r.action for r in breakout_replay(b, ds[270], ds[-1], holding=True) if r.action] == [
+        "SELL"
+    ]  # already in: nothing to buy first
+
+
+def test_the_breakout_replay_does_not_buy_without_a_fresh_high_or_while_cooling(strength):
+    ds, b = bars(
+        rising(300)[:260] + [D(100)] * 40
+    )  # a fall then flat: no close above the last 20 sessions' highest
+    strength()
+    assert all(r.action is None for r in breakout_replay(b, ds[270], ds[-1]))
+    ds, b = bars([D(100) + D(i % 2) for i in range(299)] + [D(105)])
+    strength(cooling=set(ds))
+    assert all(r.action is None for r in breakout_replay(b, ds[270], ds[-1]))

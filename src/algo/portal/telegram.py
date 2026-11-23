@@ -1,0 +1,274 @@
+# ruff: noqa: E501
+"""Telegram for portal users: one chat per user, linked from the portal, alerts only about the user's own accounts.
+
+Linking: the signed-in user asks for a link (`start_link`), opens `t.me/<bot>?start=<token>` and taps Start; the bot hands the token
+and the chat id to `claim`, which spends the token and stores the chat. A chat that is not linked is never answered with data.
+Alerts (`sweep`) are read from `paper_order` for accounts the user owns and recorded in `telegram_sent`, so each event goes out once."""
+
+from __future__ import annotations
+
+import json
+import urllib.request
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import psycopg
+
+from algo.live import market_calendar
+from algo.paper import book
+from algo.portal import tokens
+
+Send = Callable[[int, str], bool]
+RECENT = timedelta(days=1)  # never flood a chat with old history after a long outage
+
+
+def start_link(conn: psycopg.Connection, user_id: UUID, now: datetime) -> str:
+    return tokens.issue(conn, user_id, "TELEGRAM", now)
+
+
+def claim(conn: psycopg.Connection, raw: str, chat_id: int, now: datetime) -> UUID | None:
+    """Link the chat to the token's user; the chat moves if it was linked to someone else. None for a bad or used token."""
+    user_id = tokens.consume(conn, raw, "TELEGRAM", now)
+    if user_id is None:
+        return None
+    conn.execute("DELETE FROM telegram_link WHERE chat_id=%s", (chat_id,))
+    conn.execute(
+        "INSERT INTO telegram_link (user_id, chat_id, linked_at) VALUES (%s,%s,%s) ON CONFLICT (user_id) DO UPDATE SET chat_id=EXCLUDED.chat_id, linked_at=EXCLUDED.linked_at",
+        (user_id, chat_id, now),
+    )
+    return user_id
+
+
+def unlink(
+    conn: psycopg.Connection, *, user_id: UUID | None = None, chat_id: int | None = None
+) -> bool:
+    row = conn.execute(
+        "DELETE FROM telegram_link WHERE user_id=%s OR chat_id=%s RETURNING user_id",
+        (user_id, chat_id),
+    ).fetchone()
+    return row is not None
+
+
+def linked_user(conn: psycopg.Connection, chat_id: int) -> tuple[UUID, str] | None:
+    row = conn.execute(
+        "SELECT u.user_id, u.display_name FROM telegram_link l JOIN portal_user u USING (user_id) WHERE l.chat_id=%s",
+        (chat_id,),
+    ).fetchone()
+    return None if row is None else (UUID(str(row[0])), str(row[1]))
+
+
+def is_linked(conn: psycopg.Connection, user_id: UUID) -> bool:
+    return (
+        conn.execute("SELECT 1 FROM telegram_link WHERE user_id=%s", (user_id,)).fetchone()
+        is not None
+    )
+
+
+def _line(
+    status: str,
+    symbol: str,
+    side: str,
+    qty: Any,
+    ref: Any,
+    fill: Any,
+    failure: str | None,
+    mode: str = "PAPER",
+) -> str:
+    n = f"{'[LIVE] ' if mode == 'LIVE' else ''}{side} {qty:f} {symbol}"
+    if status == "PENDING":
+        return f"Proposed: {n} near {ref:f}. Approve or reject it in the portal."
+    if status == "FILLED":
+        return f"Filled: {n} at {fill:f}."
+    return f"Order not filled: {n}. {failure or ''}".strip()
+
+
+def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
+    """Send each new proposed, filled or failed order of a linked user's accounts to that user's chat only; returns how many went out."""
+    rows = conn.execute(
+        "SELECT o.order_id, o.status, l.chat_id, i.symbol, o.side, o.qty, o.ref_price, o.fill_price, o.failure, a.mode"
+        " FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
+        " JOIN telegram_link l ON l.user_id = a.owner_user_id JOIN instrument i ON i.instrument_id = o.instrument_id"
+        " WHERE o.status IN ('PENDING','FILLED','FAILED') AND COALESCE(o.filled_at, o.created_at) >= GREATEST(l.linked_at, %s)"
+        " AND NOT EXISTS (SELECT 1 FROM telegram_sent s WHERE s.ref = o.order_id::text || ':' || o.status)"
+        " ORDER BY o.created_at",
+        (now - RECENT,),
+    ).fetchall()
+    sent = 0
+    for order_id, status, chat, symbol, side, qty, ref, fill, failure, mode in rows:
+        if send(chat, _line(status, symbol, side, qty, ref, fill, failure, mode)):
+            conn.execute(
+                "INSERT INTO telegram_sent (ref, sent_at) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                (f"{order_id}:{status}", now),
+            )
+            sent += 1
+    return sent
+
+
+def _once(
+    conn: psycopg.Connection, send: Send, chat: int, ref: str, text: str, now: datetime
+) -> int:
+    """Send `text` to the chat unless `ref` already went out; recorded only after Telegram accepted it."""
+    if conn.execute("SELECT 1 FROM telegram_sent WHERE ref=%s", (ref,)).fetchone() or not send(
+        chat, text
+    ):
+        return 0
+    conn.execute(
+        "INSERT INTO telegram_sent (ref, sent_at) VALUES (%s,%s) ON CONFLICT DO NOTHING", (ref, now)
+    )
+    return 1
+
+
+def sweep_alerts(conn: psycopg.Connection, send: Send, now: datetime) -> int:
+    """Kill-switch changes (to everyone it affects) and accounts that stopped for a person to look at (to their owner)."""
+    sent = 0
+    for ev_id, scope, mode, reason, chat in conn.execute(
+        "SELECT k.id, k.scope, k.mode, k.reason, l.chat_id FROM kill_switch_event k CROSS JOIN telegram_link l"
+        " WHERE k.ts >= GREATEST(l.linked_at, %s) AND (k.scope IS NULL OR EXISTS"
+        " (SELECT 1 FROM paper_account a WHERE a.owner_user_id = l.user_id AND a.strategy_id = k.scope))",
+        (now - RECENT,),
+    ).fetchall():
+        what = "Trading is back to normal" if mode == "RUNNING" else f"Kill switch {mode}"
+        where = "" if scope is None else f" for {scope}"
+        sent += _once(conn, send, chat, f"ks:{ev_id}:{chat}", f"{what}{where}. {reason}", now)
+    for account, mode, attention, chat in conn.execute(
+        "SELECT a.user_id, a.mode, a.attention, l.chat_id FROM paper_account a JOIN telegram_link l ON l.user_id = a.owner_user_id"
+        " WHERE a.attention IS NOT NULL"
+    ).fetchall():
+        key = f"att:{account}:{hash_text(attention)}"
+        sent += _once(
+            conn,
+            send,
+            chat,
+            key,
+            f"Your {mode.lower()} account is paused and needs a look: {attention}",
+            now,
+        )
+    return sent
+
+
+def hash_text(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def account_text(conn: psycopg.Connection, key: Any, now: datetime) -> tuple[str, str]:
+    """(profit and loss line, positions block) of one account, valued at the last daily close, or at cost where there is none."""
+    ledger = book.load(conn, key)
+    held = ledger.quantities()
+    prices: dict[int, Decimal] = dict(
+        conn.execute(
+            "SELECT DISTINCT ON (instrument_id) instrument_id, close FROM bar_1d WHERE instrument_id = ANY(%s) AND ts <= %s ORDER BY instrument_id, ts DESC",
+            (list(held), now),
+        ).fetchall()
+    )
+    names: dict[int, str] = dict(
+        conn.execute(
+            "SELECT instrument_id, symbol FROM instrument WHERE instrument_id = ANY(%s)",
+            (list(held),),
+        ).fetchall()
+    )
+    marks = {i: prices.get(i, ledger.cost_basis(i) / q) for i, q in held.items()}
+    pnl = ledger.pnl(marks)
+    head = f"Equity {ledger.equity(marks):,.0f}, cash {ledger.cash:,.0f}. P&L: realised {pnl.realized:,.0f}, unrealised {pnl.unrealized:,.0f}, fees {pnl.fees:,.0f}, net {pnl.net:,.0f}."
+    rows = [
+        f"{names[i]}: {q:f} @ {ledger.cost_basis(i) / q:,.2f}, now {marks[i]:,.2f} ({q * marks[i] - ledger.cost_basis(i):+,.0f})"
+        for i, q in sorted(held.items(), key=lambda kv: names[kv[0]])
+    ]
+    return head, "\n".join(rows) or "No open positions."
+
+
+def _owned(conn: psycopg.Connection, user_id: Any) -> list[tuple[Any, str]]:
+    return [
+        (r[0], r[1])
+        for r in conn.execute(
+            "SELECT user_id, mode FROM paper_account WHERE owner_user_id=%s ORDER BY mode",
+            (user_id,),
+        ).fetchall()
+    ]
+
+
+def daily_summary(conn: psycopg.Connection, send: Send, now: datetime) -> int:
+    """After a session day's close (15 minutes later), one summary per linked user per account, once a day."""
+    day = now.astimezone(market_calendar.IST).date()
+    windows = market_calendar.windows_for(conn, day)
+    if not windows or now < max(end for _, end in windows) + timedelta(minutes=15):
+        return 0
+    sent = 0
+    for user_id, chat in conn.execute("SELECT user_id, chat_id FROM telegram_link").fetchall():
+        for key, mode in _owned(conn, user_id):
+            head, rows = account_text(conn, key, now)
+            sent += _once(
+                conn, send, chat, f"sum:{key}:{day}", f"Today ({mode.lower()}): {head}\n{rows}", now
+            )
+    return sent
+
+
+def make_api(token: str) -> Callable[[str, dict[str, Any], int], dict[str, Any]]:
+    """The Telegram Bot API as a function (method, payload, timeout) -> response; a failure returns {"ok": False}."""
+
+    def call(method: str, payload: dict[str, Any], timeout: int = 20) -> dict[str, Any]:
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/{method}",
+            json.dumps(payload).encode(),
+            {"Content-Type": "application/json"},
+        )
+        try:
+            return json.loads(urllib.request.urlopen(req, timeout=timeout).read())  # type: ignore[no-any-return]  # noqa: S310 (fixed https URL)
+        except (OSError, ValueError):  # the token never goes into a message
+            return {"ok": False}
+
+    return call
+
+
+def sender(token: str) -> Send:
+    """A `Send` that posts to the Bot API; False when Telegram refuses or cannot be reached."""
+    api = make_api(token)
+    return lambda chat, text: bool(
+        api("sendMessage", {"chat_id": chat, "text": text}, 20).get("ok")
+    )
+
+
+def process_update(
+    conn: psycopg.Connection, update: dict[str, Any], send: Send, now: datetime
+) -> None:
+    """One Telegram update (from a webhook or from polling): a private text message gets the reply `handle` gives."""
+    m = update.get("message") or {}
+    chat, text = m.get("chat") or {}, m.get("text")
+    if chat.get("type") == "private" and isinstance(text, str) and isinstance(chat.get("id"), int):
+        reply = handle(conn, chat["id"], text, now)
+        if reply:
+            send(chat["id"], reply)
+
+
+def handle(conn: psycopg.Connection, chat_id: int, text: str, now: datetime) -> str | None:
+    """The reply to one message from a chat, or None to stay silent (an unlinked chat gets nothing but the link instructions)."""
+    cmd, _, arg = text.strip().partition(" ")
+    if cmd == "/start" and arg:
+        user = claim(conn, arg.strip(), chat_id, now)
+        if user is None:
+            return "This link is not valid any more. Open the portal, go to Account, and connect Telegram again."
+        who = linked_user(conn, chat_id)
+        return f"Connected as {who[1] if who else 'you'}. You will get alerts about your own paper orders here. /stop disconnects."
+    who = linked_user(conn, chat_id)
+    if who is None:
+        return "This chat is not connected. Sign in to the portal, open Account, and choose Connect Telegram."
+    if cmd == "/stop":
+        unlink(conn, chat_id=chat_id)
+        return "Disconnected. No more alerts."
+    if cmd == "/status":
+        n = conn.execute(
+            "SELECT count(*) FROM paper_order o JOIN paper_account a ON a.user_id=o.user_id WHERE a.owner_user_id=%s AND o.status='PENDING'",
+            (who[0],),
+        ).fetchone()
+        return f"Connected as {who[1]}. Orders waiting for your approval: {n[0] if n else 0}."
+    if cmd in ("/pnl", "/positions"):
+        out = []
+        for key, mode in _owned(conn, who[0]):
+            head, rows = account_text(conn, key, now)
+            out.append(f"{mode.title()}: {head if cmd == '/pnl' else rows}")
+        return "\n\n".join(out) or "You have no paper or live account yet."
+    return "Commands: /status, /pnl, /positions, /stop."

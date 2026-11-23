@@ -1,0 +1,13 @@
+{
+ "latest": null,
+ "marks": [],
+ "name": null,
+ "rule": {
+  "buy_at": 95.0,
+  "cadence": "first session of each week",
+  "keep_at": 80.0,
+  "version": "tilt1"
+ },
+ "scored": false,
+ "symbol": "TCS"
+}

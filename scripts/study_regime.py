@@ -1,3 +1,4 @@
+# ruff: noqa: E731, E741
 # ruff: noqa: E501
 """Market-regime study (2026-11-20): do the hold-strong strategies lose less if they stay out (or get out) when the broad market is weak? RESEARCH ONLY.
 
@@ -26,18 +27,23 @@ ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
-END = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())["holdout_start"]
+END = json.loads(
+    (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+)["holdout_start"]
 with psycopg.connect(a.db) as conn:
     rows = conn.execute(
         "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, high::float8, low::float8, close::float8, volume::float8"
         f" FROM {BARS} WHERE source='kite' AND ts >= '2018-12-01' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC", (END,)
     ).fetchall()  # fmt: skip
     nifty = conn.execute(
-        "SELECT trade_date, close::float8 FROM index_bar_1d WHERE exchange='NSE' AND symbol='NIFTY 500' AND trade_date >= '2018-01-01' AND trade_date < %s ORDER BY trade_date", (END,)
+        "SELECT trade_date, close::float8 FROM index_bar_1d WHERE exchange='NSE' AND symbol='NIFTY 500' AND trade_date >= '2018-01-01' AND trade_date < %s ORDER BY trade_date",
+        (END,),
     ).fetchall()
     print(describe(Costs(conn)))
 d = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
-O, H, L, C, V = (d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v"))  # noqa: E741
+O, H, L, C, V = (
+    d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v")
+)  # noqa: E741
 T, S = C.shape
 idx = pd.DatetimeIndex(C.index)
 YEAR = np.asarray(idx.year)
@@ -51,7 +57,11 @@ r2 = (nx > nx.ewm(span=50, adjust=False).mean()).reindex(idx)
 liq = ((C * V).rolling(20, min_periods=15).mean() / 1e7) >= 5.0
 base = liq & (C.notna().cumsum() >= 252)
 r3 = (C > C.rolling(200).mean()).where(liq).mean(axis=1) >= 0.50
-REGIME = {"R1 N500 > 200d avg": r1.to_numpy(bool), "R2 N500 > EMA50": r2.to_numpy(bool), "R3 breadth >= 50% over own 200d": r3.to_numpy(bool)}
+REGIME = {
+    "R1 N500 > 200d avg": r1.to_numpy(bool),
+    "R2 N500 > EMA50": r2.to_numpy(bool),
+    "R3 breadth >= 50% over own 200d": r3.to_numpy(bool),
+}
 pc = C.shift(1)
 ema50 = C.ewm(span=50, adjust=False).mean()
 tr = np.maximum(H - L, np.maximum((H - pc).abs(), (L - pc).abs()))
@@ -62,8 +72,15 @@ rs = C.pct_change(126).where(liq).rank(axis=1, pct=True)
 strong = up & (C >= 0.90 * C.rolling(252).max()) & (rs >= 0.80)
 delta = C.diff()
 up_, dn_ = delta.clip(lower=0), (-delta.clip(upper=0))
-rsi5 = 100 - 100 / (1 + up_.ewm(alpha=1 / 5, adjust=False).mean() / dn_.ewm(alpha=1 / 5, adjust=False).mean().replace(0, np.nan))
-ENTRY = {"ride": (C > pc.rolling(20).max()) & up, "pullback": (C > C.rolling(200).mean()) & (rsi5 < 30)}
+rsi5 = 100 - 100 / (
+    1
+    + up_.ewm(alpha=1 / 5, adjust=False).mean()
+    / dn_.ewm(alpha=1 / 5, adjust=False).mean().replace(0, np.nan)
+)
+ENTRY = {
+    "ride": (C > pc.rolling(20).max()) & up,
+    "pullback": (C > C.rolling(200).mean()) & (rsi5 < 30),
+}
 BASE = ((C < ema50).rolling(3).sum() == 3) | (C <= top - 4 * atr)
 cool = BASE.rolling(CD, min_periods=1).max().astype(bool)
 o, c = O.to_numpy(float), C.to_numpy(float)
@@ -86,7 +103,9 @@ def portfolio(sig, out, order, cost):
         sell = {s for s in held if out[t, s]}
         cand = np.flatnonzero(sig[t])
         cand = [int(s) for s in cand[np.argsort(order[t, cand], kind="stable")] if s not in held]
-        buy = [s for s in cand if t + 1 < T and np.isfinite(o[t + 1, s])][: max(N - (len(held) - len(sell)), 0)]
+        buy = [s for s in cand if t + 1 < T and np.isfinite(o[t + 1, s])][
+            : max(N - (len(held) - len(sell)), 0)
+        ]
     return ret
 
 
@@ -99,17 +118,28 @@ def stats(r):
 
 keep = YEAR >= FIRST
 nc_, nd_, nk_ = stats(n500_ret[keep])
-print(f"panel {T} x {S} (to {idx[-1].date()}, holdout unread); cost {100 * COST:.2f}%; NIFTY 500 buy-and-hold CAGR {100 * nc_:.1f}% DD {100 * nd_:.1f}% Calmar {nk_:.2f}")
+print(
+    f"panel {T} x {S} (to {idx[-1].date()}, holdout unread); cost {100 * COST:.2f}%; NIFTY 500 buy-and-hold CAGR {100 * nc_:.1f}% DD {100 * nd_:.1f}% Calmar {nk_:.2f}"
+)
 for nme, on in REGIME.items():
-    print(f"  {nme}: ON {100 * on[keep].mean():.0f}% of sessions; by year " + " ".join(f"{y}:{100 * on[YEAR == y].mean():.0f}%" for y in range(2020, 2025)))
+    print(
+        f"  {nme}: ON {100 * on[keep].mean():.0f}% of sessions; by year "
+        + " ".join(f"{y}:{100 * on[YEAR == y].mean():.0f}%" for y in range(2020, 2025))
+    )
 order = -np.nan_to_num(rs.to_numpy(float), nan=-1.0)
 BASE_NP = BASE.to_numpy()
 for fam, ent in ENTRY.items():
     sig0 = (ent & base & strong & ~cool).to_numpy()
     print(f"\n== {fam} (2020-24) ==")
-    print(f"{'variant':<46}{'trades':>7}{'netCAGR':>8}{'DD':>7}{'Calmar':>7}  net by year 2020-24         VERDICT")
+    print(
+        f"{'variant':<46}{'trades':>7}{'netCAGR':>8}{'DD':>7}{'Calmar':>7}  net by year 2020-24         VERDICT"
+    )
     ref = None
-    variants = [("no regime (current)", None, False)] + [(f"{n} / {m}", on, m == "GATE+EXIT") for n, on in REGIME.items() for m in ("GATE", "GATE+EXIT")]
+    variants = [("no regime (current)", None, False)] + [
+        (f"{n} / {m}", on, m == "GATE+EXIT")
+        for n, on in REGIME.items()
+        for m in ("GATE", "GATE+EXIT")
+    ]
     for name, on, exit_too in variants:
         sig, out = sig0, BASE_NP
         if on is not None:
@@ -123,5 +153,16 @@ for fam, ent in ENTRY.items():
         if ref is None:
             ref, verdict = (nc, nd, nk, yrs), ""
         else:
-            verdict = "PASS" if nk > ref[2] and abs(nd) <= abs(ref[1]) - 0.05 and yrs[2] > ref[3][2] and nc >= 0.8 * ref[0] else "FAIL"
-        print(f"{name:<46}{int((sig & keep[:, None]).sum()):>7}{100 * nc:>8.1f}{100 * nd:>7.1f}{nk:>7.2f}  " + " ".join(f"{100 * y:+5.0f}" for y in yrs) + f"   {verdict}")
+            verdict = (
+                "PASS"
+                if nk > ref[2]
+                and abs(nd) <= abs(ref[1]) - 0.05
+                and yrs[2] > ref[3][2]
+                and nc >= 0.8 * ref[0]
+                else "FAIL"
+            )
+        print(
+            f"{name:<46}{int((sig & keep[:, None]).sum()):>7}{100 * nc:>8.1f}{100 * nd:>7.1f}{nk:>7.2f}  "
+            + " ".join(f"{100 * y:+5.0f}" for y in yrs)
+            + f"   {verdict}"
+        )

@@ -1357,3 +1357,82 @@ def test_rank_signal_today_lists_buys_sells_watches_and_what_is_held(env):  # no
         h,
         w,
     ]  # best rank first, no rank last
+
+
+def mom_row(conn, day, iid, action, rank=None, held=False, entry=None):
+    conn.execute(
+        "INSERT INTO momentum_signal (day, instrument_id, action, score, rank_pct, in_position, entry_day, rule_version) VALUES (%s,%s,%s,%s,%s,%s,%s,'momdel1')",
+        (day, iid, action, None if rank is None else 1.5, rank, held, entry),
+    )
+
+
+def test_momentum_signal_for_a_stock_is_its_buy_and_sell_days_and_newest_call(env):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    iid, sym = conn.execute(
+        "SELECT instrument_id, symbol FROM instrument WHERE asset_class='equity' ORDER BY instrument_id LIMIT 1"
+    ).fetchone()
+    nothing = c.get("/api/market/momentum-signal", params={"symbol": sym}).json()
+    assert nothing["scored"] is False and nothing["latest"] is None and nothing["marks"] == []
+    assert nothing["rule"] == {"version": "momdel1", "slots": 20, "delivery_floor": 0.2, "dma": 100}
+    d = [TODAY - timedelta(days=4 - k) for k in range(5)]
+    mom_row(conn, d[0], iid, "BUY", 96.4, True, d[0])
+    mom_row(conn, d[1], iid, "HOLD", None, True, d[0])
+    mom_row(conn, d[2], iid, "HOLD", None, True, d[0])
+    mom_row(conn, d[3], iid, "SELL")
+    got = c.get("/api/market/momentum-signal", params={"symbol": sym.lower()}).json()
+    assert got["scored"] and got["symbol"] == sym
+    assert got["marks"] == [
+        {"day": d[0].isoformat(), "action": "BUY", "rank_pct": 96.4},
+        {"day": d[3].isoformat(), "action": "SELL", "rank_pct": None},
+    ]  # only the decisions, oldest first
+    assert got["latest"] == {
+        "day": d[3].isoformat(),
+        "action": "SELL",
+        "in_position": False,
+        "entry_day": None,
+    }
+    assert c.get("/api/market/momentum-signal", params={"symbol": "NOPE"}).status_code == 404
+
+
+def tilt_row(conn, day, iid, action, pct, held=False, entry=None):
+    conn.execute(
+        "INSERT INTO rise_tilt_signal (day, instrument_id, action, pct, in_position, entry_day, rule_version) VALUES (%s,%s,%s,%s,%s,%s,'tilt1')",
+        (day, iid, action, pct, held, entry),
+    )
+
+
+def test_rise_tilt_for_a_stock_is_its_buy_and_sell_days_and_today(env):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    iid, sym = conn.execute(
+        "SELECT instrument_id, symbol FROM instrument WHERE asset_class='equity' ORDER BY instrument_id LIMIT 1"
+    ).fetchone()
+    nothing = c.get("/api/market/rise-tilt", params={"symbol": sym}).json()
+    assert (
+        nothing["scored"] is False and nothing["latest"] is None and nothing["marks"] == []
+    )  # never held: nothing invented
+    assert nothing["rule"] == {
+        "version": "tilt1",
+        "buy_at": 95.0,
+        "keep_at": 80.0,
+        "cadence": "first session of each week",
+    }
+    d = [TODAY - timedelta(days=4 - k) for k in range(4)]
+    tilt_row(conn, d[0], iid, "BUY", 97.5, True, d[0])
+    tilt_row(conn, d[1], iid, "HOLD", 60.0, True, d[0])
+    tilt_row(conn, d[2], iid, "SELL", 70.0)
+    got = c.get("/api/market/rise-tilt", params={"symbol": sym.lower()}).json()
+    assert got["scored"] and got["symbol"] == sym
+    assert got["marks"] == [
+        {"day": d[0].isoformat(), "action": "BUY", "rank_pct": 97.5},
+        {"day": d[2].isoformat(), "action": "SELL", "rank_pct": 70.0},
+    ]  # only the decisions, oldest first
+    assert got["latest"] == {
+        "day": d[2].isoformat(),
+        "action": "SELL",
+        "in_position": False,
+        "entry_day": None,
+        "rank_pct": 70.0,
+    }
+    assert c.get("/api/market/rise-tilt", params={"symbol": "NOPE"}).status_code == 404

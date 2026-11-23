@@ -97,7 +97,7 @@ def holdout(conn, verdict):
 
 def test_before_the_global_holdout_a_passed_definition_is_waiting_and_cannot_start(env):
     conn, _, uid, _ = env
-    assert definitions.candidates(conn) == [{"experiment_id": 1, "strategy_id": "RISERS_001", "version": 1, "name": SPEC["name"], "state": "awaiting_holdout"}]  # fmt: skip
+    assert definitions.candidates(conn) == [{"experiment_id": 1, "strategy_id": "RISERS_001", "version": 1, "name": SPEC["name"], "state": "awaiting_holdout", "hidden": False}]  # fmt: skip
     with pytest.raises(book.PaperError, match="not passed the global holdout"):
         definitions.start(conn, uid, 1)
     assert book.get_account(conn, uid)["strategy_id"] == "trend_pullback"

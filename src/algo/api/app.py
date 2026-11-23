@@ -41,6 +41,7 @@ from algo.api import (
     screener_routes,
     strategy_routes,
     study_routes,
+    telegram_routes,
     tickets_routes,
     users_routes,
     zone_routes,
@@ -128,6 +129,7 @@ def create_app(
     app.state.portal = portal
     app.include_router(auth_routes.router)
     app.include_router(users_routes.router)
+    app.include_router(telegram_routes.router)
     app.include_router(kite_routes.router)
     app.include_router(market_routes.router)
     app.include_router(zone_routes.router)

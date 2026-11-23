@@ -156,7 +156,9 @@ def test_the_screener_signals_keep_the_same_refusals_as_the_others(market):
     _, c2 = trader(conn, app, clock, "bob@example.com")
     cid = c.post("/api/strategies", json=BODY).json()["config_id"]
     ok = {"instrument_id": ids["FAST"], "start": "2025-04-01", "end": "2025-05-01"}
-    assert c2.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 404
+    assert (
+        c2.get(f"/api/strategies/{cid}/signals", params=ok).status_code == 200
+    )  # saved strategies are shared by every login
     assert (
         c.get(f"/api/strategies/{cid}/signals", params={**ok, "instrument_id": 999999}).status_code
         == 404

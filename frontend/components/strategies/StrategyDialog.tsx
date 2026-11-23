@@ -13,7 +13,7 @@ import type { Strategies, StrategyConfig } from "@/lib/schemas";
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Could not save. Try again.");
 type Params = Required<StrategyConfig["params"]>;
-type Kind = "trend_pullback" | "trend_ride";
+type Kind = "trend_pullback" | "trend_ride" | "breakout_ride" | "rise_tilt";
 export const DEFAULTS: Params = { breakout: 20, trend_sma: 200, entry_rsi: 30, near_high: 90, cooldown: 20, max_positions: 10 };
 
 function Choice({ id, label, hint, value, options, onChange }: { id: string; label: string; hint: string; value: number; options: number[]; onChange: (n: number) => void }) {
@@ -36,13 +36,20 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
   const [universe, setUniverse] = useState(strategy?.universe ?? "nifty200");
   const [cap, setCap] = useState(strategy?.max_instruments ? String(strategy.max_instruments) : "");
   const [timeframe, setTimeframe] = useState(strategy?.timeframe ?? "1D");
-  const [kind, setKind] = useState<Kind>(strategy?.strategy_id === "trend_ride" ? "trend_ride" : "trend_pullback");
+  const [kind, setKind] = useState<Kind>(strategy?.strategy_id === "trend_ride" || strategy?.strategy_id === "breakout_ride" || strategy?.strategy_id === "rise_tilt" ? strategy.strategy_id : "trend_pullback");
   const [params, setParams] = useState<Params>({ ...DEFAULTS, ...strategy?.params });
   const grid = options.params;
   const ride = options.ride_params ?? { breakout: [20, 55], near_high: grid.near_high, cooldown: grid.cooldown, max_positions: grid.max_positions };
+  const isBreakout = kind === "breakout_ride";
+  const breakoutSlots = options.breakout_params?.max_positions ?? [10, 20];
   const isRide = kind === "trend_ride";
+  const isTilt = kind === "rise_tilt";
   // only the settings of the chosen kind are sent: the server refuses another kind's settings
-  const sent: Record<string, number> = isRide
+  const sent: Record<string, number> = isTilt
+    ? {}
+    : isBreakout
+    ? { max_positions: params.max_positions === 20 ? 20 : 10 }
+    : isRide
     ? { breakout: params.breakout, near_high: params.near_high, cooldown: params.cooldown, max_positions: params.max_positions }
     : { trend_sma: params.trend_sma, entry_rsi: params.entry_rsi, near_high: params.near_high, cooldown: params.cooldown, max_positions: params.max_positions };
   const capNumber = cap.trim() === "" ? null : Number(cap);
@@ -87,6 +94,8 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
             <select id="kind" value={kind} disabled={!!strategy} onChange={(e) => setKind(e.target.value as Kind)} className={inputFull}>
               <option value="trend_pullback">Trend pullback v2 (buy a dip in a strong uptrend)</option>
               <option value="trend_ride">Trend ride v2 (buy a fresh high in a strong uptrend)</option>
+              <option value="breakout_ride">Breakout ride v1, frozen (buy any fresh 20-day high, hold until a strong sell)</option>
+              <option value="rise_tilt">Rise odds basket v1, frozen (weekly: the top 5% by rise odds, equal weight)</option>
             </select>
           </Field>
         </SettingsSection>
@@ -111,7 +120,16 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
             </Field>
           </div>
         </SettingsSection>
-        <SettingsSection title="How it behaves" description="The rules of the pullback strategy: buy a strong stock that has dipped inside an uptrend, and hold it until a strong sell signal (it does not sell just because the dip recovers).">
+        {isTilt ? (
+          <SettingsSection title="How it behaves" description="Frozen on 2026-11-22, no settings. On the first session of each week the strategy holds the stocks the rise-odds model ranks 95 or more of 100, and keeps a held stock while it stays at 80 or more; equal weight, filled at the next open. It holds about 70 stocks at a time (35 to 99) and trades about 30 times its size a year, so costs decide it: use about Rs 20 lakh of paper cash (about Rs 29,000 a stock, the cost the study assumed) and the Nifty 500 index with no stock cap. At Rs 10 lakh a position is about Rs 14,000 and the charges alone run about a quarter higher (a Rs 2,200 sale costs 0.8% in charges, a Rs 20,000 one 0.18%). Development evidence only: it was not separable from the plain basket and it loses at double the trading cost. Paper trading is how it gets tested.">
+            <p className="text-sm text-muted">Nothing to set. Create it, then switch your paper account to it from the strategy list.</p>
+          </SettingsSection>
+        ) : isBreakout ? (
+          <SettingsSection title="How it behaves" description="Frozen on 2026-11-21: buy any stock whose close is above the highest close of its last 20 sessions, hold until a strong sell signal, no re-buy for 20 sessions after one. Only the number of stocks can change.">
+            <Choice id="max" label="Most stocks held at once" hint="10 is the primary setting. 20 spreads the account thinner: smaller drawdown, lower return in the 2020-24 study." value={params.max_positions === 20 ? 20 : 10} options={breakoutSlots} onChange={set("max_positions")} />
+          </SettingsSection>
+        ) : (
+          <SettingsSection title="How it behaves" description="The rules of the pullback strategy: buy a strong stock that has dipped inside an uptrend, and hold it until a strong sell signal (it does not sell just because the dip recovers).">
           <div className="grid gap-4 sm:grid-cols-2">
             {isRide ? <Choice id="breakout" label="Buy a close above the highest close of the last (sessions)" hint="A longer window means rarer, stronger breakouts." value={params.breakout} options={ride.breakout} onChange={set("breakout")} /> : null}
             {!isRide ? <Choice id="trend" label="Uptrend test (days)" hint="Only buy a stock trading above its average of this many days." value={params.trend_sma} options={grid.trend_sma} onChange={set("trend_sma")} /> : null}
@@ -121,6 +139,7 @@ export function StrategyDialog({ open, onClose, options, strategy }: { open: boo
             {!isRide ? <Choice id="entry" label="Buy when the 5-day RSI is below" hint="Lower means a deeper dip and fewer trades." value={params.entry_rsi} options={grid.entry_rsi} onChange={set("entry_rsi")} /> : null}
           </div>
         </SettingsSection>
+        )}
       </form>
     </Dialog>
   );

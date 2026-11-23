@@ -1,0 +1,668 @@
+[
+ {
+  "strategy_id": "MORNING_MOM_SHORT_X15",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT with every threshold x1.5",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.5
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 2.25
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_REV_SHORT_X15",
+  "version": 1,
+  "description": "MORNING_REV_SHORT with the threshold x1.5",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 2.25
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "TREND_DAY_SHORT_X15",
+  "version": 1,
+  "description": "TREND_DAY_SHORT with every threshold x1.5",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_atr",
+     "op": "<",
+     "value": -1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 2.25
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DAYLOW_BREAK_SHORT_X15",
+  "version": 1,
+  "description": "DAYLOW_BREAK_SHORT with the volume thresholds x1.5",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "new_day_low",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 2.25
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT_X20",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT with every threshold x2.0",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -2.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 3.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_REV_SHORT_X20",
+  "version": 1,
+  "description": "MORNING_REV_SHORT with the threshold x2.0",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 3.0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "TREND_DAY_SHORT_X20",
+  "version": 1,
+  "description": "TREND_DAY_SHORT with every threshold x2.0",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_atr",
+     "op": "<",
+     "value": -2.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 3.0
+    },
+    {
+     "feature": "daily_sma20_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_atr": 3,
+   "trail_atr": 3,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "DAYLOW_BREAK_SHORT_X20",
+  "version": 1,
+  "description": "DAYLOW_BREAK_SHORT with the volume thresholds x2.0",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "new_day_low",
+     "op": ">",
+     "value": 0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 3.0
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    }
+   ]
+  },
+  "window": {
+   "from": "11:00",
+   "to": "14:00"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_Q1",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT, rejection bar on 2x volume",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 2
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_Q2",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT, rejection bar on 2x volume after a 1%+ rise since the open",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "relvol_bar",
+     "op": ">",
+     "value": 2
+    },
+    {
+     "feature": "ret_open_pct",
+     "op": ">",
+     "value": 1.0
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT_STRONG",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT in STRONG sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 30
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_STRONG",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT in STRONG sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": ">",
+     "value": 30
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT_WEAK",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT in WEAK sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": ">=",
+     "value": 18
+    },
+    {
+     "feature": "adx_14",
+     "op": "<=",
+     "value": 30
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_WEAK",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT in WEAK sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": ">=",
+     "value": 18
+    },
+    {
+     "feature": "adx_14",
+     "op": "<=",
+     "value": 30
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT_SIDEWAYS",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT in SIDEWAYS sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": "<",
+     "value": 18
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_SIDEWAYS",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT in SIDEWAYS sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "adx_14",
+     "op": "<",
+     "value": 18
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT_HIVOL",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT in HIVOL sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "daily_atr_pct",
+     "op": ">",
+     "value": 4.02
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_HIVOL",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT in HIVOL sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "daily_atr_pct",
+     "op": ">",
+     "value": 4.02
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "MORNING_MOM_SHORT_LOVOL",
+  "version": 1,
+  "description": "MORNING_MOM_SHORT in LOVOL sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "ret_open_pct",
+     "op": "<",
+     "value": -1.0
+    },
+    {
+     "feature": "relvol_cum",
+     "op": ">",
+     "value": 1.5
+    },
+    {
+     "feature": "vwap_dist_pct",
+     "op": "<",
+     "value": 0
+    },
+    {
+     "feature": "daily_atr_pct",
+     "op": "<",
+     "value": 2.94
+    }
+   ]
+  },
+  "window": {
+   "from": "10:30",
+   "to": "10:30"
+  },
+  "exit": {
+   "stop_pct": 1.0,
+   "time": "15:10"
+  }
+ },
+ {
+  "strategy_id": "PDH_REJECT_SHORT_LOVOL",
+  "version": 1,
+  "description": "PDH_REJECT_SHORT in LOVOL sessions",
+  "side": "SHORT",
+  "entry": {
+   "all": [
+    {
+     "feature": "prev_high_dist_pct",
+     "op": "CROSSES_BELOW",
+     "value": 0
+    },
+    {
+     "feature": "daily_atr_pct",
+     "op": "<",
+     "value": 2.94
+    }
+   ]
+  },
+  "window": {
+   "from": "09:35",
+   "to": "13:30"
+  },
+  "exit": {
+   "stop_atr": 2,
+   "target_r": 2,
+   "time": "15:10"
+  }
+ }
+]

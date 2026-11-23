@@ -24,7 +24,9 @@ from winner_v2_common import DEV_END
 ap = argparse.ArgumentParser()
 ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 ap.add_argument("--start", default="2019-09-01")
-ap.add_argument("--intraday", action="store_true", help="add the 15 minute-bar features (V2 candidate)")
+ap.add_argument(
+    "--intraday", action="store_true", help="add the 15 minute-bar features (V2 candidate)"
+)
 ap.add_argument("--max-positions", type=int, default=10)
 ap.add_argument(
     "--dump",
@@ -102,7 +104,9 @@ def intraday_frame(conn: psycopg.Connection, iid: int) -> pd.DataFrame:
     f["i_fh_rng"] = (fh["h"].max() - fh["l"].min()) / dr
     f["i_fh_vol"] = fh["v"].sum() / vol.replace(0, np.nan)
     f["i_lh_vol"] = lh["v"].sum() / vol.replace(0, np.nan)
-    f["i_rv_ratio"] = np.sqrt((m["lr"] ** 2).groupby(m["d"]).sum()) / np.log(dh / dl).replace(0, np.nan)
+    f["i_rv_ratio"] = np.sqrt((m["lr"] ** 2).groupby(m["d"]).sum()) / np.log(dh / dl).replace(
+        0, np.nan
+    )
     f["i_upvol"] = m["v"].where(m["lr"] > 0, 0).groupby(m["d"]).sum() / vol.replace(0, np.nan)
     f["i_rev15"] = (sg * sg.groupby(level=0).shift() < 0).groupby(level=0).sum()
     f["i_up15"] = (r > 0).groupby(level=0).mean()

@@ -34,6 +34,22 @@ ap.add_argument(
 )
 ap.add_argument("--min-turnover-cr", type=float, default=5.0)
 ap.add_argument(
+    "--sell-study",
+    action="store_true",
+    help="also evaluate the pre-registered sell-side variants (B0, V1..V6) on the same buy rule and print the SELL-SIDE REPORT",
+)
+ap.add_argument(
+    "--features",
+    choices=("price", "vol", "voldel", "volonly"),
+    default="price",
+    help="price = the 31 OHLC-only features (original); vol = + volume against its norm (2); voldel = + delivery % features (4 more); volonly = ONLY volume features (vol_rel1, vol_rel5, vol_lvl = log10 of the 20-day mean traded value). All known at the day's close.",
+)
+ap.add_argument(
+    "--train-min-turnover-cr",
+    type=float,
+    help="TRAIN on every stock with at least this median traded value (Rs cr; 0 = all stocks with 400+ bars) while still TRADING, ranking and benchmarking only the --min-turnover-cr universe (default: the same universe for both)",
+)
+ap.add_argument(
     "--end",
     default=str(DEV_END),
     help="last bar date to load (default: the end of the development period)",
@@ -56,18 +72,22 @@ UNIVERSE_END = pd.Timestamp(a.universe_end or a.end)
 
 with psycopg.connect(a.db) as conn:
     rows = conn.execute(
-        "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, high::float8, low::float8, close::float8, volume::float8"
+        "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, high::float8, low::float8, close::float8, volume::float8, delivery_qty::float8"
         f" FROM {BARS} WHERE source='kite' AND ts >= %s AND (ts AT TIME ZONE 'Asia/Kolkata')::date <= %s ORDER BY instrument_id, ts, dataset_version DESC",
         (a.start, a.end),
     ).fetchall()
     costs = Costs(conn)
-bars = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
+bars = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v", "dq"])
 del rows
 bars["d"] = pd.to_datetime(bars["d"])
 ref = bars[bars["d"] <= UNIVERSE_END]  # the universe is chosen on data up to UNIVERSE_END only
 turn = (ref["c"] * ref["v"] / 1e7).groupby(ref["iid"]).median()
 nb = ref.groupby("iid").size()
 ids = [int(i) for i in nb.index[(nb >= 400) & (turn.reindex(nb.index) >= a.min_turnover_cr)]]
+train_ids = ids
+if a.train_min_turnover_cr is not None:
+    train_ids = [int(i) for i in nb.index[(nb >= 400) & (turn.reindex(nb.index) >= a.train_min_turnover_cr)]]
+    print(f"training pool: {len(train_ids)} stocks (median traded value >= Rs {a.train_min_turnover_cr:g} cr), trading universe {len(ids)}")
 print(
     f"{len(ids)} liquid stocks (median traded value >= Rs {a.min_turnover_cr:g} cr, 400+ bars) from {a.start} to {a.end} (universe measured to {UNIVERSE_END.date()}); {describe(costs)}"
 )
@@ -127,6 +147,20 @@ def stock_frame(iid: int, d: pd.DataFrame) -> pd.DataFrame:
     f["r_bear_engulf"] = (
         (c < o) & (c.shift() > o.shift()) & (c <= o.shift()) & (o >= c.shift())
     ).astype(float)
+    if a.features in ("vol", "voldel", "volonly"):
+        v_ = d["v"].where(d["v"] > 0)
+        f["vol_rel1"] = v_ / v_.rolling(20, min_periods=15).mean().shift(1)
+        f["vol_rel5"] = v_.rolling(5, min_periods=4).mean() / v_.rolling(60, min_periods=40).mean()
+    if a.features == "volonly":
+        f["vol_lvl"] = np.log10((c * v_).rolling(20, min_periods=15).mean())
+    if a.features == "voldel":
+        q_ = d["dq"].where(d["dq"] >= 0)
+        dp = q_ / v_ * 100
+        f["dpct"] = dp
+        f["dpct5"] = q_.rolling(5, min_periods=4).sum() / v_.rolling(5, min_periods=4).sum() * 100
+        f["dpct20"] = q_.rolling(20, min_periods=15).sum() / v_.rolling(20, min_periods=15).sum() * 100
+        f["dratio"] = dp / dp.shift(1).rolling(20, min_periods=15).mean()
+    f["cl"] = c  # not a feature: the close, for the trailing-stop sell variant
     f["fwd"] = c.shift(-H) / o.shift(-1) - 1
     f["o1"], f["turn1"] = o.shift(-1), (c * d["v"]).shift(-1)
     f["hh"], f["ll"] = h, lo
@@ -135,7 +169,7 @@ def stock_frame(iid: int, d: pd.DataFrame) -> pd.DataFrame:
 
 
 df = (
-    pd.concat([stock_frame(i, g) for i, g in bars[bars["iid"].isin(ids)].groupby("iid")])
+    pd.concat([stock_frame(i, g) for i, g in bars[bars["iid"].isin(train_ids)].groupby("iid")])
     .reset_index()
     .rename(columns={"d": "date"})
 )
@@ -147,20 +181,25 @@ df = (
     .sort_values(["iid", "date"])
     .reset_index(drop=True)
 )
-NOTFEAT = {"date", "iid", "fwd", "excess", "o1", "turn1", "hh", "ll"}
+df["liq"] = df["iid"].isin(set(ids))  # the trading universe; everything else is training-only
+LQ = df["liq"].to_numpy()
+NOTFEAT = {"date", "liq", "cl", "iid", "fwd", "excess", "o1", "turn1", "hh", "ll"}
 FEATS = [c for c in df.columns if c not in NOTFEAT]
-assert len(FEATS) == 31, len(FEATS)
+if a.features == "volonly":
+    FEATS = ["vol_rel1", "vol_rel5", "vol_lvl"]
+assert len(FEATS) == {"price": 31, "vol": 33, "voldel": 37, "volonly": 3}[a.features], len(FEATS)
 # the equal-weight market and the volatility-quintile averages, open to open (log), cumulated along dates
 df["lo"] = np.log(df["o1"] / df.groupby("iid")["o1"].shift(1))
-df["vq_now"] = (
-    (df.groupby("date")["atr_pct"].rank(pct=True) * 5).clip(upper=4.999).fillna(0).astype(int)
-)
+df["vq_now"] = 0
+df.loc[LQ, "vq_now"] = (
+    (df[LQ].groupby("date")["atr_pct"].rank(pct=True) * 5).clip(upper=4.999).fillna(0).astype(int)
+)  # volatility quintiles among the trading universe only
 df["vq_prev"] = df.groupby("iid")["vq_now"].shift(1)
 dates = np.sort(df["date"].unique())
 df["di"] = df["date"].map({d: i for i, d in enumerate(dates)})
-CI = df.groupby("di")["lo"].mean().reindex(range(len(dates))).fillna(0).cumsum().to_numpy()
+CI = df[LQ].groupby("di")["lo"].mean().reindex(range(len(dates))).fillna(0).cumsum().to_numpy()
 CQ = (
-    df.groupby(["di", "vq_prev"])["lo"]
+    df[LQ].groupby(["di", "vq_prev"])["lo"]
     .mean()
     .unstack()
     .reindex(index=range(len(dates)), columns=[0.0, 1.0, 2.0, 3.0, 4.0])
@@ -191,7 +230,7 @@ def fmt(b: tuple[float, float, float]) -> str:
     return f"{100 * b[0]:+.2f} [{100 * b[1]:+.2f},{100 * b[2]:+.2f}]"
 
 
-def trades_for(test: pd.DataFrame, buy: np.ndarray, sell: np.ndarray) -> pd.DataFrame:
+def trades_for(test: pd.DataFrame, buy: np.ndarray, sell: np.ndarray, rule: dict | None = None) -> pd.DataFrame:
     """The original state machine per stock: buy at the next open after a BUY signal, sell at the next open after a SELL signal; open at the end -> marked at the last open."""
     rec = []
     for iid, g in test.groupby("iid", sort=False):
@@ -205,14 +244,23 @@ def trades_for(test: pd.DataFrame, buy: np.ndarray, sell: np.ndarray) -> pd.Data
             g["ll"].to_numpy(),
             g["vq_now"].to_numpy(),
         )
-        ent = -1
+        ent, peak = -1, 0.0
         spans = []
+        cl_, ap_ = g["cl"].to_numpy(), g["atr_pct"].to_numpy()
         for k in range(len(g)):
             if ent < 0 and b[k]:
-                ent = k
-            elif ent >= 0 and s[k]:
-                spans.append((ent, k))
-                ent = -1
+                ent, peak = k, hh[k]
+            elif ent >= 0:
+                peak = max(peak, hh[k])
+                sold = bool(s[k])
+                if rule:  # stateful sell variants (decided at the close of day k, executed at the next open like every other sell)
+                    if "trail_atr" in rule and cl_[k] < peak - rule["trail_atr"] * ap_[k] * cl_[k]:
+                        sold = True
+                    if "max_hold" in rule and k - ent >= rule["max_hold"]:
+                        sold = True
+                if sold:
+                    spans.append((ent, k))
+                    ent = -1
         if ent >= 0 and len(g) - 1 > ent:
             spans.append((ent, len(g) - 1))
         for e, x in spans:
@@ -230,10 +278,11 @@ def trades_for(test: pd.DataFrame, buy: np.ndarray, sell: np.ndarray) -> pd.Data
                     hh[e + 1 : x + 1].max() / o1[e] - 1,
                     ll[e + 1 : x + 1].min() / o1[e] - 1,
                     vq[e],
+                    g["q"].to_numpy()[e] if "q" in g else np.nan,
                 )
             )
     t = pd.DataFrame(
-        rec, columns=["iid", "e", "x", "pe", "px", "de", "dx", "te", "tx", "mfe", "mae", "vq"]
+        rec, columns=["iid", "e", "x", "pe", "px", "de", "dx", "te", "tx", "mfe", "mae", "vq", "qe"]
     )
     if t.empty:
         return t
@@ -323,11 +372,12 @@ def portfolio(test: pd.DataFrame, q: np.ndarray, sell_lvl: float, nmax: int) -> 
 HDR = f"{'':<30}{'trades':>6}{'hold':>6}{'max':>5}{'gross':>7}{'net':>7} | {'net-market [95% CI]':^22} | {'net-same-vol [95% CI]':^22} | {'win':>5} {'PF':>5} {'avg win/loss':>13} | {'MFE/MAE':>12}"
 SENS = [(0.9, 0.1), (0.9, 0.2), (0.9, 0.3), (0.9, 0.4), (0.9, 0.5), (0.8, 0.2), (0.95, 0.2)]
 SENS_T: dict[tuple[float, float], list[pd.DataFrame]] = {}
+SELL_T: dict[str, list[pd.DataFrame]] = {}
 ALLT: dict[str, list[pd.DataFrame]] = {}
 PORT: list[pd.DataFrame] = []
 for yr, tr_end, t0, t1 in FOLDS:
     tr = df[df["date"] <= pd.Timestamp(tr_end)]
-    test = df[(df["date"] >= pd.Timestamp(t0)) & (df["date"] <= pd.Timestamp(t1))].reset_index(
+    test = df[(df["date"] >= pd.Timestamp(t0)) & (df["date"] <= pd.Timestamp(t1)) & df["liq"]].reset_index(
         drop=True
     )
     mdl = HistGradientBoostingClassifier(
@@ -362,6 +412,19 @@ for yr, tr_end, t0, t1 in FOLDS:
             print(
                 f"{'  random entries, same stocks/holds':<30}{'':>29} | {fmt((nl, lo_, hi_)):^22} | strategy {100 * obs:+.2f}: {'ABOVE' if obs > hi_ else 'inside'} the random-entry range"
             )
+    if a.sell_study:
+        qprev = test.groupby("iid")["q"].shift(1).to_numpy()
+        d20 = test["dist_sma20"].to_numpy()
+        for nm, (sg, rl) in {
+            "B0 sell <=0.20": (qv <= 0.2, None),
+            "V1 sell <=0.10": (qv <= 0.1, None),
+            "V2 sell <=0.30": (qv <= 0.3, None),
+            "V3 two days <=0.20": ((qv <= 0.2) & (qprev <= 0.2), None),
+            "V4 <=0.20 or 3-ATR trail": (qv <= 0.2, {"trail_atr": 3.0}),
+            "V5 <=0.20 or 40-day limit": (qv <= 0.2, {"max_hold": 40}),
+            "V6 <=0.30 and under SMA20": ((qv <= 0.3) & (d20 < 0), None),
+        }.items():
+            SELL_T.setdefault(nm, []).append(trades_for(test, qv >= 0.9, sg, rl))
     p20 = portfolio(test, qv, 0.2, a.max_positions)
     for bq_, sq_ in SENS:
         SENS_T.setdefault((bq_, sq_), []).append(trades_for(test, qv >= bq_, qv <= sq_))
@@ -457,3 +520,61 @@ if a.dump:
     ].to_csv(a.dump, index=False)
     print(f"trades written to {a.dump} ({len(dump):,})")
 print(f"\ntotal {time.time() - T0:.0f}s")
+
+
+if a.sell_study:
+
+    def slots(t: pd.DataFrame, n: int) -> pd.DataFrame:
+        """Capital-aware view: at most n positions at once (1/n of capital each), a day's entries taken by the highest entry rank first. Returns the accepted trades."""
+        keep, open_exits = [], []
+        for i in t.sort_values(["de", "qe"], ascending=[True, False]).index:
+            de_, dx_ = t.at[i, "de"], t.at[i, "dx"]
+            open_exits = [x for x in open_exits if x > de_]
+            if len(open_exits) < n:
+                keep.append(i)
+                open_exits.append(dx_)
+        return t.loc[keep]
+
+    nd = len(dates)
+    ARR: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for nm, lst in SELL_T.items():
+        t = pd.concat([x for x in lst if not x.empty]).reset_index(drop=True)
+        ex = (t["net"] - t["mkt"]).to_numpy()
+        ARR[nm] = (np.bincount(t["de"].to_numpy(), ex, minlength=nd), np.bincount(t["de"].to_numpy(), t["hold"].to_numpy(), minlength=nd))
+    starts = np.random.default_rng(SEED).integers(0, nd, (2000, -(-nd // 20)))
+    ix = ((starts[:, :, None] + np.arange(20)) % nd).reshape(2000, -1)[:, :nd]
+
+    def eff_boot(nm: str) -> np.ndarray:
+        e_, h_ = ARR[nm]
+        return e_[ix].sum(1) / np.maximum(h_[ix].sum(1), 1)
+
+    base_nm = "B0 sell <=0.20"
+    print("\n=== SELL-SIDE REPORT (pre-registered variants, same buy rule: top 10% by the price-only score; test years " + ", ".join(fy[0] for fy in FOLDS) + ")")
+    print("eff = excess over the market per slot-day of capital, annualised (x252); diff = paired gain over B0 with a 99% block-bootstrap interval (6 variants tried); N20 = a 20-slot capital-aware portfolio's excess a year, entry-year by year")
+    print(f"{'variant':<28}{'trades':>7}{'hold':>6}{'net-mkt/trade':>14}{'eff %/yr':>9}{'diff vs B0 [99% CI]':>26}{'N20 %/yr':>9}{'N10 %/yr':>9}  N20 by year{'':<30}{'yrs>B0':>7}  verdict")
+    base_yr = None
+    rows_ = {}
+    for nm, lst in SELL_T.items():
+        t = pd.concat([x for x in lst if not x.empty]).reset_index(drop=True)
+        eb = eff_boot(nm)
+        e_, h_ = ARR[nm]
+        eff = e_.sum() / h_.sum()
+        diff = eb - eff_boot(base_nm)
+        d_pt = eff - ARR[base_nm][0].sum() / ARR[base_nm][1].sum()
+        nyr = (pd.Timestamp(dates[-1]) - pd.Timestamp(dates[0])).days / 365.25
+        res = {}
+        for n_ in (20, 10):
+            k = slots(t, n_)
+            yrs = pd.Series((k["net"] - k["mkt"]).to_numpy() / n_, index=pd.DatetimeIndex(dates[k["de"].to_numpy()]).year).groupby(level=0).sum()
+            res[n_] = (float(yrs.sum() / len({fy[0] for fy in FOLDS}) * 100), yrs)
+        rows_[nm] = (t, eff, diff, d_pt, res)
+    byr_base = rows_[base_nm][4][20][1]
+    for nm, (t, eff, diff, d_pt, res) in rows_.items():
+        yrs = res[20][1].reindex(byr_base.index).fillna(0)
+        better = int((yrs > byr_base).sum()) if nm != base_nm else 0
+        nm_mkt = float((t["net"] - t["mkt"]).mean())
+        base_mkt = float((rows_[base_nm][0]["net"] - rows_[base_nm][0]["mkt"]).mean())
+        lo99, hi99 = np.percentile(diff, 0.5), np.percentile(diff, 99.5)
+        ok = nm != base_nm and lo99 > 0 and better >= 4 and nm_mkt >= base_mkt - 0.002
+        print(f"{nm:<28}{len(t):>7,}{t['hold'].mean():>6.1f}{100 * nm_mkt:>+14.2f}{100 * 252 * eff:>+9.1f}{f'{100 * 252 * d_pt:+.1f} [{100 * 252 * lo99:+.1f},{100 * 252 * hi99:+.1f}]':>26}{res[20][0]:>+9.1f}{res[10][0]:>+9.1f}  {' '.join(f'{100 * v / 1:+.1f}' for v in yrs.to_numpy()):<40}{better if nm != base_nm else '-':>7}  {'PASS' if ok else ('baseline' if nm == base_nm else 'FAIL')}")
+    print("sellside done")

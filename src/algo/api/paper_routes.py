@@ -23,6 +23,8 @@ from algo.live.market_calendar import IST
 from algo.paper import book, definitions, orders
 from algo.paper.universe import UNIVERSES
 from algo.portal import audit, kite_vault
+from algo.strategies.breakout_ride import BreakoutRideParams
+from algo.strategies.rise_tilt import RiseTiltParams
 from algo.strategies.trend_pullback import TrendPullbackParams
 from algo.strategies.trend_ride import TrendRideParams
 from algo.strategy import stage
@@ -85,6 +87,8 @@ def _st(request: Request) -> PortalSettings:
 PARAMS_BY_KIND: dict[str, Any] = {
     "trend_pullback": TrendPullbackParams,
     "trend_ride": TrendRideParams,
+    "breakout_ride": BreakoutRideParams,
+    "rise_tilt": RiseTiltParams,
 }
 
 
@@ -107,6 +111,10 @@ def _options() -> dict[str, Any]:
         },
         "ride_params": {
             name: list(get_args(f.annotation)) for name, f in TrendRideParams.model_fields.items()
+        },
+        "breakout_params": {
+            name: list(get_args(f.annotation))
+            for name, f in BreakoutRideParams.model_fields.items()
         },
     }
 

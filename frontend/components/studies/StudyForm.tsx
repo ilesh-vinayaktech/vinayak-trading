@@ -130,7 +130,7 @@ export function StudyForm({ options }: { options: StudyOptions }) {
   };
   const toggle = (param: string, v: number) => setGrid((g) => ({ ...g, [param]: (g[param] ?? []).includes(v) ? (g[param] ?? []).filter((x) => x !== v) : [...(g[param] ?? []), v].sort((x, y) => x - y) }));
   // a trend study starts from saved trend strategies, a screener study from saved screeners: never the other kind
-  const savedOfKind = (saved.data?.strategies ?? []).filter((s) => (s.screen !== null) === (source === "screen"));
+  const savedOfKind = (saved.data?.strategies ?? []).filter((s) => !s.hidden && !s.definition && (s.screen !== null) === (source === "screen")); // a registered JSON strategy is studied through its definition, not here
   const fromSaved = (id: string) => {
     const s = savedOfKind.find((x) => x.config_id === id);
     if (!s) return;

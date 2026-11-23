@@ -97,6 +97,30 @@ export function DrawingTools({ handles, ready, tick, bars, instrumentId, adjust,
   const [lastIn, setLastIn] = useState<Partial<Record<ToolGroup, ToolType>>>({});
   const [openGroup, setOpenGroup] = useState<ToolGroup | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const [barPos, setBarPos] = useState<{ x: number; y: number } | null>(null); // where the user dragged the properties bar; null = the default top centre
+  const dragBar = (e: React.PointerEvent<HTMLElement>) => {
+    const el = bar.current;
+    const host = el?.offsetParent as HTMLElement | null;
+    if (!el || !host || e.button !== 0) return;
+    e.preventDefault();
+    const dx = e.clientX - el.offsetLeft - host.getBoundingClientRect().left;
+    const dy = e.clientY - el.offsetTop - host.getBoundingClientRect().top;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => {
+      const r = host.getBoundingClientRect();
+      setBarPos({
+        x: Math.min(Math.max(0, m.clientX - r.left - dx), Math.max(0, r.width - el.offsetWidth)),
+        y: Math.min(Math.max(0, m.clientY - r.top - dy), Math.max(0, r.height - el.offsetHeight)),
+      });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const [live, setLive] = useState<Drawing | null>(null); // a drawing being dragged (committed on release)
   const [draft, setDraft] = useState<{ type: ToolType; pts: Pt[] } | null>(null);
   const [hover, setHover] = useState<Pt | null>(null);
@@ -442,8 +466,8 @@ export function DrawingTools({ handles, ready, tick, bars, instrumentId, adjust,
 
           {/* floating properties bar, like a charting terminal's: only while something is selected */}
           {selectedDrawing ? (
-            <div role="group" aria-label="Drawing properties" className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-line bg-white px-2 py-1 shadow-lg">
-              <span className="px-1 text-[11px] font-medium text-slate-500">{TOOLS[selectedDrawing.type].label}</span>
+            <div ref={bar} role="group" aria-label="Drawing properties" style={barPos ? { left: barPos.x, top: barPos.y } : undefined} className={`absolute z-30 flex items-center gap-1 rounded-lg border border-line bg-white px-2 py-1 shadow-lg ${barPos ? "" : "left-1/2 top-14 -translate-x-1/2"}`}>
+              <span title="Drag to move" onPointerDown={dragBar} className="cursor-move touch-none select-none px-1 text-[11px] font-medium text-slate-500">{TOOLS[selectedDrawing.type].label}</span>
               <span className="h-5 w-px bg-line" />
               {COLORS.map((c) => (
                 <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={shownStyle.color === c} onClick={() => setStyleOf({ color: c })} className="h-5 w-5 rounded-full" style={{ background: c, boxShadow: shownStyle.color === c ? "0 0 0 2px #fff, 0 0 0 4px #0f172a" : "none" }} />

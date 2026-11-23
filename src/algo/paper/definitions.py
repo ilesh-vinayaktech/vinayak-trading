@@ -36,6 +36,7 @@ def candidates(conn: psycopg.Connection) -> list[dict[str, Any]]:
         " WHERE e.strategy_id='dsl' AND r.passed ORDER BY e.experiment_id, r.report_id DESC"
     ).fetchall()
     done = _batch_done(conn)
+    hidden = set(conn.execute("SELECT strategy_id, version FROM definition_hidden").fetchall())
     out = []
     for exp, spec, chosen in rows:
         defn = (spec or {}).get("definition")
@@ -46,6 +47,7 @@ def candidates(conn: psycopg.Connection) -> list[dict[str, Any]]:
             {
                 "experiment_id": exp, "strategy_id": defn["strategy_id"], "version": defn["version"], "name": spec["name"],
                 "state": "ready" if ok else "failed_holdout" if done else "awaiting_holdout",
+                "hidden": (defn["strategy_id"], defn["version"]) in hidden,
             }
         )  # fmt: skip
     return out

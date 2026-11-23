@@ -1,3 +1,4 @@
+# ruff: noqa: E731, E741
 # ruff: noqa: E501
 """Early-sell study (2026-11-20): can the hold-strong strategies (trend_ride, trend_pullback) sell earlier without cutting the winners? RESEARCH ONLY.
 
@@ -25,7 +26,9 @@ ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
-END = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())["holdout_start"]
+END = json.loads(
+    (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+)["holdout_start"]
 with psycopg.connect(a.db) as conn:
     rows = conn.execute(
         "SELECT DISTINCT ON (instrument_id, ts) instrument_id, (ts AT TIME ZONE 'Asia/Kolkata')::date, open::float8, high::float8, low::float8, close::float8, volume::float8"
@@ -33,7 +36,9 @@ with psycopg.connect(a.db) as conn:
     ).fetchall()  # fmt: skip
     print(describe(Costs(conn)))
 d = pd.DataFrame(rows, columns=["iid", "d", "o", "h", "l", "c", "v"])
-O, H, L, C, V = (d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v"))  # noqa: E741
+O, H, L, C, V = (
+    d.pivot(index="d", columns="iid", values=k).sort_index() for k in ("o", "h", "l", "c", "v")
+)  # noqa: E741
 T, S = C.shape
 idx = pd.DatetimeIndex(C.index)
 N, CD, FIRST = 10, 20, 2020
@@ -53,7 +58,10 @@ base = liq & ready
 macd = C.ewm(span=12, adjust=False).mean() - C.ewm(span=26, adjust=False).mean()
 msig = macd.ewm(span=9, adjust=False).mean()
 delta = C.diff()
-gain, loss = delta.clip(lower=0).ewm(alpha=1 / 5, adjust=False).mean(), (-delta.clip(upper=0)).ewm(alpha=1 / 5, adjust=False).mean()
+gain, loss = (
+    delta.clip(lower=0).ewm(alpha=1 / 5, adjust=False).mean(),
+    (-delta.clip(upper=0)).ewm(alpha=1 / 5, adjust=False).mean(),
+)
 rsi5 = 100 - 100 / (1 + gain / loss.replace(0, np.nan))
 ENTRY = {  # same entry rules as the strategies (trend_ride breakout 20; trend_pullback sma200 + rsi5 < 30)
     "ride": (C > pc.rolling(20).max()) & up,
@@ -62,8 +70,15 @@ ENTRY = {  # same entry rules as the strategies (trend_ride breakout 20; trend_p
 below = lambda e, k: (C < e).rolling(k).sum() == k  # noqa: E731  closes under `e` k sessions in a row
 chand = lambda m: C <= top - m * atr  # noqa: E731
 ext = (top - ema[50]) / atr  # how far (in ATR) the 22-session high had run above EMA50
-adapt = lambda hi, lo: C <= top - pd.DataFrame(np.where(ext > hi, 2.5 if lo == 2.5 else 2.0, 4.0), index=C.index, columns=C.columns) * atr  # noqa: E731
-below_x = lambda a, b, k: ((a < b).rolling(k).sum() == k)  # noqa: E731  `a` under `b` k sessions in a row
+adapt = lambda hi, lo: (
+    C
+    <= top
+    - pd.DataFrame(
+        np.where(ext > hi, 2.5 if lo == 2.5 else 2.0, 4.0), index=C.index, columns=C.columns
+    )
+    * atr
+)  # noqa: E731
+below_x = lambda a, b, k: (a < b).rolling(k).sum() == k  # noqa: E731  `a` under `b` k sessions in a row
 BASE = below(ema[50], 3) | chand(4)
 SELL = {
     "base (3xEMA50|4ATR)": BASE,
@@ -123,7 +138,9 @@ def portfolio(sig, out, order, cost):
         sell = {s for s in held if out[t, s]}
         cand = np.flatnonzero(sig[t])
         cand = [int(s) for s in cand[np.argsort(order[t, cand], kind="stable")] if s not in held]
-        buy = [s for s in cand if t + 1 < T and np.isfinite(o[t + 1, s])][: max(N - (len(held) - len(sell)), 0)]
+        buy = [s for s in cand if t + 1 < T and np.isfinite(o[t + 1, s])][
+            : max(N - (len(held) - len(sell)), 0)
+        ]
     return ret
 
 
@@ -136,10 +153,14 @@ def stats(r):
 
 keep = np.asarray(idx.year >= FIRST)
 ic, idd, ik = stats(index_ret[keep])
-print(f"panel {T} sessions x {S} stocks (to {idx[-1].date()}, holdout unread); slots {N}; cost {100 * COST:.2f}%/round trip; index CAGR {100 * ic:.1f}% DD {100 * idd:.1f}% Calmar {ik:.2f}")
+print(
+    f"panel {T} sessions x {S} stocks (to {idx[-1].date()}, holdout unread); slots {N}; cost {100 * COST:.2f}%/round trip; index CAGR {100 * ic:.1f}% DD {100 * idd:.1f}% Calmar {ik:.2f}"
+)
 for fam, ent in ENTRY.items():
     print(f"\n== {fam} ==")
-    print(f"{'sell rule':<32}{'trades':>7}{'days':>6}{'win%':>6}{'netmean%':>9}{'giveback%':>10}{'netCAGR':>8}{'DD':>7}{'Calmar':>7}  net by year 2020-24")
+    print(
+        f"{'sell rule':<32}{'trades':>7}{'days':>6}{'win%':>6}{'netmean%':>9}{'giveback%':>10}{'netCAGR':>8}{'DD':>7}{'Calmar':>7}  net by year 2020-24"
+    )
     for name, sell in SELL.items():
         cool = sell.rolling(CD, min_periods=1).max().astype(bool)
         sig = (ent & base & strong & ~cool).to_numpy()
@@ -149,4 +170,7 @@ for fam, ent in ENTRY.items():
         n = portfolio(sig, out, order, COST)
         nc, nd, nk = stats(n[keep])
         yrs = [np.prod(1 + n[np.asarray(idx.year == y)]) - 1 for y in range(2020, 2025)]
-        print(f"{name:<32}{len(tdf):>7}{tdf.days.mean():>6.1f}{100 * (tdf.ret > 0).mean():>6.1f}{100 * (tdf.ret.mean() - COST):>9.2f}{100 * tdf.giveback.mean():>10.1f}{100 * nc:>8.1f}{100 * nd:>7.1f}{nk:>7.2f}  " + " ".join(f"{100 * y:+.0f}" for y in yrs))
+        print(
+            f"{name:<32}{len(tdf):>7}{tdf.days.mean():>6.1f}{100 * (tdf.ret > 0).mean():>6.1f}{100 * (tdf.ret.mean() - COST):>9.2f}{100 * tdf.giveback.mean():>10.1f}{100 * nc:>8.1f}{100 * nd:>7.1f}{nk:>7.2f}  "
+            + " ".join(f"{100 * y:+.0f}" for y in yrs)
+        )

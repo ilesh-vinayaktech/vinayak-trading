@@ -325,7 +325,7 @@ describe("the live account on the same page", () => {
         "GET /api/paper/live-status": { ...LIVE_STATUS, account: false },
         "GET /api/strategies": strategies([live, { ...STRATEGY, config_id: "c2", name: "Research only", stage: "RESEARCH" }]),
         "POST /api/paper/account": { ok: true },
-        "POST /api/strategies/c1/use": { ok: true },
+        "POST /api/strategies/use-many": { ok: true },
       }),
     );
     mount();
@@ -335,7 +335,7 @@ describe("the live account on the same page", () => {
     fireEvent.change(await screen.findByLabelText("Capital (₹)"), { target: { value: "50000" } });
     fireEvent.click(screen.getByRole("button", { name: "Start live trading" }));
     await waitFor(() => expect(posted().find((c) => c.path === "/api/paper/account")?.body).toMatchObject({ initial_cash: "50000", mode: "live" }));
-    await waitFor(() => expect(posted().some((c) => c.path === "/api/strategies/c1/use" && c.query === "?mode=live")).toBe(true));
+    await waitFor(() => expect(posted().some((c) => c.path === "/api/strategies/use-many" && c.query === "?mode=live")).toBe(true));
   });
   it("will not start a live account without a strategy in the LIVE stage", async () => {
     backend(ready(null, { "GET /api/paper/live-status": { ...LIVE_STATUS, account: false }, "GET /api/strategies": strategies([{ ...STRATEGY, stage: "RESEARCH" }]) }));
@@ -380,7 +380,7 @@ describe("relative time", () => {
 });
 
 describe("strategies from research", () => {
-  const defs = (state: string) => ({ label: "UNVALIDATED", definitions: [{ experiment_id: 5, strategy_id: "MOMENTUM_12M_M", version: 1, name: "MOMENTUM_12M_M v1 test", state }] });
+  const defs = (state: string) => ({ label: "UNVALIDATED", definitions: [{ experiment_id: 5, strategy_id: "MOMENTUM_12M_M", version: 1, name: "MOMENTUM_12M_M v1 test", state, hidden: false }] });
 
   it("says a strategy that passed its development test is waiting for the global holdout and offers no start", async () => {
     backend(ready({}, { "GET /api/paper/definitions": defs("awaiting_holdout") }));
@@ -389,7 +389,7 @@ describe("strategies from research", () => {
     const row = await screen.findByTestId("research-strategy");
     expect(row).toHaveTextContent("MOMENTUM_12M_M");
     expect(row).toHaveTextContent("Waiting for the global holdout");
-    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Paper trade this" })).not.toBeInTheDocument();
   });
 
   it("says one that failed the global holdout cannot be paper traded", async () => {
@@ -398,7 +398,7 @@ describe("strategies from research", () => {
     fireEvent.click(await screen.findByRole("tab", { name: /Settings/ }));
     const row = await screen.findByTestId("research-strategy");
     expect(row).toHaveTextContent("cannot be paper traded");
-    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Paper trade this" })).not.toBeInTheDocument();
   });
 
   it("tells anyone but the owner that the state of researched strategies is not for them, instead of saying none passed", async () => {
@@ -448,15 +448,19 @@ describe("the validation banner", () => {
 });
 
 describe("starting a paper account", () => {
+  it("does not offer a hidden strategy for paper trading", async () => {
+    backend(ready(null, { "GET /api/strategies": strategies([STRATEGY, { ...STRATEGY, config_id: "c2", name: "Secret one", hidden: true }]) }));
+    mount();
+    expect(await screen.findByLabelText("Cautious")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Secret one")).not.toBeInTheDocument();
+  });
   it("explains it is unvalidated and, with no saved strategy, starts with the standard settings", async () => {
     backend(ready(null, { "POST /api/paper/account": { ok: true } }));
     mount();
     expect(await screen.findByText("Unvalidated research")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Trend pullback v2")).not.toBeChecked(); // nothing saved: the built-in rules are offered, none ticked
     expect(
-      await screen.findByText("You have no saved strategies yet."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Create a strategy" }),
+      screen.getByRole("link", { name: "Manage strategies" }),
     ).toHaveAttribute("href", "/strategies");
     fireEvent.change(screen.getByLabelText("Starting cash (₹)"), {
       target: { value: "500000" },
@@ -493,13 +497,14 @@ describe("starting a paper account", () => {
           { ...STRATEGY, config_id: "c2", name: "Bolder", universe: "nifty50" },
         ]),
         "POST /api/paper/account": { ok: true },
-        "POST /api/strategies/c2/use": { ok: true },
+        "POST /api/strategies/use-many": { ok: true },
       }),
     );
     mount();
-    const pick = await screen.findByLabelText("Strategy");
-    await waitFor(() => expect(pick).toHaveValue("c1"));
-    fireEvent.change(pick, { target: { value: "c2" } });
+    const c1 = await screen.findByLabelText("Cautious");
+    await waitFor(() => expect(c1).toBeChecked());
+    fireEvent.click(screen.getByLabelText("Bolder"));
+    fireEvent.click(c1);
     fireEvent.click(
       screen.getByRole("button", { name: "Start paper trading" }),
     );
@@ -508,7 +513,7 @@ describe("starting a paper account", () => {
       universe: "nifty50",
       max_instruments: 50,
     });
-    expect(posted()[1]?.path).toBe("/api/strategies/c2/use");
+    expect(posted()[1]).toMatchObject({ path: "/api/strategies/use-many", body: { config_ids: ["c2"] } });
   });
 
   it("starts a screener strategy's account on the standard settings and then puts the strategy on it", async () => {
@@ -534,13 +539,11 @@ describe("starting a paper account", () => {
       ready(null, {
         "GET /api/strategies": strategies([screener]),
         "POST /api/paper/account": { ok: true },
-        "POST /api/strategies/c3/use": { ok: true },
+        "POST /api/strategies/use-many": { ok: true },
       }),
     );
     mount();
-    await waitFor(() =>
-      expect(screen.getByLabelText("Strategy")).toHaveValue("c3"),
-    );
+    await waitFor(() => expect(screen.getByLabelText("Dip buyer")).toBeChecked());
     fireEvent.click(
       screen.getByRole("button", { name: "Start paper trading" }),
     );
@@ -550,7 +553,7 @@ describe("starting a paper account", () => {
       max_instruments: null,
       params: { trend_sma: 200, max_positions: 10 },
     });
-    expect(posted()[1]?.path).toBe("/api/strategies/c3/use");
+    expect(posted()[1]).toMatchObject({ path: "/api/strategies/use-many", body: { config_ids: ["c3"] } });
   });
 
   it("shows the server's reason when starting is refused", async () => {
@@ -883,11 +886,20 @@ describe("settings", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Number of stocks")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Create a strategy" }),
+      screen.getByRole("link", { name: "Manage strategies" }),
     ).toHaveAttribute("href", "/strategies");
   });
 
-  it("switches the account to another saved strategy", async () => {
+  it("offers the chart's built-in rules too, ticking one sends its builtin id, and one saved and hidden is not offered again", async () => {
+    await open({}, { "GET /api/strategies": strategies([{ ...STRATEGY, in_use: true }, { ...STRATEGY, config_id: "c7", name: "Trend ride v2", strategy_id: "trend_ride", hidden: true }]), "POST /api/strategies/use-many": { ok: true } });
+    fireEvent.click(await screen.findByLabelText("Trend pullback v2"));
+    expect(screen.queryByLabelText("Trend ride v2")).not.toBeInTheDocument(); // saved before, then hidden: stays hidden
+    expect(screen.getByLabelText("Breakout ride v1 (frozen)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Rise odds basket (frozen rule D)")).toBeInTheDocument();
+    await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/use-many", body: { config_ids: ["c1", "builtin:trend_pullback"] } }));
+  });
+
+  it("runs several saved strategies together: ticking another adds it", async () => {
     await open(
       {},
       {
@@ -895,16 +907,22 @@ describe("settings", () => {
           { ...STRATEGY, in_use: true },
           { ...STRATEGY, config_id: "c2", name: "Bolder" },
         ]),
-        "POST /api/strategies/c2/use": { ok: true },
+        "POST /api/strategies/use-many": { ok: true },
       },
     );
-    const pick = await screen.findByLabelText("Strategy");
-    await waitFor(() => expect(pick).toHaveValue("c1"));
-    fireEvent.change(pick, { target: { value: "c2" } });
-    await waitFor(() =>
-      expect(posted()[0]?.path).toBe("/api/strategies/c2/use"),
-    );
-    expect(await screen.findByText(/Strategy changed/)).toBeInTheDocument();
+    const first = await screen.findByLabelText("Cautious");
+    await waitFor(() => expect(first).toBeChecked());
+    fireEvent.click(screen.getByLabelText("Bolder"));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/use-many", body: { config_ids: ["c1", "c2"] } }));
+    expect(await screen.findByText(/Strategies changed/)).toBeInTheDocument();
+  });
+
+  it("keeps the only ticked strategy on: unticking it does nothing", async () => {
+    await open({}, { "GET /api/strategies": strategies([{ ...STRATEGY, in_use: true }]) });
+    const only = await screen.findByLabelText("Cautious");
+    await waitFor(() => expect(only).toBeChecked());
+    fireEvent.click(only);
+    expect(posted()).toHaveLength(0);
   });
 
   it("switches paper trading off and on", async () => {
@@ -951,5 +969,21 @@ describe("loading and failure", () => {
     expect(
       await screen.findByText("Could not load your trading account"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("researched strategies list", () => {
+  const defs = (hidden: boolean) => ({ label: "UNVALIDATED", definitions: [{ experiment_id: 5, strategy_id: "OLD_ONE", version: 1, name: "OLD_ONE v1", state: "failed_holdout", hidden }, { experiment_id: 6, strategy_id: "KEEP_ONE", version: 1, name: "KEEP_ONE v1", state: "failed_holdout", hidden: false }] });
+  it("hides the hidden ones, offers to show them, and hides one from here", async () => {
+    const table = ready({}, { "GET /api/paper/definitions": defs(true), "POST /api/strategies/definitions/KEEP_ONE/1/visibility": { ok: true } });
+    backend(table);
+    mount();
+    fireEvent.click(await screen.findByRole("tab", { name: /Settings/ }));
+    expect(await screen.findByText("KEEP_ONE")).toBeInTheDocument();
+    expect(screen.queryByText("OLD_ONE")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show hidden (1)" }));
+    expect(await screen.findByText("OLD_ONE")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide KEEP_ONE v1" }));
+    await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/definitions/KEEP_ONE/1/visibility", body: { hidden: true } }));
   });
 });

@@ -557,7 +557,7 @@ describe("the verdict", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open it" }));
     await waitFor(() => expect(posted()[0]?.path).toBe("/api/studies/7/holdout"));
   });
-  const DEF = (state: string) => ({ "GET /api/paper/definitions": { label: "UNVALIDATED", definitions: [{ experiment_id: 7, strategy_id: "MOMENTUM_12M_M", version: 1, name: "n", state }] } });
+  const DEF = (state: string) => ({ "GET /api/paper/definitions": { label: "UNVALIDATED", definitions: [{ experiment_id: 7, strategy_id: "MOMENTUM_12M_M", version: 1, name: "n", state, hidden: false }] } });
   it("lists the next steps of a passed strategy: the global holdout is next and paper trading waits for it", async () => {
     open({ holdout: HOLDOUT_PASSED, holdout_run: null, run: RUNV, report: PASSED, trials_done: 12, trials_planned: 12 }, undefined, DEF("awaiting_holdout"));
     const steps = await screen.findByTestId("next-steps");

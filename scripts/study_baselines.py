@@ -1,3 +1,4 @@
+# ruff: noqa: E731, E741
 # ruff: noqa: E501, E741
 """Baseline diagnostics (2026-11-20): does the universe/benchmark itself pay, does plain momentum work in our data, and does the EMA/MACD/RSI rule add anything over them? RESEARCH ONLY.
 
@@ -60,21 +61,33 @@ def monthly_trades(
         x = int(rebal[n + 1]) + 1 if n + 1 < len(rebal) else T
         ts += [int(t)] * len(pick)
         js += list(pick)
-        for j in pick:  # a suspended stock has no open on the exit day: sell at the next session that has one
+        for j in (
+            pick
+        ):  # a suspended stock has no open on the exit day: sell at the next session that has one
             xj = x
             while xj < T and not np.isfinite(o[xj, j]):
                 xj += 1
             xs.append(xj)
         rk += list(score[t, pick])
     t_ = np.array(ts, dtype=int)
-    return {"t": t_, "j": np.array(js, dtype=int), "eo": t_ + 1, "xo": np.array(xs, dtype=int), "rank": np.array(rk, dtype=float)}
+    return {
+        "t": t_,
+        "j": np.array(js, dtype=int),
+        "eo": t_ + 1,
+        "xo": np.array(xs, dtype=int),
+        "rank": np.array(rk, dtype=float),
+    }
 
 
-def random_trades(eligible: np.ndarray, o: np.ndarray, rebal: np.ndarray, k: int, seed: int) -> dict[str, np.ndarray]:
+def random_trades(
+    eligible: np.ndarray, o: np.ndarray, rebal: np.ndarray, k: int, seed: int
+) -> dict[str, np.ndarray]:
     return monthly_trades(np.random.default_rng(seed).random(o.shape), eligible, o, rebal, k)
 
 
-def monthly_excess(eq: np.ndarray, bench: np.ndarray, dates: np.ndarray, z: float) -> tuple[float, float, float, int]:
+def monthly_excess(
+    eq: np.ndarray, bench: np.ndarray, dates: np.ndarray, z: float
+) -> tuple[float, float, float, int]:
     """Mean monthly return difference vs the benchmark, its CI, and the number of months."""
     m = pd.DatetimeIndex(dates).to_period("M")
     a = pd.Series(eq, index=m).groupby(level=0).last().pct_change().dropna()
@@ -90,7 +103,10 @@ def selftest() -> None:
     C = pd.DataFrame(100 * np.exp(np.cumsum(rng.normal(0, 0.02, (T, S)), axis=0)))
     idx = pd.bdate_range("2020-01-01", periods=T).values.astype("datetime64[D]")
     full = scores(C)
-    for name, s in full.items():  # no look-ahead: a truncated panel gives the same score on the last row
+    for (
+        name,
+        s,
+    ) in full.items():  # no look-ahead: a truncated panel gives the same score on the last row
         for t in (260, 300, 399):
             assert np.allclose(scores(C.iloc[: t + 1])[name][t], s[t], equal_nan=True), name
     rebal = month_end_rows(idx, 0)
@@ -112,7 +128,9 @@ def selftest() -> None:
     tr["ec"] = tr["xc"] = np.zeros(len(tr["t"]))
     res = simulate(flat, flat, tr, 3, int(rebal[0]), 1000.0)
     assert abs(res["eq"][-1] - 1000.0) < 1e-9
-    print("selftest ok: scores causal, month-end rebalance rows, top-k picks, seeded random, flat-world equity unchanged")
+    print(
+        "selftest ok: scores causal, month-end rebalance rows, top-k picks, seeded random, flat-world equity unchanged"
+    )
 
 
 def main(db: str, draws: int) -> None:
@@ -128,8 +146,14 @@ def main(db: str, draws: int) -> None:
             f" FROM {BARS} WHERE source='kite' AND ts >= '2018-06-01' AND (ts AT TIME ZONE 'Asia/Kolkata')::date < %s ORDER BY instrument_id, ts, dataset_version DESC",
             (END,),
         ).fetchall()
-        acts = conn.execute("SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s", (END,)).fetchall()
-        nifty = conn.execute("SELECT trade_date, close::float8 FROM index_bar_1d WHERE symbol='NIFTY 500' AND trade_date >= '2017-01-01' AND trade_date < %s ORDER BY trade_date", (END,)).fetchall()
+        acts = conn.execute(
+            "SELECT instrument_id, ex_date, kind, amount::float8 FROM corporate_action WHERE ex_date >= '2018-01-01' AND ex_date < %s",
+            (END,),
+        ).fetchall()
+        nifty = conn.execute(
+            "SELECT trade_date, close::float8 FROM index_bar_1d WHERE symbol='NIFTY 500' AND trade_date >= '2017-01-01' AND trade_date < %s ORDER BY trade_date",
+            (END,),
+        ).fetchall()
         costs = Costs(conn)
     d = pd.DataFrame(rows, columns=["iid", "d", "o", "c", "v"])
     d["d"] = pd.to_datetime(d["d"])
@@ -144,15 +168,29 @@ def main(db: str, draws: int) -> None:
     liquid &= ~bad & np.isfinite(c)
     r0 = int(np.searchsorted(idx, np.datetime64(FIRST)))
     dates = idx[r0:]
-    print(f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}; signals from {idx[r0]}; {sc.describe(costs)}")
+    print(
+        f"panel {T} sessions x {len(cols)} stocks, dev data to {idx[-1]}; signals from {idx[r0]}; {sc.describe(costs)}"
+    )
 
     # ---- benchmarks
-    ny = pd.Series({pd.Timestamp(a): b for a, b in nifty}).reindex(C.index, method="ffill").to_numpy()[r0:]
-    bm_m, bm_d = np.full(T, np.nan), np.full(T, np.nan)  # monthly- and daily-rebalanced equal weight of the liquid stocks
+    ny = (
+        pd.Series({pd.Timestamp(a): b for a, b in nifty})
+        .reindex(C.index, method="ffill")
+        .to_numpy()[r0:]
+    )
+    bm_m, bm_d = (
+        np.full(T, np.nan),
+        np.full(T, np.nan),
+    )  # monthly- and daily-rebalanced equal weight of the liquid stocks
     pm, last_m, lvl_m, lvl_d = pd.DatetimeIndex(idx).to_period("M"), None, 1.0, 1.0
     for r in range(r0, T):
         if pm[r] != last_m:
-            mem, base, last_m, lvl0 = liquid[r - 1] & np.isfinite(cff[r - 1]), cff[r - 1], pm[r], lvl_m
+            mem, base, last_m, lvl0 = (
+                liquid[r - 1] & np.isfinite(cff[r - 1]),
+                cff[r - 1],
+                pm[r],
+                lvl_m,
+            )
         bm_m[r] = lvl_m = lvl0 * np.nanmean(cff[r, mem] / base[mem])
         pmem = liquid[r - 1] & np.isfinite(cff[r - 1]) & np.isfinite(cff[r])
         if r > r0:
@@ -162,8 +200,14 @@ def main(db: str, draws: int) -> None:
     stn, stm, std_ = (curve_stats(x, dates) for x in (nif, bm_m, bm_d))
     z = NormalDist().inv_cdf(1 - 0.05 / 8 / 2)  # ~8 looks: 4 baselines + random summaries
     print("\nBENCHMARKS")
-    for nm, s in (("NIFTY 500 price", stn), ("equal-weight liquid, MONTHLY rebalanced (fair)", stm), ("equal-weight liquid, DAILY rebalanced (artefact)", std_)):
-        print(f"  {nm:50s} CAGR {100 * s['cagr']:+6.1f}%  Sharpe {s['sharpe']:.2f}  maxDD {100 * s['mdd']:.1f}%")
+    for nm, s in (
+        ("NIFTY 500 price", stn),
+        ("equal-weight liquid, MONTHLY rebalanced (fair)", stm),
+        ("equal-weight liquid, DAILY rebalanced (artefact)", std_),
+    ):
+        print(
+            f"  {nm:50s} CAGR {100 * s['cagr']:+6.1f}%  Sharpe {s['sharpe']:.2f}  maxDD {100 * s['mdd']:.1f}%"
+        )
 
     # ---- engine runner
     rebal = month_end_rows(idx, r0)
@@ -172,18 +216,28 @@ def main(db: str, draws: int) -> None:
     def run(tr: dict[str, np.ndarray], rank: np.ndarray | None = None) -> dict:
         tr = dict(tr)
         sc.ORDER_VALUE = sc.Decimal(CAPITAL / N_SLOTS)
-        slip = lambda t: np.minimum(5 + 500 * float(sc.ORDER_VALUE) / np.maximum(t, 1.0), 1000) / 1e4  # noqa: E731
+        slip = lambda t: (
+            np.minimum(5 + 500 * float(sc.ORDER_VALUE) / np.maximum(t, 1.0), 1000) / 1e4
+        )  # noqa: E731
         costs._cache.clear()
         xo_ = np.minimum(tr["xo"], T - 1)
-        tr["ec"] = np.array([costs.charges(pd.Timestamp(idx[a]).date(), "BUY") for a in tr["eo"]]) + slip(fl(o[tr["eo"], tr["j"]] * v[tr["eo"], tr["j"]]))
-        tr["xc"] = np.array([costs.charges(pd.Timestamp(idx[a]).date(), "SELL") for a in xo_]) + slip(fl(o[xo_, tr["j"]] * v[xo_, tr["j"]]))
+        tr["ec"] = np.array(
+            [costs.charges(pd.Timestamp(idx[a]).date(), "BUY") for a in tr["eo"]]
+        ) + slip(fl(o[tr["eo"], tr["j"]] * v[tr["eo"], tr["j"]]))
+        tr["xc"] = np.array(
+            [costs.charges(pd.Timestamp(idx[a]).date(), "SELL") for a in xo_]
+        ) + slip(fl(o[xo_, tr["j"]] * v[xo_, tr["j"]]))
         if rank is not None:
             tr["rank"] = rank
         res = simulate(o, cff, tr, N_SLOTS, r0, CAPITAL)
         eq = res["eq"][r0:] / CAPITAL
         st = curve_stats(eq, dates)
         yrs = (dates[-1] - dates[0]).astype(float) / 365.25
-        st.update(eq=eq, turnover=(res["bought"] + res["sold"]) / 2 / CAPITAL / yrs / float(np.nanmean(eq)), trades=len(res["done"]))
+        st.update(
+            eq=eq,
+            turnover=(res["bought"] + res["sold"]) / 2 / CAPITAL / yrs / float(np.nanmean(eq)),
+            trades=len(res["done"]),
+        )
         return st
 
     def show(name: str, st: dict) -> None:
@@ -209,7 +263,9 @@ def main(db: str, draws: int) -> None:
         f"  RANDOM x{draws}: CAGR p5 {100 * np.percentile(cg, 5):+.1f}%  median {100 * np.median(cg):+.1f}%  p95 {100 * np.percentile(cg, 95):+.1f}% | Sharpe median {np.median([s['sharpe'] for s in rnd]):.2f} | "
         f"median monthly excess vs EW basket {100 * np.median([monthly_excess(s['eq'], bm_m, dates, z)[0] for s in rnd]):+.2f}%"
     )
-    print("\nread: RANDOM near the EW basket = the universe is fair; RANDOM far above NIFTY 500 = the universe/liquidity filter itself pays (check survivorship). A strategy only adds value if its CAGR sits outside the RANDOM p5..p95 band.")
+    print(
+        "\nread: RANDOM near the EW basket = the universe is fair; RANDOM far above NIFTY 500 = the universe/liquidity filter itself pays (check survivorship). A strategy only adds value if its CAGR sits outside the RANDOM p5..p95 band."
+    )
 
 
 if __name__ == "__main__":

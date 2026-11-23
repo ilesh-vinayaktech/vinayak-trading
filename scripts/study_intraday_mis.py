@@ -1,4 +1,4 @@
-# ruff: noqa: E501
+# ruff: noqa: E501, E741
 """Intraday test: can the stocks' own 1-minute bars say which stocks rise or fall over the next 60 minutes, after INTRADAY (MIS) costs?
 
 Row = (stock, day, decision time). Decisions are taken at the close of minute 59, 119, 179, 239 (10:15, 11:15, 12:15, 13:15 IST); every feature uses minutes up to that close only (checked at start-up by a scramble test).
@@ -29,9 +29,15 @@ from winner_v2_common import DEV_END
 ap = argparse.ArgumentParser()
 ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 ap.add_argument("--start", default="2016-01-01")
-ap.add_argument("--end", default=str(DEV_END), help="last day to load (default: end of the development window)")
-ap.add_argument("--n", type=int, default=0, help="use a random subset of this many stocks (0 = all liquid)")
-ap.add_argument("--folds", help="year:train_end:test_start:test_end,... (default: 2022, 2023, 2024)")
+ap.add_argument(
+    "--end", default=str(DEV_END), help="last day to load (default: end of the development window)"
+)
+ap.add_argument(
+    "--n", type=int, default=0, help="use a random subset of this many stocks (0 = all liquid)"
+)
+ap.add_argument(
+    "--folds", help="year:train_end:test_start:test_end,... (default: 2022, 2023, 2024)"
+)
 ap.add_argument("--cache", help="pickle of the feature rows: read if it exists, else written")
 ap.add_argument("--min-turnover-cr", type=float, default=5.0)
 a = ap.parse_args()
@@ -41,7 +47,23 @@ T0, H, SEED = time.time(), 60, 0
 KS = (59, 119, 179, 239)
 DEFAULT_FOLDS = "2022:2020-12-31:2022-01-01:2022-12-31,2023:2021-12-31:2023-01-01:2023-12-31,2024:2022-12-31:2024-01-01:2024-12-31"
 FOLDS = [tuple(x.split(":")) for x in (a.folds or DEFAULT_FOLDS).split(",")]
-FEAT = ["r15", "r30", "r60", "r_open", "gap", "vwap_dist", "range_pos", "range_sofar", "relvol", "lastshare", "rv30", "pr1", "pr5", "prev_pos", "kk"]
+FEAT = [
+    "r15",
+    "r30",
+    "r60",
+    "r_open",
+    "gap",
+    "vwap_dist",
+    "range_pos",
+    "range_sofar",
+    "relvol",
+    "lastshare",
+    "rv30",
+    "pr1",
+    "pr5",
+    "prev_pos",
+    "kk",
+]
 CS = ["r30_cs", "r60_cs", "r_open_cs", "mkt_r60"]  # added after the rows of all stocks are together
 
 
@@ -51,10 +73,20 @@ def shift(x: np.ndarray, n: int = 1) -> np.ndarray:
     return y
 
 
-def stock_rows(O: np.ndarray, Hh: np.ndarray, L: np.ndarray, C: np.ndarray, V: np.ndarray, dates: np.ndarray, iid: int) -> pd.DataFrame:
+def stock_rows(
+    O: np.ndarray,
+    Hh: np.ndarray,
+    L: np.ndarray,
+    C: np.ndarray,
+    V: np.ndarray,
+    dates: np.ndarray,
+    iid: int,
+) -> pd.DataFrame:
     """Rows (day x decision time) of one stock from its (days x 375) minute matrices. Features at (d, k) use minutes 0..k of day d and whole earlier days only."""
     dH, dL, dC = Hh.max(1), L.min(1), C[:, -1]
-    dvol = pd.Series(shift((dH - dL) / dC)).rolling(20, min_periods=10).mean().to_numpy()  # mean daily range of the 20 earlier days
+    dvol = (
+        pd.Series(shift((dH - dL) / dC)).rolling(20, min_periods=10).mean().to_numpy()
+    )  # mean daily range of the 20 earlier days
     prevC, prevH, prevL = shift(dC), shift(dH), shift(dL)
     cumV, cumPV = np.cumsum(V, 1), np.cumsum(C * V, 1)
     lrm = np.log(C[:, 1:] / C[:, :-1])
@@ -79,7 +111,8 @@ def stock_rows(O: np.ndarray, Hh: np.ndarray, L: np.ndarray, C: np.ndarray, V: n
                 "range_pos": (ck - lo) / np.where(hi - lo > 0, hi - lo, np.nan),
                 "range_sofar": (hi - lo) / ck / dvol,
                 "relvol": cumV[:, k] / rel,
-                "lastshare": (cumV[:, k] - cumV[:, k - 30]) / np.where(cumV[:, k] > 0, cumV[:, k], np.nan),
+                "lastshare": (cumV[:, k] - cumV[:, k - 30])
+                / np.where(cumV[:, k] > 0, cumV[:, k], np.nan),
                 "rv30": lrm[:, k - 30 : k].std(1) / (dvol / np.sqrt(375)),
                 "pr1": pr1,
                 "pr5": pr5,
@@ -112,12 +145,21 @@ def load_arrays(conn: psycopg.Connection, iid: int) -> tuple[np.ndarray, ...] | 
         x = np.full((len(days), 375), np.nan)
         x[di, mod] = m[col].to_numpy()
         mats[col] = x
-    keep = (~np.isnan(mats["c"])).sum(1) >= 300  # a day with many missing minutes (half day, data hole) is dropped
+    keep = (~np.isnan(mats["c"])).sum(
+        1
+    ) >= 300  # a day with many missing minutes (half day, data hole) is dropped
     if keep.sum() < 60:
         return None
     C = pd.DataFrame(mats["c"][keep]).ffill(axis=1).bfill(axis=1).to_numpy()
     fill = lambda x: np.where(np.isnan(x), C, x)  # noqa: E731  a minute with no trade: flat at the last close
-    return (fill(mats["o"][keep]), fill(mats["h"][keep]), fill(mats["l"][keep]), C, np.nan_to_num(mats["v"][keep]), days[keep])
+    return (
+        fill(mats["o"][keep]),
+        fill(mats["h"][keep]),
+        fill(mats["l"][keep]),
+        C,
+        np.nan_to_num(mats["v"][keep]),
+        days[keep],
+    )
 
 
 def selfcheck(arrs: tuple[np.ndarray, ...]) -> None:
@@ -133,7 +175,9 @@ def selfcheck(arrs: tuple[np.ndarray, ...]) -> None:
         new = stock_rows(O2, H2, L2, C2, V2, dates, 0)
         b, n = base[base["k"] == k].iloc[: j + 1], new[new["k"] == k].iloc[: j + 1]
         cols = [*FEAT, "tv60"]
-        assert np.allclose(b[cols].to_numpy(), n[cols].to_numpy(), equal_nan=True), f"LOOK-AHEAD: features at minute {k} changed when later minutes changed"
+        assert np.allclose(b[cols].to_numpy(), n[cols].to_numpy(), equal_nan=True), (
+            f"LOOK-AHEAD: features at minute {k} changed when later minutes changed"
+        )
     print("self-check passed: no feature at a decision time reads a later minute")
 
 
@@ -145,7 +189,9 @@ def intraday_charges(order: float) -> float:
     return (brokerage + 0.00025 * order + exch + 0.00003 * order + sebi + gst) / order
 
 
-assert abs(intraday_charges(100_000) * 100_000 - 82.68) < 0.05  # the owner's worked example (his Rs 20 brokerage per order applies above Rs 66,667)
+assert (
+    abs(intraday_charges(100_000) * 100_000 - 82.68) < 0.05
+)  # the owner's worked example (his Rs 20 brokerage per order applies above Rs 66,667)
 
 with psycopg.connect(a.db) as conn:
     if a.cache and Path(a.cache).exists():
@@ -157,7 +203,11 @@ with psycopg.connect(a.db) as conn:
             f" FROM {BARS} WHERE source='kite' AND ts >= %s AND (ts AT TIME ZONE 'Asia/Kolkata')::date <= %s GROUP BY instrument_id",
             (a.start, a.end),
         ).fetchall()
-        ids = sorted(int(i) for i, n, t in daily if n >= 400 and t is not None and float(t) >= a.min_turnover_cr)
+        ids = sorted(
+            int(i)
+            for i, n, t in daily
+            if n >= 400 and t is not None and float(t) >= a.min_turnover_cr
+        )
         if 0 < a.n < len(ids):
             ids = sorted(np.random.default_rng(SEED).choice(ids, size=a.n, replace=False).tolist())
         print(f"{len(ids)} liquid stocks, minutes {a.start} to {a.end}")
@@ -175,10 +225,15 @@ with psycopg.connect(a.db) as conn:
                 print(f"  {n_ + 1}/{len(ids)} stocks, {time.time() - T0:.0f}s", flush=True)
         df = pd.concat(parts, ignore_index=True)
         del parts
-        print("share of missing values per column:", df[[*FEAT, "tv60", "fwd"]].isna().mean().round(3).to_dict())
+        print(
+            "share of missing values per column:",
+            df[[*FEAT, "tv60", "fwd"]].isna().mean().round(3).to_dict(),
+        )
         df = df.replace([np.inf, -np.inf], np.nan).dropna(subset=[*FEAT, "tv60", "fwd"])
         df["excess"] = df["fwd"] - df.groupby(["date", "k"])["fwd"].transform("median")
-        print(f"{len(df):,} rows after dropping missing values; stocks per (day, decision time): median {df.groupby(['date', 'k'])['iid'].transform('size').median():.0f}")
+        print(
+            f"{len(df):,} rows after dropping missing values; stocks per (day, decision time): median {df.groupby(['date', 'k'])['iid'].transform('size').median():.0f}"
+        )
         df = df[df.groupby(["date", "k"])["iid"].transform("size") >= 30].copy()
         g = df.groupby(["date", "k"])
         for c in ("r30", "r60", "r_open"):
@@ -191,14 +246,24 @@ with psycopg.connect(a.db) as conn:
             df.to_pickle(a.cache)
     # cost of one round trip on each row: the charge list above + slippage, as a fraction of the order value
     charges = intraday_charges(float(ORDER_VALUE))
-    slip = np.minimum(5 + 500 * float(ORDER_VALUE) / np.maximum(df["tv60"].to_numpy(dtype="float64"), 1.0), 1000) / 1e4
+    slip = (
+        np.minimum(
+            5 + 500 * float(ORDER_VALUE) / np.maximum(df["tv60"].to_numpy(dtype="float64"), 1.0),
+            1000,
+        )
+        / 1e4
+    )
     df["cost"] = (charges + 2 * slip).astype("float32")
 
 X = [*FEAT, *CS]
-print(f"{len(df):,} rows, {df['iid'].nunique()} stocks, {df['date'].nunique()} days, {len(X)} features; charges {100 * charges:.4f}% + slippage, mean round-trip cost {100 * df['cost'].mean():.3f}%; {time.time() - T0:.0f}s\n")
+print(
+    f"{len(df):,} rows, {df['iid'].nunique()} stocks, {df['date'].nunique()} days, {len(X)} features; charges {100 * charges:.4f}% + slippage, mean round-trip cost {100 * df['cost'].mean():.3f}%; {time.time() - T0:.0f}s\n"
+)
 
 
-def boot(x: np.ndarray, d: np.ndarray, block: int = 15, reps: int = 1000) -> tuple[float, float, float]:
+def boot(
+    x: np.ndarray, d: np.ndarray, block: int = 15, reps: int = 1000
+) -> tuple[float, float, float]:
     """Mean of per-day means with a 15-day moving-block bootstrap."""
     s = pd.Series(x).groupby(d).mean().sort_index().to_numpy()
     n = len(s)
@@ -212,8 +277,24 @@ def trades(te: pd.DataFrame, q: np.ndarray, lo: float = 0.1) -> pd.DataFrame:
     long, short = q >= 1 - lo, q <= lo
     t = pd.concat(
         [
-            pd.DataFrame({"date": te["date"][long], "k": te["k"][long], "side": "long", "gross": te["fwd"][long], "cost": te["cost"][long]}),
-            pd.DataFrame({"date": te["date"][short], "k": te["k"][short], "side": "short", "gross": -te["fwd"][short], "cost": te["cost"][short]}),
+            pd.DataFrame(
+                {
+                    "date": te["date"][long],
+                    "k": te["k"][long],
+                    "side": "long",
+                    "gross": te["fwd"][long],
+                    "cost": te["cost"][long],
+                }
+            ),
+            pd.DataFrame(
+                {
+                    "date": te["date"][short],
+                    "k": te["k"][short],
+                    "side": "short",
+                    "gross": -te["fwd"][short],
+                    "cost": te["cost"][short],
+                }
+            ),
         ]
     )
     t["net"] = t["gross"] - t["cost"]
@@ -222,7 +303,9 @@ def trades(te: pd.DataFrame, q: np.ndarray, lo: float = 0.1) -> pd.DataFrame:
 
 def line(label: str, t: pd.DataFrame) -> tuple[float, float, float]:
     b = boot(t["net"].to_numpy(dtype="float64"), t["date"].to_numpy())
-    print(f"  {label:<26}{len(t):>9,}{100 * t['gross'].mean():>+8.3f}{100 * t['cost'].mean():>8.3f}{100 * t['net'].mean():>+8.3f}  [{100 * b[1]:+.3f},{100 * b[2]:+.3f}]  win {100 * (t['net'] > 0).mean():.0f}%")
+    print(
+        f"  {label:<26}{len(t):>9,}{100 * t['gross'].mean():>+8.3f}{100 * t['cost'].mean():>8.3f}{100 * t['net'].mean():>+8.3f}  [{100 * b[1]:+.3f},{100 * b[2]:+.3f}]  win {100 * (t['net'] > 0).mean():.0f}%"
+    )
     return b
 
 
@@ -230,16 +313,27 @@ HDR = f"  {'':<26}{'trades':>9}{'gross%':>8}{'cost%':>8}{'net%':>8}  net 95% CI 
 ALL: dict[str, list[pd.DataFrame]] = {"model": [], "control": []}
 for yr, tr_end, t0, t1 in FOLDS:
     tr = df[df["date"] <= pd.Timestamp(tr_end)]
-    te = df[(df["date"] >= pd.Timestamp(t0)) & (df["date"] <= pd.Timestamp(t1))].reset_index(drop=True)
+    te = df[(df["date"] >= pd.Timestamp(t0)) & (df["date"] <= pd.Timestamp(t1))].reset_index(
+        drop=True
+    )
     y = (tr["excess"] > 0).to_numpy(dtype="int8")
 
     def fit(yy: np.ndarray) -> HistGradientBoostingClassifier:
-        return HistGradientBoostingClassifier(max_depth=4, learning_rate=0.05, max_iter=200, min_samples_leaf=2000, l2_regularization=5.0, random_state=SEED).fit(tr[X].to_numpy(), yy)
+        return HistGradientBoostingClassifier(
+            max_depth=4,
+            learning_rate=0.05,
+            max_iter=200,
+            min_samples_leaf=2000,
+            l2_regularization=5.0,
+            random_state=SEED,
+        ).fit(tr[X].to_numpy(), yy)  # noqa: B023
 
     p = fit(y).predict_proba(te[X].to_numpy())[:, 1]
     pc = fit(np.random.default_rng(SEED).permutation(y)).predict_proba(te[X].to_numpy())[:, 1]
     yt = (te["excess"] > 0).to_numpy(dtype="int8")
-    print(f"=== test {yr}: trained on {len(tr):,} rows to {tr_end}, tested on {len(te):,} rows ({te['date'].nunique()} days); AUC model {roc_auc_score(yt, p):.4f}  control {roc_auc_score(yt, pc):.4f}; {time.time() - T0:.0f}s")
+    print(
+        f"=== test {yr}: trained on {len(tr):,} rows to {tr_end}, tested on {len(te):,} rows ({te['date'].nunique()} days); AUC model {roc_auc_score(yt, p):.4f}  control {roc_auc_score(yt, pc):.4f}; {time.time() - T0:.0f}s"
+    )
     print(HDR)
     for nm, pp in (("model", p), ("control", pc)):
         q = pd.Series(pp).groupby([te["date"], te["k"]]).rank(pct=True).to_numpy()
@@ -251,7 +345,9 @@ for yr, tr_end, t0, t1 in FOLDS:
             line("  short only", t[t["side"] == "short"])
             line("  top/bottom 5%", trades(te, q, 0.05))
     base = te[["date", "fwd", "cost"]]
-    print(f"  {'every stock, long':<26}{len(base):>9,}{100 * base['fwd'].mean():>+8.3f}{100 * base['cost'].mean():>8.3f}{100 * (base['fwd'] - base['cost']).mean():>+8.3f}")
+    print(
+        f"  {'every stock, long':<26}{len(base):>9,}{100 * base['fwd'].mean():>+8.3f}{100 * base['cost'].mean():>8.3f}{100 * (base['fwd'] - base['cost']).mean():>+8.3f}"
+    )
 
 print(f"\n=== POOLED over test years {FOLDS[0][0]}-{FOLDS[-1][0]}")
 print(HDR)
@@ -265,7 +361,13 @@ for nm in ("model", "control"):
         for k in KS:
             line(f"  decision minute {k}", pooled[pooled["k"] == k])
 fold_nets = [float(t["net"].mean()) for t in ALL["model"]]
-ok = res["model"][1] > 0 and sum(n > 0 for n in fold_nets) >= 2 and res["control"][0] < res["model"][0]
+ok = (
+    res["model"][1] > 0
+    and sum(n > 0 for n in fold_nets) >= 2
+    and res["control"][0] < res["model"][0]
+)
 print(f"\nfold nets (model): {' / '.join(f'{100 * n:+.3f}%' for n in fold_nets)}")
-print(f"PRE-REGISTERED BAR: pooled net {100 * res['model'][0]:+.3f}% CI [{100 * res['model'][1]:+.3f},{100 * res['model'][2]:+.3f}], folds > 0: {sum(n > 0 for n in fold_nets)}/{len(fold_nets)}, control net {100 * res['control'][0]:+.3f}%  ->  {'PASS' if ok else 'FAIL'}")
+print(
+    f"PRE-REGISTERED BAR: pooled net {100 * res['model'][0]:+.3f}% CI [{100 * res['model'][1]:+.3f},{100 * res['model'][2]:+.3f}], folds > 0: {sum(n > 0 for n in fold_nets)}/{len(fold_nets)}, control net {100 * res['control'][0]:+.3f}%  ->  {'PASS' if ok else 'FAIL'}"
+)
 print(f"total {time.time() - T0:.0f}s")

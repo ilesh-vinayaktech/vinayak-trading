@@ -18,9 +18,15 @@ import type { Strategies, StrategyConfig } from "@/lib/schemas";
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 const rules = (s: StrategyConfig) => {
   const p = s.params;
-  return s.screen
+  return s.definition
+    ? `JSON strategy ${s.definition.strategy_id} v${s.definition.version} (registered, not editable): ${s.definition.description}`
+    : s.screen
     ? `Screener: ${s.screen.screen.conditions.length} condition${s.screen.screen.conditions.length === 1 ? "" : "s"}, ranked by ${s.screen.screen.sort}, up to ${p.max_positions} stocks`
-    : s.strategy_id === "trend_ride"
+    : s.strategy_id === "rise_tilt"
+      ? "Rise odds basket v1 (frozen): weekly, the stocks ranked 95 or more by the rise-odds model, kept while ranked 80 or more · equal weight · about Rs 20 lakh of paper cash recommended (about 70 stocks held)"
+    : s.strategy_id === "breakout_ride"
+      ? `Breakout ride v1 (frozen): any stock closing above its highest close of the last 20 sessions · hold until a strong sell signal · 20-session cooldown · up to ${p.max_positions} stocks`
+      : s.strategy_id === "trend_ride"
       ? `Trend ride: strong stocks at a fresh ${p.breakout}-day high · within ${p.near_high}% of the 1-year high · hold until a strong sell signal · ${p.cooldown}-session cooldown · up to ${p.max_positions} stocks`
       : `Strong stocks in an uptrend of ${p.trend_sma} days · buy a dip (RSI < ${p.entry_rsi}) · hold until a strong sell signal · up to ${p.max_positions} stocks`;
 };
@@ -37,11 +43,12 @@ export default function StrategiesPage() {
     toast.success(text);
   };
   const use = useMutation({ mutationFn: (id: string) => api.useStrategy(id), onSuccess: () => done("Your trading account now uses this strategy.") });
+  const hide = useMutation({ mutationFn: (v: { id: string; hidden: boolean }) => api.setStrategyHidden(v.id, v.hidden), onSuccess: (_d, v) => done(v.hidden ? "Hidden: it is out of the chart dropdown and the paper-trading picker, and still saved." : "Shown again.") });
   const remove = useMutation({ mutationFn: (id: string) => api.deleteStrategy(id), onSuccess: () => done("Strategy deleted.") });
   const options = q.data?.options as Strategies["options"] | undefined;
-  const err = use.error ?? remove.error;
+  const err = use.error ?? remove.error ?? hide.error;
   const columns: Column<StrategyConfig>[] = [
-    { key: "name", header: "Name", cell: (s) => <span className="font-medium">{s.name}</span> },
+    { key: "name", header: "Name", cell: (s) => <span className={`font-medium ${s.hidden ? "text-ink-soft" : ""}`}>{s.name}{s.hidden ? <span className="ml-2"><StatusPill tone="neutral">Hidden</StatusPill></span> : null}</span> },
     { key: "on", header: "Trades", cell: (s) => s.screen ? `${s.screen.segments.join(" + ")} caps` : `${options?.universes.find((u) => u.key === s.universe)?.label ?? s.universe}, ${s.max_instruments ? `top ${s.max_instruments} stocks` : "all stocks"}` },
     { key: "rules", header: "Rules", hideBelow: "md", cell: (s) => <span className="text-ink-soft">{rules(s)}</span> },
     { key: "stage", header: "Stage", cell: (s) => <StatusPill tone={s.stage === "LIVE" ? "bad" : s.stage === "PAPER" ? "info" : "neutral"}>{STAGE_LABEL[s.stage]}</StatusPill> },
@@ -52,9 +59,10 @@ export default function StrategiesPage() {
       className: "text-right",
       cell: (s) => (
         <span className="inline-flex flex-wrap justify-end gap-2">
-          {!s.screen ? <button type="button" onClick={() => setEditing(s)} className={buttonClass("secondary")}>Change</button> : null}
+          {!s.screen && !s.definition ? <button type="button" onClick={() => setEditing(s)} className={buttonClass("secondary")}>Change</button> : null}
           <button type="button" onClick={() => setStaging(s)} className={buttonClass("secondary")}>Stage</button>
-          {!s.in_use ? <button type="button" onClick={() => use.mutate(s.config_id)} disabled={use.isPending} className={buttonClass("secondary")}>Use in my trading account</button> : null}
+          {!s.in_use && !s.hidden ? <button type="button" onClick={() => use.mutate(s.config_id)} disabled={use.isPending} className={buttonClass("secondary")}>Use in my trading account</button> : null}
+          {s.hidden || !s.in_use ? <button type="button" onClick={() => hide.mutate({ id: s.config_id, hidden: !s.hidden })} disabled={hide.isPending} aria-label={`${s.hidden ? "Show" : "Hide"} ${s.name}`} className={buttonClass("secondary")}>{s.hidden ? "Show" : "Hide"}</button> : null}
           {!s.in_use ? <ConfirmButton tone="danger" question={`Delete ${s.name}?`} confirmLabel="Delete" onConfirm={() => remove.mutate(s.config_id)}>Delete</ConfirmButton> : null}
         </span>
       ),

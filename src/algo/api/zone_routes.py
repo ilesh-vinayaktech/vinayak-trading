@@ -27,6 +27,7 @@ from algo.market import (
     index_chart,
     levels,
     live_zone,
+    momentum_signal,
     notes,
     performance,
     predict,
@@ -34,6 +35,7 @@ from algo.market import (
     rank_signal,
     rise_effect,
     rise_odds,
+    rise_tilt,
     sectors,
     stock_notes,
     volatility,
@@ -707,6 +709,61 @@ def hold_signal_view(symbol: str, who: CurrentUser, conn: WConn) -> dict[str, An
         "latest": None if newest is None else _hold_row(*newest[:6]), "model_version": None if newest is None else newest[6],
         "marks": [{"day": d.isoformat(), "action": a, "rank_pct": round(float(r), 1)} for d, a, r in marks],
         "rule": {"buy_at": hold_signal.BUY_AT, "sell_at": hold_signal.SELL_AT, "max_positions": hold_signal.MAX_POSITIONS},
+    }  # fmt: skip
+
+
+@router.get("/momentum-signal")
+def momentum_signal_view(symbol: str, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """One stock's momentum x delivery signal: its newest call and every BUY and SELL day (the chart draws them), as the frozen rule called them. See algo/market/momentum_signal.py for the rule and its evidence (it did not replicate on the 2025-26 holdout)."""
+    sym = symbol.strip().upper()
+    row = conn.execute(
+        "SELECT instrument_id, name FROM instrument WHERE asset_class='equity' AND symbol=%s AND delisted_on IS NULL",
+        (sym,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"no listed stock {sym}")
+    iid, name = row
+    newest = conn.execute(
+        "SELECT day, action, in_position, entry_day FROM momentum_signal WHERE instrument_id=%s ORDER BY day DESC LIMIT 1",
+        (iid,),
+    ).fetchone()
+    marks = conn.execute(
+        "SELECT day, action, rank_pct FROM momentum_signal WHERE instrument_id=%s AND action IN ('BUY','SELL') ORDER BY day",
+        (iid,),
+    ).fetchall()
+    return {
+        "symbol": sym, "name": name, "scored": newest is not None,
+        "latest": None if newest is None else {"day": newest[0].isoformat(), "action": newest[1], "in_position": bool(newest[2]), "entry_day": newest[3].isoformat() if newest[3] else None},
+        "marks": [{"day": d.isoformat(), "action": a, "rank_pct": None if r is None else round(float(r), 1)} for d, a, r in marks],
+        "rule": {"version": momentum_signal.RULE_VERSION, "slots": momentum_signal.SLOTS, "delivery_floor": momentum_signal.DELIVERY_FLOOR, "dma": momentum_signal.DMA},
+    }  # fmt: skip
+
+
+@router.get("/rise-tilt")
+def rise_tilt_view(symbol: str, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """One stock's rise-odds basket signal (rule D): its newest call and every BUY and SELL day (the chart draws them), as the frozen weekly rule called them. See algo/market/rise_tilt.py for the rule and its evidence
+    (development data only: not separable from the equal-weight basket, and it loses at double the trading cost)."""
+    sym = symbol.strip().upper()
+    row = conn.execute(
+        "SELECT instrument_id, name FROM instrument WHERE asset_class='equity' AND symbol=%s AND delisted_on IS NULL",
+        (sym,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"no listed stock {sym}")
+    iid, name = row
+    newest = conn.execute(
+        "SELECT day, action, in_position, entry_day, pct FROM rise_tilt_signal WHERE instrument_id=%s ORDER BY day DESC LIMIT 1",
+        (iid,),
+    ).fetchone()
+    marks = conn.execute(
+        "SELECT day, action, pct FROM rise_tilt_signal WHERE instrument_id=%s AND action IN ('BUY','SELL') ORDER BY day",
+        (iid,),
+    ).fetchall()
+    return {
+        "symbol": sym, "name": name, "scored": newest is not None,
+        "latest": None if newest is None else {"day": newest[0].isoformat(), "action": newest[1], "in_position": bool(newest[2]), "entry_day": newest[3].isoformat() if newest[3] else None, "rank_pct": None if newest[4] is None else round(float(newest[4]), 1)},
+        "marks": [{"day": d.isoformat(), "action": a, "rank_pct": None if p is None else round(float(p), 1)} for d, a, p in marks],
+        "rule": {"version": rise_tilt.RULE_VERSION, "buy_at": rise_tilt.BUY_PCT, "keep_at": rise_tilt.KEEP_PCT, "cadence": "first session of each week"},
     }  # fmt: skip
 
 

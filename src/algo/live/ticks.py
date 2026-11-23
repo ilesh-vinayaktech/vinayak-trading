@@ -27,6 +27,17 @@ class TickFormatError(Exception):
 
 
 @dataclass(frozen=True)
+class Depth:
+    """The order book of a full packet: the best five bids and offers as (price, quantity, orders), and the totals waiting
+    on each side of the whole book."""
+
+    buy: tuple[tuple[Decimal, int, int], ...]
+    sell: tuple[tuple[Decimal, int, int], ...]
+    total_buy: int
+    total_sell: int
+
+
+@dataclass(frozen=True)
 class Tick:
     token: int
     ltp: Decimal
@@ -37,6 +48,9 @@ class Tick:
     day_high: Decimal | None = None
     day_low: Decimal | None = None
     prev_close: Decimal | None = None
+    depth: Depth | None = (
+        None  # full packets only (empty levels have quantity 0); None means this packet did not carry a book
+    )
 
 
 def _time(epoch: int) -> datetime | None:
@@ -60,13 +74,24 @@ def _packet(p: bytes) -> Tick:
         )  # fmt: skip
     volume = struct.unpack_from(">i", p, 16)[0]
     div = DIVISORS.get(token & 0xFF, DEFAULT_DIVISOR)
-    day = [
+    open_, high, low, prev = (
         Decimal(x) / div for x in struct.unpack_from(">4i", p, 28)
-    ]  # open, high, low, previous close
+    )  # open, high, low, previous close
     if len(p) == 44:
-        return Tick(token, ltp, volume, None, *day)
+        return Tick(token, ltp, volume, None, open_, high, low, prev)
     last_trade, exchange = struct.unpack_from(">i", p, 44)[0], struct.unpack_from(">i", p, 60)[0]
-    return Tick(token, ltp, volume, _time(exchange or last_trade), *day)
+    return Tick(
+        token, ltp, volume, _time(exchange or last_trade), open_, high, low, prev, _depth(p, div)
+    )
+
+
+def _depth(p: bytes, div: Decimal) -> Depth | None:
+    total_buy, total_sell = struct.unpack_from(">2i", p, 20)
+    levels = [
+        struct.unpack_from(">iihxx", p, 64 + 12 * i) for i in range(10)
+    ]  # quantity, price, orders
+    rows = [(Decimal(price) / div, qty, orders) for qty, price, orders in levels]
+    return Depth(tuple(rows[:5]), tuple(rows[5:]), total_buy, total_sell)
 
 
 def parse(data: bytes) -> list[Tick]:

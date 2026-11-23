@@ -1,0 +1,13 @@
+{
+ "latest": null,
+ "marks": [],
+ "name": null,
+ "rule": {
+  "delivery_floor": 0.2,
+  "dma": 100,
+  "slots": 20,
+  "version": "momdel1"
+ },
+ "scored": false,
+ "symbol": "TCS"
+}

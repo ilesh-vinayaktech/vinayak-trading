@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from algo.live.ticks import Tick, TickFormatError, parse
+from algo.live.ticks import Depth, Tick, TickFormatError, parse
 
 RELIANCE = 738561  # segment byte 0x01: prices in paise
 
@@ -55,8 +55,36 @@ def test_a_full_packet_gives_price_cumulative_volume_and_the_exchange_time():
         day_high=Decimal("2880.00"),
         day_low=Decimal("2855.00"),
         prev_close=Decimal("2865.00"),
+        depth=Depth(((Decimal(0), 0, 0),) * 5, ((Decimal(0), 0, 0),) * 5, 500, 600),
     )
     assert isinstance(t.ltp, Decimal)
+
+
+def test_a_full_packet_carries_five_bids_and_five_offers_best_first_with_the_book_totals():
+    book = b"".join(
+        struct.pack(">iihxx", q, p, o)
+        for q, p, o in [
+            (100, 287500, 3),
+            (50, 287450, 2),
+            (0, 0, 0),
+            (0, 0, 0),
+            (0, 0, 0),
+            (80, 287600, 4),
+            (0, 0, 0),
+            (0, 0, 0),
+            (0, 0, 0),
+            (7, 287900, 1),
+        ]
+    )
+    (t,) = parse(frame(full()[:-120] + book))
+    assert t.depth.buy[:2] == ((Decimal("2875.00"), 100, 3), (Decimal("2874.50"), 50, 2))
+    assert t.depth.sell[0] == (Decimal("2876.00"), 80, 4) and t.depth.sell[4] == (
+        Decimal("2879.00"),
+        7,
+        1,
+    )
+    assert (t.depth.total_buy, t.depth.total_sell) == (500, 600)
+    assert parse(frame(quote()))[0].depth is None
 
 
 def test_the_exchanges_own_day_open_high_low_and_previous_close_come_with_quote_and_full_packets():

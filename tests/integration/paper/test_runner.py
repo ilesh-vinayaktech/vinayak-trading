@@ -607,3 +607,33 @@ def test_a_name_stopped_out_in_the_last_few_sessions_is_not_bought_back_until_th
     run_day(conn, uid_old, day=DAY, now=NOW, lake_root=lake)
     assert target not in {r[0] for r in orders(conn, uid_cool)}
     assert target in {r[0] for r in orders(conn, uid_old)}
+
+
+def test_a_registered_json_strategy_given_to_the_paper_account_trades_on_the_accounts_index(env):
+    from algo.factory import registry as freg
+    from algo.factory.dsl import StrategyDef
+    from algo.paper import configs
+
+    conn, ids, lake = env
+    uid = user(conn)
+    defn = StrategyDef.model_validate({
+        "strategy_id": "TRY_JSON_RUN", "version": 1, "description": "Hold the best 5 of the 20-day risers.", "universe": "MEMBERS", "timeframe": "DAILY",
+        "entry": {"all": [{"feature": "ret_20d", "op": ">", "value": 0}]}, "exit": {"any": [{"feature": "ret_20d", "op": "<", "value": 0}]},
+        "ranking": {"feature": "ret_20d", "order": "DESC"}, "position": {"max_positions": 5, "sizing": "EQUAL_WEIGHT"}, "risk": {"max_position_percent": 20},
+    })  # fmt: skip
+    freg.register(conn, defn, by="portal:test", reason="a test of the paper run", now=NOW)
+    cid = configs.create(
+        conn, uid, name="Json run", universe="nifty200", max_instruments=None, timeframe="1D", params={}, now=NOW, strategy_id="definition",
+        definition={"strategy_id": defn.strategy_id, "version": 1, "sha256": defn.sha256, "description": defn.description},
+    )  # fmt: skip
+    configs.use(conn, uid, cid)
+    out = run_day(conn, uid, day=DAY, now=NOW, lake_root=lake)
+    assert out.status in ("PROPOSED", "NO_CHANGE"), out.detail
+    ran = conn.execute(
+        "SELECT strategy_id, detail FROM paper_run WHERE user_id=%s", (uid,)
+    ).fetchone()
+    assert (
+        ran[0] == "TRY_JSON_RUN" and "segments" not in ran[1]["universe"]
+    )  # decided on the index list, not on market-cap segments
+    bought = {r[0] for r in orders(conn, uid) if r[1] == "BUY"}
+    assert bought and bought <= set(ids) and len(bought) <= 5

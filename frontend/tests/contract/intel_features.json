@@ -207,6 +207,21 @@
     "close"
    ],
    "measures": "close[t] / mean(close[t-n+1..t]) - 1",
+   "name": "dist_sma_100d",
+   "status": "DRAFT",
+   "status_reason": "registered; not yet validated",
+   "unit": "fraction",
+   "validation": null,
+   "validations": 0,
+   "version": "1",
+   "warmup": 100
+  },
+  {
+   "family": "price",
+   "inputs": [
+    "close"
+   ],
+   "measures": "close[t] / mean(close[t-n+1..t]) - 1",
    "name": "dist_sma_200d",
    "status": "DRAFT",
    "status_reason": "registered; not yet validated",
@@ -215,6 +230,36 @@
    "validations": 0,
    "version": "1",
    "warmup": 200
+  },
+  {
+   "family": "price",
+   "inputs": [
+    "close"
+   ],
+   "measures": "mean(close[t-49..t]) / mean(close[t-199..t]) - 1 (above 0: the 50-day average is above the 200-day average, a golden cross)",
+   "name": "dist_sma_50_200d",
+   "status": "DRAFT",
+   "status_reason": "registered; not yet validated",
+   "unit": "fraction",
+   "validation": null,
+   "validations": 0,
+   "version": "1",
+   "warmup": 200
+  },
+  {
+   "family": "price",
+   "inputs": [
+    "close"
+   ],
+   "measures": "close[t-21] / close[t-252] - 1 (12-month momentum that skips the latest month)",
+   "name": "ret_252_21d",
+   "status": "DRAFT",
+   "status_reason": "registered; not yet validated",
+   "unit": "fraction",
+   "validation": null,
+   "validations": 0,
+   "version": "1",
+   "warmup": 253
   },
   {
    "family": "price",

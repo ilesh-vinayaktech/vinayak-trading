@@ -13,7 +13,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from algo.api import queries
 from algo.api.paper_routes import _options, _params, _st
@@ -25,14 +25,17 @@ from algo.data.reader import IST
 from algo.factory import registry, signal_cache
 from algo.factory import signals as def_signals
 from algo.factory import study as fstudy
+from algo.factory.dsl import StrategyDef
+from algo.features.store import FeatureError
 from algo.paper import configs
 from algo.portal import audit
 from algo.research import fundamentals_book, holdout_lock, score_book, study_jobs
 from algo.research.holdout_lock import HoldoutError
 from algo.research.study import Segment, StudyError
 from algo.strategies import screener_signals, trade_summary
+from algo.strategies.breakout_ride import BreakoutRideParams
 from algo.strategies.screener import ScreenSpec
-from algo.strategies.signals import replay, ride_replay
+from algo.strategies.signals import breakout_replay, replay, ride_replay
 from algo.strategies.trend_pullback import LOOKBACK_DAYS, TrendPullbackParams
 from algo.strategies.trend_ride import TrendRideParams
 from algo.strategy import stage
@@ -48,7 +51,7 @@ class ScreenBody(ScreenSpec):
 
 class StrategyBody(BaseModel):
     name: str = Field(max_length=60)
-    strategy_id: Literal["trend_pullback", "trend_ride"] = (
+    strategy_id: Literal["trend_pullback", "trend_ride", "breakout_ride", "rise_tilt"] = (
         "trend_pullback"  # which trend strategy (ignored for a screener)
     )
     universe: str = Field(max_length=20)
@@ -199,6 +202,18 @@ def _research_end(conn: Any, end: date) -> date:
         raise HTTPException(409, str(e)) from e
 
 
+OWNER_JSON_NOTE = "Shown to the latest bar by the owner's decision of 2026-11-21: for a strategy written as JSON the 2025 onward dates are NOT untouched, because the owner has seen how it behaved on them. Forward paper trading is the evidence that is still clean."
+
+
+def _owner_json(conn: Any, strategy_id: str, version: int) -> bool:
+    """A definition the owner wrote and registered from the portal (created_by 'portal:...'): shown to the latest bar, unlike the generated alpha definitions, which stay inside the research window."""
+    row = conn.execute(
+        "SELECT created_by FROM strategy_definition WHERE strategy_id=%s AND version=%s",
+        (strategy_id, version),
+    ).fetchone()
+    return row is not None and str(row[0]).startswith("portal:")
+
+
 @router.get("/definitions/{strategy_id}/{version}/signals")
 def definition_signals(
     strategy_id: str,
@@ -222,7 +237,8 @@ def definition_signals(
         raise HTTPException(422, "range longer than 11 years")
     if queries.instrument(conn, instrument_id) is None:
         raise HTTPException(404, f"no instrument {instrument_id}")
-    end = _research_end(conn, end)
+    owner = _owner_json(conn, strategy_id, version)
+    end = end if owner else _research_end(conn, end)
 
     def bars_of(iid: int, lo: date, hi: date) -> list[Any]:
         return list(
@@ -270,6 +286,18 @@ def definition_signals(
             shown = fresh
     except (def_signals.SignalsError, HoldoutError) as e:
         raise HTTPException(409, str(e)) from e
+    return _definition_payload(f"{strategy_id} v{version}", bars, shown, owner)
+
+
+def _definition_payload(
+    name: str, bars: list[Any], shown: list[Any], owner: bool = False
+) -> dict[str, Any]:
+    """The chart response for a definition's decisions: each decision with its close and the next session's open (the fill)."""
+
+    def day_of(b: Any) -> date:
+        d: date = b.ts.astimezone(IST).date()
+        return d
+
     by_day = {day_of(b): (i, b) for i, b in enumerate(bars)}
     days = []
     for g in shown:
@@ -282,9 +310,228 @@ def definition_signals(
             }
         )  # fmt: skip
     return {
-        "label": "UNVALIDATED", "strategy": f"{strategy_id} v{version}", "params": {}, "notes": def_signals.NOTES,
+        "label": "UNVALIDATED", "strategy": name, "params": {}, "notes": [*def_signals.NOTES, *([OWNER_JSON_NOTE] if owner else [])],
         "summary": {"buys": sum(g.action == "BUY" for g in shown), "sells": sum(g.action == "SELL" for g in shown)}, "days": days,
     }  # fmt: skip
+
+
+def _why(e: ValidationError) -> str:
+    """A definition's validation errors in plain words (the field and the reason), not the library's dump with its help link."""
+    return "; ".join(
+        f"{'.'.join(map(str, x['loc'])) or 'definition'}: {str(x['msg']).removeprefix('Value error, ')}"
+        for x in e.errors()
+    )
+
+
+class TryBody(BaseModel):
+    definition: dict[str, Any]
+    instrument_id: int
+    start: date
+    end: date
+
+
+@router.post("/definitions/try")
+def try_definition(body: TryBody, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """A scratch run: a definition typed on the chart, its decisions for one stock. Nothing is registered, stored or cached, it counts as nothing in the research record, and it stops at the development end
+    like the registered ones. Only for looking: a rule worth keeping goes through registration and a study."""
+    try:
+        defn = StrategyDef.model_validate(body.definition)
+    except ValidationError as e:
+        raise HTTPException(422, _why(e)) from e
+    if body.end < body.start:
+        raise HTTPException(422, "end before start")
+    if (body.end - body.start).days > MAX_DEFINITION_SIGNAL_DAYS:
+        raise HTTPException(422, "range longer than 11 years")
+    if queries.instrument(conn, body.instrument_id) is None:
+        raise HTTPException(404, f"no instrument {body.instrument_id}")
+    end = (
+        body.end
+    )  # a definition typed by the owner is shown to the latest bar (see OWNER_JSON_NOTE)
+
+    def bars_of(iid: int, lo: date, hi: date) -> list[Any]:
+        return list(
+            queries.reader_for(conn, iid)[0].issuer_history(iid, lo, hi, adjust="split").bars
+        )
+
+    bars = bars_of(body.instrument_id, body.start, end)
+    days = [b.ts.astimezone(IST).date() for b in bars]
+    try:
+        shown = def_signals.compute(conn, defn, body.instrument_id, days, bars_of)
+    except (
+        def_signals.SignalsError,
+        HoldoutError,
+        FeatureError,
+    ) as e:  # FeatureError: a feature in the code that is not registered in this database yet
+        raise HTTPException(409, str(e)) from e
+    return _definition_payload(f"{defn.strategy_id} (scratch)", bars, shown, True)
+
+
+class SummaryMark(BaseModel):
+    day: date
+    action: Literal["BUY", "SELL"]
+
+
+class SummaryBody(BaseModel):
+    instrument_id: int
+    start: date
+    end: date
+    marks: list[SummaryMark] = Field(max_length=5000)
+
+
+@router.post("/summary/trades")
+def trades_summary(body: SummaryBody, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """What any strategy's chart marks would have made on one stock: buys, sells and the profit or loss of 100-share round trips filled at the next open, with the broker's charges and slippage. It prices the marks the chart
+    already shows (built-in, saved, registered or scratch); an open trade is marked at the last close. UNVALIDATED research, not advice."""
+    if body.end < body.start:
+        raise HTTPException(422, "end before start")
+    if (body.end - body.start).days > MAX_DEFINITION_SIGNAL_DAYS:
+        raise HTTPException(422, "range longer than 11 years")
+    if queries.instrument(conn, body.instrument_id) is None:
+        raise HTTPException(404, f"no instrument {body.instrument_id}")
+    bars = (
+        queries.reader_for(conn, body.instrument_id)[0]
+        .issuer_history(body.instrument_id, body.start, body.end, adjust="split")
+        .bars
+    )
+    sessions = [(b.ts.astimezone(IST).date(), b.open, b.close) for b in bars]
+    rows = trade_summary.rows_from_marks(sessions, {m.day: m.action for m in body.marks})
+    summaries = trade_summary.summarize(rows, _charges(conn))
+    regimes = {
+        r[0]: r[1]
+        for r in conn.execute(
+            "SELECT day, trend FROM market_regime_daily WHERE day BETWEEN %s AND %s",
+            (body.start, body.end),
+        ).fetchall()
+    }  # the app's own market regime (BULL / SIDEWAYS / BEAR), one row a day
+    perf = trade_summary.performance(sessions, trade_summary.unique_trades(summaries), regimes)
+    return {"label": "UNVALIDATED", **trade_summary.totals(rows, summaries), "performance": perf}
+
+
+class RegisterBody(BaseModel):
+    definition: dict[str, Any]
+    name: str | None = Field(default=None, max_length=60)
+    reason: str = Field(min_length=10, max_length=500)
+
+
+@router.post("/definitions/register")
+def register_definition(
+    body: RegisterBody, request: Request, who: CurrentUser, conn: WConn
+) -> dict[str, Any]:
+    """Register a strategy typed as JSON (permanent: a registered version is never edited) and save it beside the coded strategies, so it shows in the chart dropdown and can be given to the paper account.
+    It is UNVALIDATED research like any saved strategy: no study or holdout stands behind it, and a live account still runs only a strategy promoted to LIVE."""
+    try:
+        defn = StrategyDef.model_validate(body.definition)
+    except ValidationError as e:
+        raise HTTPException(422, _why(e)) from e
+    now = _st(request).clock.now()
+    try:
+        with conn.transaction():
+            registry.register(
+                conn, defn, by=f"portal:{who.session.user_id}", reason=body.reason, now=now
+            )
+            config_id = configs.create(
+                conn, who.session.user_id, name=body.name or defn.strategy_id, universe="nifty200", max_instruments=None, timeframe="1D", params={}, now=now,
+                strategy_id="definition", definition={"strategy_id": defn.strategy_id, "version": defn.version, "sha256": defn.sha256, "description": defn.description},
+            )  # fmt: skip
+    except registry.RegistryError as e:
+        raise HTTPException(409, str(e)) from e
+    except configs.ConfigError as e:
+        raise _fail(e) from e
+    _change(
+        request,
+        who,
+        conn,
+        "registered",
+        config_id,
+        {"strategy_id": defn.strategy_id, "version": defn.version, "reason": body.reason},
+    )
+    return {"config_id": str(config_id), "strategy_id": defn.strategy_id, "version": defn.version}
+
+
+class VisibilityBody(BaseModel):
+    hidden: bool
+
+
+class UseManyBody(BaseModel):
+    config_ids: list[
+        str
+    ]  # a saved strategy's id, or "builtin:<kind>" for a built-in rule the chart also offers (saved on first use)
+
+
+def _builtin_config(conn: Any, who: CurrentUser, kind: str, now: Any) -> UUID:
+    """The saved strategy of a built-in rule with its default settings: the first use saves it, so it can be hidden, staged and listed like any other."""
+    name = PAPER_BUILTIN.get(kind)
+    if name is None:
+        raise ValueError(kind)
+    for c in configs.list_for(conn, who.session.user_id):
+        if c["strategy_id"] == kind and c["name"] == name:
+            return UUID(str(c["config_id"]))
+    return configs.create(
+        conn, who.session.user_id, name=name, universe="nifty200", max_instruments=None,
+        timeframe="1D", params={}, now=now, strategy_id=kind,
+    )  # fmt: skip
+
+
+@router.post("/use-many")
+def use_many(
+    body: UseManyBody,
+    request: Request,
+    who: CurrentUser,
+    conn: WConn,
+    mode: Literal["paper", "live"] = "paper",
+) -> dict[str, bool]:
+    """Run all of these strategies on the account: the daily run counts each stock's buy votes and each holding's sell votes."""
+    now = _st(request).clock.now()
+    try:
+        ids = [
+            _builtin_config(conn, who, k[8:], now) if k.startswith("builtin:") else UUID(k)
+            for k in body.config_ids
+        ]
+    except ValueError as e:
+        raise HTTPException(422, "not a strategy id") from e
+    try:
+        configs.use_many(conn, who.session.user_id, ids, mode.upper())
+    except configs.ConfigError as e:
+        raise _fail(e) from e
+    if ids:
+        _change(request, who, conn, "used", ids[0], {"mode": mode, "count": len(ids)})
+    return {"ok": True}
+
+
+@router.post("/definitions/{strategy_id}/{version}/visibility")
+def set_definition_visibility(
+    strategy_id: str, version: int, body: VisibilityBody, who: CurrentUser, conn: WConn
+) -> dict[str, bool]:
+    """Hide a generated strategy definition from the Strategy definitions list, or show it again. The definition itself is never changed."""
+    if not conn.execute(
+        "SELECT 1 FROM strategy_definition WHERE strategy_id=%s AND version=%s",
+        (strategy_id, version),
+    ).fetchone():
+        raise HTTPException(404, "no such strategy definition")
+    if body.hidden:
+        conn.execute(
+            "INSERT INTO definition_hidden (strategy_id, version) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+            (strategy_id, version),
+        )
+    else:
+        conn.execute(
+            "DELETE FROM definition_hidden WHERE strategy_id=%s AND version=%s",
+            (strategy_id, version),
+        )
+    return {"ok": True}
+
+
+@router.post("/{config_id}/visibility")
+def set_visibility(
+    config_id: UUID, body: VisibilityBody, request: Request, who: CurrentUser, conn: WConn
+) -> dict[str, bool]:
+    """Hide a strategy from the chart dropdown and the paper-trading picker, or show it again. It stays in the database."""
+    try:
+        configs.set_hidden(conn, who.session.user_id, config_id, body.hidden)
+    except configs.ConfigError as e:
+        raise HTTPException(404 if "no such" in str(e) else 409, str(e)) from e
+    _change(request, who, conn, "hidden" if body.hidden else "shown", config_id, {})
+    return {"ok": True}
 
 
 @router.post("/{config_id}")
@@ -295,6 +542,10 @@ def change(
     params = mine["params"]
     kind = mine.pop("strategy_id", None)  # a strategy's kind never changes
     now_cfg = configs.get(conn, who.session.user_id, config_id)
+    if now_cfg is not None and now_cfg["definition"] is not None:
+        raise HTTPException(
+            400, "a registered JSON strategy cannot be edited: register a new version of it instead"
+        )
     if now_cfg is not None and now_cfg["screen"] is None and kind != now_cfg["strategy_id"]:
         raise HTTPException(400, "a strategy stays the kind it was created as")
     try:
@@ -412,6 +663,14 @@ def signals(
     mine = configs.get(conn, who.session.user_id, config_id)
     if mine is None:
         raise HTTPException(404, "no such strategy")
+    if (
+        mine["definition"] is not None
+    ):  # a registered JSON strategy: its own definition, drawn under the name it was saved with
+        ref = mine["definition"]
+        shown = definition_signals(
+            ref["strategy_id"], ref["version"], instrument_id, start, end, request, who, conn
+        )
+        return {**shown, "strategy": mine["name"]}
     if end < start:
         raise HTTPException(422, "end before start")
     if (end - start).days > MAX_SIGNAL_DAYS:
@@ -436,10 +695,17 @@ def signals(
             history.bars, start, end, spec, filings, instrument_id, points
         )
     else:
+        if mine["strategy_id"] == "rise_tilt":
+            raise HTTPException(
+                400,
+                "the rise-odds basket reads the stored rise odds, not one stock's bars: chart it with the 'Rise odds basket' option of the strategy picker",
+            )
         history = queries.reader_for(conn, instrument_id)[0].issuer_history(
             instrument_id, start - timedelta(days=LOOKBACK_DAYS), end, adjust="split"
         )
-        if mine["strategy_id"] == "trend_ride":
+        if mine["strategy_id"] == "breakout_ride":
+            rows = breakout_replay(history.bars, start, end, holding=holding)
+        elif mine["strategy_id"] == "trend_ride":
             rows = ride_replay(
                 history.bars, TrendRideParams(**mine["params"]), start, end, holding=holding
             )
@@ -450,6 +716,8 @@ def signals(
     notes = (
         SCREENER_NOTES
         if mine["screen"] is not None
+        else BREAKOUT_NOTES
+        if mine["strategy_id"] == "breakout_ride"
         else BUILTIN_NOTES
         if mine["strategy_id"] == "trend_ride"
         else [*NOTES, FROZEN_NOTE]
@@ -513,7 +781,21 @@ BUILTIN_NOTES = [
     "A decision is made after the day's close and filled at the next session's open. Needs a year of history before the first decision.",
     FROZEN_NOTE,
 ]
-BUILTIN = {"trend_pullback": "Trend pullback v2", "trend_ride": "Trend ride v2"}
+BREAKOUT_NOTES = [
+    "Decisions only: this is not a backtest and shows no profit or loss.",
+    "FROZEN 2026-11-21: buy any stock whose close is above the highest close of the previous 20 sessions (not in the 20-session cooldown), hold until a strong sell signal (3 closes under the 50-day average, or a fall of 4 average daily ranges from the 22-day high). Slots: 10 (primary) or 20, equal weight; the strongest by 126-session return first.",
+    "It reads this stock alone: it cannot apply the limit on how many stocks are held or the order among stocks, so a BUY here is the rule's signal for this stock, not a promise the whole strategy would have bought it.",
+    "Development evidence only (2020-24); not run on 2025-26. A decision is made after the day's close and filled at the next session's open.",
+]
+BUILTIN = {
+    "trend_pullback": "Trend pullback v2",
+    "trend_ride": "Trend ride v2",
+    "breakout_ride": "Breakout ride v1 (frozen)",
+}
+PAPER_BUILTIN = {
+    **BUILTIN,
+    "rise_tilt": "Rise odds basket (frozen rule D)",
+}  # the built-in rules a paper account can run, by the name their saved copy gets
 
 
 @router.get("/builtin/{strategy_id}/signals")
@@ -544,6 +826,11 @@ def builtin_signals(
     history = queries.reader_for(conn, instrument_id)[0].issuer_history(
         instrument_id, start - timedelta(days=LOOKBACK_DAYS), end, adjust="split"
     )
+    if strategy_id == "breakout_ride":  # frozen: the cooldown and near-high settings do not apply
+        rows = breakout_replay(history.bars, start, end, holding=holding)
+        return _payload(
+            BUILTIN[strategy_id], BreakoutRideParams().model_dump(), BREAKOUT_NOTES, rows, conn
+        )
     if strategy_id == "trend_ride":
         ride = TrendRideParams(cooldown=cooldown, near_high=near_high)  # type: ignore[arg-type]
         rows = ride_replay(history.bars, ride, start, end, holding=holding)

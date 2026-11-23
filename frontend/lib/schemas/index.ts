@@ -460,6 +460,8 @@ export const userSchema = z.object({
 });
 export const meSchema = z.object({ user: userSchema });
 export const loginSchema = z.union([z.object({ mfa_required: z.literal(true) }), meSchema]);
+export const telegramSchema = z.object({ enabled: z.boolean(), linked: z.boolean() });
+export const telegramLinkSchema = z.object({ url: z.string() });
 export const okSchema = z.object({ ok: z.boolean() });
 export const mfaEnrolSchema = z.object({ secret: z.string(), uri: z.string() });
 export const recoverySchema = z.object({ recovery_codes: z.array(z.string()) });
@@ -640,6 +642,7 @@ export const paperAccountSchema = z.object({
     timeframes: z.array(z.object({ key: z.string(), label: z.string(), available: z.boolean() })),
     params: z.object({ trend_sma: z.array(z.number()), entry_rsi: z.array(z.number()), near_high: z.array(z.number()), cooldown: z.array(z.number()), max_positions: z.array(z.number()) }),
     ride_params: z.object({ breakout: z.array(z.number()), near_high: z.array(z.number()), cooldown: z.array(z.number()), max_positions: z.array(z.number()) }).optional(),
+    breakout_params: z.object({ max_positions: z.array(z.number()) }).optional(), // the frozen breakout strategy has one setting: 10 or 20 slots
   }),
   account: z
     .object({
@@ -660,7 +663,7 @@ export const paperAccountSchema = z.object({
 });
 export const paperDefinitionsSchema = z.object({
   label: z.string(),
-  definitions: z.array(z.object({ experiment_id: z.number(), strategy_id: z.string(), version: z.number(), name: z.string(), state: z.enum(["awaiting_holdout", "failed_holdout", "ready"]) })),
+  definitions: z.array(z.object({ experiment_id: z.number(), strategy_id: z.string(), version: z.number(), name: z.string(), state: z.enum(["awaiting_holdout", "failed_holdout", "ready"]), hidden: z.boolean() })),
 });
 export type PaperDefinitions = z.infer<typeof paperDefinitionsSchema>;
 export const paperSummarySchema = z.object({
@@ -927,6 +930,27 @@ export const holdSignalTodaySchema = z.object({
   holding: z.array(holdItem),
 });
 export type HoldSignalToday = z.infer<typeof holdSignalTodaySchema>;
+/** The momentum x delivery signal (algo/market/momentum_signal.py): a frozen rule. Monthly, the best by rank(12-1 month return) + rank(60-session delivery %) fill 20 slots; a held stock is sold after its first close under its 100-session average. It did not replicate on the 2025-26 holdout. */
+const momentumAction = z.enum(["BUY", "HOLD", "SELL"]);
+export const momentumSignalSchema = z.object({
+  symbol: z.string(),
+  name: z.string().nullable(),
+  scored: z.boolean(),
+  latest: z.object({ day: z.string(), action: momentumAction, in_position: z.boolean(), entry_day: z.string().nullable() }).nullable(),
+  marks: z.array(z.object({ day: z.string(), action: z.enum(["BUY", "SELL"]), rank_pct: z.number().nullable() })),
+  rule: z.object({ version: z.string(), slots: z.number(), delivery_floor: z.number(), dma: z.number() }),
+});
+export type MomentumSignal = z.infer<typeof momentumSignalSchema>;
+/** The rise-odds basket (algo/market/rise_tilt.py, rule D): weekly, hold the stocks whose rise-odds rank is 95 or more and keep a held one while it stays at 80 or more. Development evidence only; it loses at double the trading cost. */
+export const riseTiltSchema = z.object({
+  symbol: z.string(),
+  name: z.string().nullable(),
+  scored: z.boolean(),
+  latest: z.object({ day: z.string(), action: momentumAction, in_position: z.boolean(), entry_day: z.string().nullable(), rank_pct: z.number().nullable() }).nullable(),
+  marks: z.array(z.object({ day: z.string(), action: z.enum(["BUY", "SELL"]), rank_pct: z.number().nullable() })),
+  rule: z.object({ version: z.string(), buy_at: z.number(), keep_at: z.number(), cadence: z.string() }),
+});
+export type RiseTilt = z.infer<typeof riseTiltSchema>;
 /** The rank signal (algo/market/rank_signal.py): a frozen rule. Each night the liquid stocks are ranked 0-100 by their expected 20-session return against the others; the best not held are bought until 20 are held, a held one is sold on its second close in a row outside the top 25%. */
 const rankAction = z.enum(["BUY", "HOLD", "WATCH", "SELL", "NONE"]);
 const rankRule = z.object({ max_positions: z.number(), keep_top: z.number(), confirm: z.number(), horizon: z.number() });
@@ -1051,6 +1075,8 @@ export const strategyConfigSchema = z.object({
   in_use: z.boolean(),
   created_at: z.string(),
   stage: z.enum(["RESEARCH", "PAPER", "LIVE"]),
+  hidden: z.boolean().optional(), // hidden: out of the chart dropdown and the paper-trading picker, still saved
+  definition: z.object({ strategy_id: z.string(), version: z.number(), sha256: z.string(), description: z.string() }).nullable().optional(), // a registered JSON strategy: its registry row
 });
 export const strategiesSchema = z.object({ label: z.string(), options: paperAccountSchema.shape.options, strategies: z.array(strategyConfigSchema) });
 export const stageHistorySchema = z.object({
@@ -1063,6 +1089,7 @@ export const stageHistorySchema = z.object({
 });
 export type StageHistory = z.infer<typeof stageHistorySchema>;
 export const strategyCreatedSchema = z.object({ config_id: z.string() });
+export const strategyRegisteredSchema = z.object({ config_id: z.string(), strategy_id: z.string(), version: z.number() });
 export type StrategyConfig = z.infer<typeof strategyConfigSchema>;
 export type Strategies = z.infer<typeof strategiesSchema>;
 
@@ -1110,12 +1137,17 @@ export type Signals = z.infer<typeof signalsSchema>;
 export type SignalDay = z.infer<typeof signalDaySchema>;
 
 // ---- live price of one stock: the feed's latest quote (decimal strings) ------------------------------------------------------
+const depthLevels = z.array(z.object({ price: z.string(), qty: z.number(), orders: z.number() }));
 export const liveSchema = z.object({
   today: z.string(), // the server's day in India
   // the candle still forming for the requested timeframe: `time` is a date (1d/1w/1mo) or UTC epoch seconds (intraday)
   candle: z.object({ time: z.union([z.number(), z.string()]), open: z.string(), high: z.string(), low: z.string(), close: z.string(), volume: z.string() }).nullable(),
   live: z.boolean(), // the feed is connected and has ticked within the last 30 seconds
   feed: z.object({ state: z.string().nullable(), last_tick_at: z.string().nullable() }),
+  // market depth from the exchange's full packets: five best bids and offers (decimal strings), only while the feed is live
+  depth: z
+    .object({ buy: depthLevels, sell: depthLevels, total_buy: z.number(), total_sell: z.number() })
+    .nullable(),
   session_date: z.string().nullable(), // the day (India) of the quote
   quote: z
     .object({ ltp: z.string(), open: z.string().nullable(), high: z.string().nullable(), low: z.string().nullable(), prev_close: z.string().nullable(), volume: z.string().nullable(), updated_at: z.string() })
@@ -1446,7 +1478,7 @@ export const intelDefinitionsSchema = z.object({
     z.object({
       strategy_id: z.string(), version: z.number(), description: z.string(), rebalance: z.string(), max_positions: z.number(), entry: z.string(), exit: z.string(),
       plain: z.object({ when: z.string(), summary: z.string(), buy: z.string(), sell: z.string(), size: z.string() }),
-      created_by: z.string(), created_at: z.string(), experiment_id: z.number().nullable(), study_name: z.string().nullable(), study: z.enum(["none", "registered", "running", "stopped", "done", "judged"]), trials_done: z.number(), verdict: z.boolean().nullable(), earlier_verdict: z.boolean().nullable(),
+      hidden: z.boolean(), created_by: z.string(), created_at: z.string(), experiment_id: z.number().nullable(), study_name: z.string().nullable(), study: z.enum(["none", "registered", "running", "stopped", "done", "judged"]), trials_done: z.number(), verdict: z.boolean().nullable(), earlier_verdict: z.boolean().nullable(),
     }),
   ),
 });
@@ -1632,3 +1664,30 @@ export const stockNotesSchema = z.object({
   notes: z.record(z.string(), z.array(z.object({ kind: z.string(), tone: z.enum(["good", "bad", "warn", "info"]), text: z.string(), rank: z.number(), detail: z.string().nullable() }))),
 });
 export type StockNote = z.infer<typeof stockNotesSchema>["notes"][string][number];
+
+const nstrS = z.string().nullable();
+const curveSchema = z.object({
+  total_return_pct: nstrS, cagr_pct: nstrS, sharpe: nstrS, max_drawdown_pct: nstrS, calmar: nstrS,
+  longest_underwater_sessions: z.number(), recovered: z.boolean(), exposure_pct: nstrS, trades_per_year: nstrS, cost_pct_of_capital: nstrS,
+});
+export const tradeSummarySchema = z.object({
+  label: z.string(),
+  qty: z.number(),
+  buys: z.number(), sells: z.number(), closed: z.number(), open: z.number(), pending_entry: z.number(), unpriced: z.number(),
+  wins: z.number(), losses: z.number(),
+  gross: z.string(), cost: nstrS, net: nstrS, // cost and net are null when any trade has no cost schedule
+  trades: z.array(z.object({
+    status: z.enum(["closed", "open", "pending_entry", "pending_exit"]),
+    entry_day: nstrS, entry_price: nstrS, exit_day: nstrS, exit_price: nstrS, mark_day: nstrS,
+    gross: nstrS, cost: nstrS, net: nstrS, return_pct: nstrS,
+    buy_day: nstrS, sell_day: nstrS, // the days the strategy called the BUY and the SELL (fills are the next sessions)
+  })),
+  // the strategy as a daily curve on this stock beside buy-and-hold; null when the range has under 2 sessions
+  performance: z.object({
+    capital: z.string(), sessions: z.number(), costs_included: z.boolean(),
+    strategy: curveSchema, buy_hold: curveSchema,
+    by_year: z.array(z.object({ year: z.number(), trades: z.number(), net: z.string(), return_pct: z.string(), buy_hold_return_pct: z.string() })),
+    by_regime: z.array(z.object({ regime: z.string(), sessions: z.number(), days_held: z.number(), net: z.string(), buy_hold_net: z.string() })),
+  }).nullable(),
+});
+export type TradeSummary = z.infer<typeof tradeSummarySchema>;

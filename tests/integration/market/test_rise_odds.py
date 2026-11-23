@@ -32,18 +32,93 @@ def seed(conn, first: date, n_days: int, n_stocks: int = 24, seed_: int = 3, thi
             c = float(close[i, j])
             vol = 50 if j >= n_stocks - thin else 2_000_000
             rows.append((iid, d, c, c * 1.01, c * 0.99, c, vol, vol * (0.4 + 0.3 * rng.random())))
-    with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, delivery_qty, source, dataset_version, ingested_at)"
-            " VALUES (%s, %s::date + time '03:45', %s, %s, %s, %s, %s, 'EQ', %s, 'nse', 1, now())",
-            [
-                (i, d, c, h, lo, c, v, dq)
-                for i, d, c, h, lo, c, v, dq in [
-                    (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in rows
-                ]
-            ],
-        )
+    with (
+        conn.cursor() as cur
+    ):  # every bar in both sources, as in production: Kite prices (no delivery), NSE bars carry the delivery
+        for source in ("nse", "kite"):
+            cur.executemany(
+                "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, delivery_qty, source, dataset_version, ingested_at)"
+                f" VALUES (%s, %s::date + time '03:45', %s, %s, %s, %s, %s, 'EQ', %s, '{source}', 1, now())",
+                [
+                    (i, d, c, h, lo, c, v, dq if source == "nse" else None)
+                    for i, d, c, h, lo, c, v, dq in rows
+                ],
+            )
     return ids, days
+
+
+def _kite_bar(conn, iid: int, day: date, close: float, volume: float = 1000.0) -> None:
+    conn.execute(
+        "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, delivery_qty, source, dataset_version, ingested_at)"
+        " VALUES (%s, %s::date + time '03:45', %s, %s, %s, %s, %s, 'EQ', NULL, 'kite', 1, now())",
+        (iid, day, close, close, close, close, volume),
+    )
+
+
+def test_the_panel_holds_the_kite_adjusted_prices_with_the_delivery_rescaled_to_the_kite_volume(
+    conn,
+):
+    migrate(conn)
+    repo = InstrumentRepo(conn)
+    iid = repo.add_instrument(repo.add_exchange("XNSE", "IN", "Asia/Kolkata", "INR", "NSE"), "ABC")
+    d = date(2026, 10, 5)
+    conn.execute(  # NSE raw: a 1:2 split not adjusted (close 100, volume 1000, delivery 400); Kite adjusted: close 50, volume 2000
+        "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, delivery_qty, source, dataset_version, ingested_at)"
+        " VALUES (%s, %s::date + time '03:45', 100, 100, 100, 100, 1000, 'EQ', 400, 'nse', 1, now())",
+        (iid, d),
+    )
+    _kite_bar(conn, iid, d, 50.0, 2000.0)
+    p = ro.load_panel(conn, d, d)
+    assert float(p.close.iloc[0, 0]) == 50.0 and float(p.volume.iloc[0, 0]) == 2000.0
+    assert float(p.delivery.iloc[0, 0]) == pytest.approx(
+        800.0
+    )  # 400 delivered of 1000 = 40%, of Kite's 2000 = 800
+    assert float(p.high.iloc[0, 0]) == 50.0 and float(p.low.iloc[0, 0]) == 50.0
+
+
+def test_the_history_before_an_unexplained_one_day_jump_is_dropped_and_a_stock_kite_does_not_carry_is_absent(
+    conn,
+):
+    migrate(conn)
+    repo = InstrumentRepo(conn)
+    x = repo.add_exchange("XNSE", "IN", "Asia/Kolkata", "INR", "NSE")
+    jumpy, only_nse = repo.add_instrument(x, "JMP"), repo.add_instrument(x, "ONL")
+    days = list(pd.bdate_range("2026-10-05", periods=6).date)
+    closes = [
+        0.15,
+        0.15,
+        0.15,
+        620.0,
+        621.0,
+        622.0,
+    ]  # Kite's wrong adjustment of a scheme of arrangement: a 4000x jump
+    for iid in (jumpy, only_nse):
+        for d in days:
+            conn.execute(
+                "INSERT INTO bar_1d (instrument_id, ts, open, high, low, close, volume, series, delivery_qty, source, dataset_version, ingested_at)"
+                " VALUES (%s, %s::date + time '03:45', 1, 1, 1, 1, 1000, 'EQ', 400, 'nse', 1, now())",
+                (iid, d),
+            )
+    for d, c in zip(days, closes, strict=True):
+        _kite_bar(conn, jumpy, d, c)
+    p = ro.load_panel(conn, days[0], days[-1])
+    assert (
+        list(p.close.columns) == [jumpy] and list(p.close.index) == days[3:]
+    )  # the three bars before the jump are gone; ONL has no Kite bars
+
+
+def test_the_newest_day_is_the_newest_that_both_the_kite_prices_and_the_nse_delivery_have(conn):
+    migrate(conn)
+    ids, days = seed(conn, date(2026, 10, 1), 10)
+    assert ro._latest_bar_day(conn) == days[-1]
+    _kite_bar(
+        conn, ids[0], days[-1] + timedelta(days=3), 100.0
+    )  # Kite is a day ahead of the bhavcopy: its delivery is not in yet
+    assert ro._latest_bar_day(conn) == days[-1]
+    conn.execute(
+        "DELETE FROM bar_1d WHERE source='kite' AND ts >= %s::date", (days[-1],)
+    )  # Kite is a day behind
+    assert ro._latest_bar_day(conn) == days[-2]
 
 
 def test_a_stored_model_is_read_back_only_while_its_hash_and_features_match(conn):

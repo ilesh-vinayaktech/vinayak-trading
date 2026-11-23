@@ -30,7 +30,8 @@ from algo.data.readiness import Needs, assess
 from algo.data.store.instruments import InstrumentRepo, NotFoundError
 from algo.data.universe import Interval
 from algo.live.market_calendar import windows_for
-from algo.paper import book
+from algo.market import rise_tilt
+from algo.paper import book, configs
 from algo.paper import risk as paper_risk
 from algo.paper.universe import FOREVER, UniverseError, current_universe
 from algo.research import fundamentals_book, score_book
@@ -158,18 +159,20 @@ def run_day(
             {"reason": f"paused: {acct['attention']}"},
             [],
         )
-    mode = paper_risk.load_switch(conn).mode(acct["strategy_id"])
-    if mode.blocks_new:
-        return _record(
-            conn,
-            user_id,
-            day,
-            now,
-            ident,
-            "SKIPPED",
-            {"reason": f"the kill switch is {mode.value}"},
-            [],
-        )
+    switch = paper_risk.load_switch(conn)
+    kinds = {v["strategy_id"] for v in configs.selected(conn, user_id)} or {acct["strategy_id"]}
+    for kind in sorted(kinds):  # a strategy that is switched off holds the whole account's run back
+        if switch.mode(kind).blocks_new:
+            return _record(
+                conn,
+                user_id,
+                day,
+                now,
+                ident,
+                "SKIPPED",
+                {"reason": f"the kill switch is {switch.mode(kind).value}"},
+                [],
+            )
     ready = assess(
         conn, Needs(day)
     )  # the strategy is never called on data that cannot support a decision
@@ -241,20 +244,35 @@ def _step(repo: InstrumentRepo, iid: int, day: date) -> Decimal:
         return Decimal(1)
 
 
-def _decide(
+@dataclass
+class _Built:
+    cls: Any
+    strategy: Any
+    members: Any
+    universe: dict[str, Any]
+    ids: set[
+        int
+    ]  # the instruments its context may see: its own universe and what the account holds
+
+
+def _build(
     conn: psycopg.Connection,
     user_id: UUID,
     acct: dict[str, Any],
     day: date,
-    now: datetime,
     lake_root: Path,
-    sandbox: SandboxConfig | None = None,
-) -> Outcome:
+    reader: BarReader,
+    held: dict[int, Decimal],
+    loaded: dict[int, Any],
+    signal: dict[int, Any],
+) -> _Built:
+    """The universe and the strategy object of one account-shaped strategy (the account's own, or one of several it runs
+    together). The bars it needs go into `loaded` and `signal`, which several strategies share."""
     strategy_cls, params_cls = STRATEGIES[acct["strategy_id"]]
     screen, definition = acct["screen"], acct["definition"]
     if (
-        definition is not None
-    ):  # the study's own universe: market-cap classes as AMFI's list in force put each stock on this day
+        definition is not None and definition.get("universe") is not None
+    ):  # (a JSON strategy saved by its owner names no segments: it takes the account's index below) the study's own universe: market-cap classes as AMFI's list in force put each stock on this day
         members, coverage = segment_universe(
             conn, UniverseSpec.model_validate(definition["universe"]), day, day
         )
@@ -270,13 +288,12 @@ def _decide(
             "segments": screen["segments"],
             "coverage": coverage,
         }
-    reader = BarReader.for_env(conn)
-    held = book.load(conn, user_id).quantities()
-    loaded, signal = {}, {}
-    for iid in sorted(set(members.ever()) | set(held)):
-        ld = reader.load(iid)
-        if ld.rows:
-            loaded[iid], signal[iid] = ld, reader.issuer_load(iid)
+    ids = set(members.ever()) | set(held)
+    for iid in sorted(ids):
+        if iid not in loaded:
+            ld = reader.load(iid)
+            if ld.rows:
+                loaded[iid], signal[iid] = ld, reader.issuer_load(iid)
     cap = acct["max_instruments"]
     if (
         cap is not None and len(members.ever()) > cap
@@ -298,6 +315,12 @@ def _decide(
             strategy.inner.cadence.due(
                 last[0]
             )  # a new object each day: tell it the last day it decided, so a weekly or monthly rebalance happens once a period
+    elif (
+        acct["strategy_id"] == "rise_tilt"
+    ):  # the rise-odds basket decides from the ranks the nightly rise-odds job stored for the day
+        strategy = strategy_cls(
+            params_cls(**acct["params"]), members, rise_tilt.load_points(conn, day)
+        )
     elif screen is None:
         strategy = strategy_cls(params_cls(**acct["params"]), members)
     else:
@@ -315,7 +338,79 @@ def _decide(
         strategy = ScreenerStrategy(
             ScreenerParams(**acct["params"]), members, spec, filings, points
         )
-    ident = (strategy.id, strategy.version, strategy.params_hash)
+    return _Built(strategy_cls, strategy, members, universe, ids)
+
+
+def _run(
+    b: _Built, acct: dict[str, Any], ctx: Context, sandbox: SandboxConfig | None
+) -> tuple[dict[int, Decimal] | None, dict[str, Any]]:
+    """The strategy's targets (None: it keeps what it has) and its audit for the day."""
+    if (
+        sandbox is None
+        or acct["screen"] is not None
+        or acct["definition"] is not None
+        or acct["strategy_id"] == "rise_tilt"
+    ):  # a screener's, a definition's or the rise-odds basket's arguments cannot cross the boundary yet
+        return b.strategy.on_schedule(ctx), (b.strategy.audit[-1] if b.strategy.audit else {})
+    worker = SandboxedStrategy(
+        f"{b.cls.__module__}:{b.cls.__name__}",
+        b.strategy.params.model_dump(),
+        args=[{"$call": "algo.sandbox.adapters:membership", "arg": membership_spec(b.members)}],
+        import_roots=sandbox.import_roots,
+        read_roots=sandbox.read_roots,
+        limits=sandbox.limits,
+    )
+    try:
+        return worker.call("on_schedule", ctx), worker.audit()
+    finally:
+        worker.stop()
+
+
+def tally(
+    runs: list[tuple[str, set[int], dict[int, Decimal] | None]], held: dict[int, Decimal]
+) -> tuple[dict[int, list[tuple[str, Decimal]]], dict[int, list[str]], dict[int, int]]:
+    """Several strategies' answers for one day, as votes. runs: (name, the stocks it covers, its targets or None when it keeps what it has).
+    Returns the buyers of each stock not held (with the weight each wants), the sellers of each held stock (a held stock a strategy
+    covers but does not target), and how many strategies cover each held stock. A strategy that keeps its targets votes for nothing."""
+    buys: dict[int, list[tuple[str, Decimal]]] = {}
+    sells: dict[int, list[str]] = {}
+    cover: dict[int, int] = {}
+    for name, ever, targets in runs:
+        for iid in held:
+            cover[iid] = cover.get(iid, 0) + (iid in ever)
+        if targets is None:
+            continue
+        for iid, w in sorted(targets.items()):
+            if w > 0 and held.get(iid, Decimal(0)) == 0:
+                buys.setdefault(iid, []).append((name, w))
+        for iid, q in held.items():
+            if q > 0 and iid in ever and targets.get(iid, Decimal(0)) == 0:
+                sells.setdefault(iid, []).append(name)
+    return buys, sells, cover
+
+
+def _decide(
+    conn: psycopg.Connection,
+    user_id: UUID,
+    acct: dict[str, Any],
+    day: date,
+    now: datetime,
+    lake_root: Path,
+    sandbox: SandboxConfig | None = None,
+) -> Outcome:
+    many = configs.selected(
+        conn, user_id
+    )  # two or more strategies run together: each one's answer is a vote
+    reader = BarReader.for_env(conn)
+    held = book.load(conn, user_id).quantities()
+    loaded: dict[int, Any] = {}
+    signal: dict[int, Any] = {}
+    shapes = many or [acct]
+    builds = [
+        _build(conn, user_id, a, day, lake_root, reader, held, loaded, signal) for a in shapes
+    ]
+    first = builds[0].strategy
+    ident = ("multi", "-", "-") if many else (first.id, first.version, first.params_hash)
     book.apply_actions(
         conn, user_id, {i: loaded[i].recs for i in held if i in loaded}, through=day, now=now
     )
@@ -337,31 +432,21 @@ def _decide(
     )
 
     clock = SimClock(datetime.combine(day, SESSION_OPEN_UTC, UTC) + reader.visible_after)
-    ctx = Context(
-        clock,
-        DataAccess(signal, clock, strategy.requirements().adjust),
-        PortfolioView.of(ledger.cash, held, equity),
-        "research",
-    )
-    if (
-        sandbox is None or screen is not None or definition is not None
-    ):  # a screener's or a definition's arguments cannot cross the boundary yet
-        targets = strategy.on_schedule(ctx)
-        audit = strategy.audit[-1] if strategy.audit else {}
-    else:
-        worker = SandboxedStrategy(
-            f"{strategy_cls.__module__}:{strategy_cls.__name__}",
-            strategy.params.model_dump(),
-            args=[{"$call": "algo.sandbox.adapters:membership", "arg": membership_spec(members)}],
-            import_roots=sandbox.import_roots,
-            read_roots=sandbox.read_roots,
-            limits=sandbox.limits,
+    answers = []
+    for a, b in zip(shapes, builds, strict=True):
+        ctx = Context(
+            clock,
+            DataAccess(
+                {i: signal[i] for i in b.ids if i in signal},
+                clock,
+                b.strategy.requirements().adjust,
+            ),
+            PortfolioView.of(ledger.cash, held, equity),
+            "research",
         )
-        try:
-            targets = worker.call("on_schedule", ctx)
-            audit = worker.audit()
-        finally:
-            worker.stop()
+        answers.append(_run(b, a, ctx, sandbox))
+    targets, audit = answers[0]
+    universe = builds[0].universe
     # the per-trade loss limit: a held position that has moved against its cost by the account's limit is sold whatever the strategy says (the owner still approves the order)
     positions = [
         OpenPosition(iid, int(q), ledger.cost_basis(iid) / q, close_on[iid])
@@ -372,11 +457,26 @@ def _decide(
         s.instrument_id: s for s in trade_stops(positions, paper_risk.get_limits(conn, user_id))
     }
     cooling = recently_stopped(conn, user_id, day)
+    buy_votes: dict[int, list[tuple[str, Decimal]]] = {}
+    sell_votes: dict[int, list[str]] = {}
+    cover: dict[int, int] = {}
+    if many:
+        names = [a["name"] for a in many]
+        buy_votes, sell_votes, cover = tally(
+            [(n, set(b.members.ever()), t) for n, b, (t, _) in zip(names, builds, answers, strict=True)],
+            held,
+        )  # fmt: skip
+        universe = {"strategies": names}
+        audit = {
+            "buy_votes": {str(i): [n for n, _ in v] for i, v in buy_votes.items()},
+            "sell_votes": {str(i): v for i, v in sell_votes.items()},
+        }
     base = {
         "universe": universe, "audit": audit, "equity": equity, "cash": ledger.cash,
         "stops": [{"instrument_id": i, "loss": str(s.loss), "detail": s.detail} for i, s in sorted(stops.items())],
     }  # fmt: skip
-    if targets is None and not stops:
+    quiet = not (buy_votes or sell_votes) if many else targets is None
+    if quiet and not stops:
         return _record(
             conn,
             user_id,
@@ -393,45 +493,86 @@ def _decide(
     entry_reason = audit.get("entry_reason", "entry: oversold in an uptrend")
     sells: list[Proposal] = []
     buys: list[Proposal] = []
-    # a strategy that keeps its targets only has the stopped holdings to act on
-    considered = sorted(stops) if targets is None else sorted(set(targets) | set(held))
-    for iid in considered:
-        px = close_on.get(iid)
-        if px is None:
-            continue  # no bar for the decision day: it can be neither sized nor traded
-        wanted = (
-            Decimal(0) if iid in stops else (targets or {}).get(iid, Decimal(0))
-        )  # a stopped name goes to zero and is not bought again today
-        if iid in cooling and held.get(iid, Decimal(0)) == 0:
-            wanted = Decimal(0)  # nor during the cooldown that follows
-        delta = snap_down(wanted * equity / px, _step(repo, iid, day)) - held.get(iid, Decimal(0))
-        if delta < 0:
-            sells.append(
-                (
-                    "SELL",
-                    iid,
-                    min(-delta, held[iid]),
-                    px,
-                    f"stop loss: {stops[iid].detail}"
-                    if iid in stops
-                    else f"exit: {exits[iid]}"
-                    if iid in exits
-                    else "reduce to the target weight",
-                )
+    if many:  # every held stock any strategy wants out of is proposed for sale whole, and every stock any strategy wants is proposed for purchase, the most-wanted first: the owner approves what to do
+        for iid in sorted(
+            set(sell_votes) | set(stops), key=lambda i: (-len(sell_votes.get(i, [])), i)
+        ):
+            px = close_on.get(iid)
+            if px is None or held.get(iid, Decimal(0)) <= 0:
+                continue
+            why = (
+                f"stop loss: {stops[iid].detail}"
+                if iid in stops
+                else f"{len(sell_votes[iid])} of {cover[iid]} strategies say sell: {', '.join(sell_votes[iid])}"
             )
-        elif delta > 0:
-            buys.append(
-                (
-                    "BUY",
-                    iid,
-                    delta,
-                    px,
-                    entry_reason if iid in entries else "increase to the target weight",
+            sells.append(("SELL", iid, held[iid], px, why))
+        for iid in sorted(buy_votes, key=lambda i: (-len(buy_votes[i]), i)):
+            px = close_on.get(iid)
+            if px is None or iid in cooling or iid in stops:
+                continue
+            votes = buy_votes[iid]
+            weight = sum((w for _, w in votes), Decimal(0)) / len(
+                votes
+            )  # the weight the buyers want, on average
+            qty = snap_down(weight * equity / px, _step(repo, iid, day))
+            if qty > 0:
+                buys.append(
+                    (
+                        "BUY",
+                        iid,
+                        qty,
+                        px,
+                        f"{len(votes)} of {len(many)} strategies say buy: {', '.join(n for n, _ in votes)}",
+                    )
                 )
+    else:
+        # a strategy that keeps its targets only has the stopped holdings to act on
+        considered = sorted(stops) if targets is None else sorted(set(targets) | set(held))
+        for iid in considered:
+            px = close_on.get(iid)
+            if px is None:
+                continue  # no bar for the decision day: it can be neither sized nor traded
+            wanted = (
+                Decimal(0) if iid in stops else (targets or {}).get(iid, Decimal(0))
+            )  # a stopped name goes to zero and is not bought again today
+            if iid in cooling and held.get(iid, Decimal(0)) == 0:
+                wanted = Decimal(0)  # nor during the cooldown that follows
+            delta = snap_down(wanted * equity / px, _step(repo, iid, day)) - held.get(
+                iid, Decimal(0)
             )
+            if delta < 0:
+                sells.append(
+                    (
+                        "SELL",
+                        iid,
+                        min(-delta, held[iid]),
+                        px,
+                        f"stop loss: {stops[iid].detail}"
+                        if iid in stops
+                        else f"exit: {exits[iid]}"
+                        if iid in exits
+                        else "reduce to the target weight",
+                    )
+                )
+            elif delta > 0:
+                buys.append(
+                    (
+                        "BUY",
+                        iid,
+                        delta,
+                        px,
+                        entry_reason if iid in entries else "increase to the target weight",
+                    )
+                )
     available = ledger.cash + sum((q * px for _, _, q, px, _ in sells), Decimal(0)) * SELL_PROCEEDS
     proposals, skipped_for_cash = list(sells), []
-    for side, iid, qty, px, reason in buys:  # in instrument order: deterministic
+    for (
+        side,
+        iid,
+        qty,
+        px,
+        reason,
+    ) in buys:  # in instrument order (most votes first when several strategies run): deterministic
         qty = min(qty, snap_down(available / (px * BUY_BUFFER), _step(repo, iid, day)))
         if qty <= 0:
             skipped_for_cash.append(iid)

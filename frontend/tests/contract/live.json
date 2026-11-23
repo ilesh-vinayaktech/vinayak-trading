@@ -7,6 +7,34 @@
   "time": "2026-11-11",
   "volume": "1000"
  },
+ "depth": {
+  "buy": [
+   {
+    "orders": 3,
+    "price": "2899.95",
+    "qty": 120
+   },
+   {
+    "orders": 2,
+    "price": "2899.9",
+    "qty": 80
+   }
+  ],
+  "sell": [
+   {
+    "orders": 4,
+    "price": "2900.05",
+    "qty": 90
+   },
+   {
+    "orders": 1,
+    "price": "2900.1",
+    "qty": 60
+   }
+  ],
+  "total_buy": 5000,
+  "total_sell": 4200
+ },
  "feed": {
   "last_tick_at": "2026-11-11T10:00:00+00:00",
   "state": "CONNECTED"

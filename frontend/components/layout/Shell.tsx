@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/Alert";
+import { SymbolSearch } from "@/components/charts/SymbolSearch";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth";
@@ -218,6 +219,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Open menu" onClick={() => setDrawer(true)} className="rounded-lg p-1.5 text-ink-soft hover:bg-slate-100 md:hidden"><Icon name="menu" size={20} /></button>
             <span className="md:hidden"><Brand /></span>
+            <SymbolSearch current="Search symbol" onPick={(i) => router.push(`/data/instruments?id=${i.id}`)} />
           </div>
           <div className="flex items-center gap-4">
             <ApiLight />

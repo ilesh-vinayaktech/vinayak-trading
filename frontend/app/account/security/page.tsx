@@ -226,6 +226,30 @@ function SessionsCard() {
   );
 }
 
+function TelegramCard() {
+  const qc = useQueryClient();
+  const st = useQuery({ queryKey: ["telegram"], queryFn: api.telegram, refetchInterval: 3000 }); // picks up the link as soon as Start is tapped
+  const connect = useMutation({ mutationFn: api.telegramLink, onSuccess: (r) => window.open(r.url, "_blank", "noopener") });
+  const off = useMutation({ mutationFn: api.telegramUnlink, onSuccess: () => void qc.invalidateQueries({ queryKey: ["telegram"] }) });
+  if (!st.data?.enabled) return null; // the server has no bot configured
+  return (
+    <SettingsSection title="Telegram alerts" description="Get your own order proposals, fills and failures in Telegram. Only you, from your linked chat, can see them.">
+      {connect.isError ? <Alert tone="error">{message(connect.error)}</Alert> : null}
+      {st.data.linked ? (
+        <div className="flex items-center gap-3">
+          <Badge tone="good">Connected</Badge>
+          <button type="button" className={buttonClass("secondary")} disabled={off.isPending} onClick={() => off.mutate()}>Disconnect</button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <button type="button" className={buttonClass("primary")} disabled={connect.isPending} onClick={() => connect.mutate()}>Connect Telegram</button>
+          <p className="text-xs text-ink-soft">Opens Telegram. Tap Start there; this page updates by itself. The link works once, for 10 minutes.</p>
+        </div>
+      )}
+    </SettingsSection>
+  );
+}
+
 export default function SecurityPage() {
   const { user } = useAuth();
   const mustChange = Boolean(user?.must_change_password);
@@ -245,6 +269,7 @@ export default function SecurityPage() {
           {mustChange ? <PasswordCard /> : null}
           <TwoFactorCard />
           {mustChange ? null : restricted ? <OptionalPassword /> : <PasswordCard />}
+          {restricted ? null : <TelegramCard />}
           {restricted ? null : <SessionsCard />}
         </div>
       </Panel>

@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any
 
 from algo.data import ratios as ratio_engine
-from algo.features import _shared, fundamental, momentum, price, technical
+from algo.features import _shared, fundamental, momentum, price, technical, trend
 from algo.features._shared import Result, SessionBar
 
 VERSION = "1"
@@ -159,6 +159,17 @@ def _build() -> dict[str, FeatureDef]:
             price.dist_sma(n),
             "close[t] / mean(close[t-n+1..t]) - 1",
         )
+    out["dist_sma_50_200d"] = _def(
+        "dist_sma_50_200d",
+        "sma_gap",
+        {"fast": 50, "slow": 200},
+        200,
+        "fraction",
+        ["close"],
+        trend.sma_gap(50, 200),
+        "mean(close[t-49..t]) / mean(close[t-199..t]) - 1 (above 0: the 50-day average is above the 200-day average, a golden cross)",
+        module=trend,
+    )
     out["ret_252_21d"] = _def(
         "ret_252_21d",
         "ret_skip",

@@ -21,7 +21,7 @@ const calls: { method: string; path: string; body: unknown }[] = [];
 const DEF = (id: string, study: string) => ({
   strategy_id: id, version: 1, description: "d", rebalance: "MONTHLY", max_positions: 20, entry: "e", exit: "x",
   plain: { when: "w", summary: `${id} summary`, buy: "b", sell: "s", size: "z" }, created_by: "me", created_at: "2026-11-17T00:00:00Z",
-  experiment_id: null, study_name: null, study, trials_done: 0, verdict: null, earlier_verdict: null,
+  experiment_id: null, study_name: null, study, trials_done: 0, verdict: null, earlier_verdict: null, hidden: false,
 });
 const OPTIONS = { strategies: [], segments: [], timeframes: [], brokers: [], benchmarks: [], frozen_through: null, survivorship_safe_from: "2016-01-01", segment_lists_from: "2016-01-01", max_trials: 300, holdout_share: [0.2], thresholds: {}, families: [{ family_id: 1, name: "First family", hypothesis: "h", studies: 19, trials: 200 }, { family_id: 5, name: "Momentum ideas", hypothesis: "h", studies: 0, trials: 0 }] };
 function backend(outer_visible: boolean, dirty = false, perms = ["research:read", "holdout:read", "strategy:own"]) {

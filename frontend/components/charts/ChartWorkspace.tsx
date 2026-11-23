@@ -44,7 +44,7 @@ export function presetStart(last: string, first: string | null, months: number):
 }
 
 /** The strategy dropdown in the toolbar: choose a saved strategy and its buy/sell decisions are drawn on the chart. */
-export type StrategyPick = { options: { id: string; name: string }[]; value: string; onChange: (id: string) => void; status: string | null };
+export type StrategyPick = { options: { id: string; name: string }[]; value: string; onChange: (id: string) => void; status: string | null; onRefresh?: () => void; stale?: boolean };
 const NO_STRATEGY: StrategyPick = { options: [], value: "", onChange: () => {}, status: null };
 
 /** The benchmark dropdown: choose an index and its levels are drawn over the chart for comparison. */
@@ -208,6 +208,19 @@ export function ChartWorkspace({ picked, onPick, instrument, adjust, timeframe, 
           <option key={o.id} value={o.id}>{o.name}</option>
         ))}
       </select>
+      {strategy.onRefresh && !isIntraday(timeframe) ? (
+        <button
+          type="button"
+          onClick={strategy.onRefresh}
+          disabled={strategy.value === ""}
+          aria-label="Recalculate strategy"
+          title={strategy.value === "" ? "Choose a strategy first" : strategy.stale ? "The chart's period changed since the strategy was calculated: click to recalculate for this period" : "Recalculate the strategy for the chart's current period"}
+          className={`relative w-8 px-0 ${tbBtn(strategy.stale)}`}
+        >
+          <span aria-hidden="true" className="text-[18px] leading-none">↻</span>
+          {strategy.stale ? <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-amber-500" data-testid="strategy-stale" /> : null}
+        </button>
+      ) : null}
       {strategy.status ? <span className="px-1 text-[12px] text-slate-600" role="status" data-testid="strategy-status">{strategy.status}</span> : null}
       <Sep />
       <label className="sr-only" htmlFor="benchmark">

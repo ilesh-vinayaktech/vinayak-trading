@@ -18,14 +18,35 @@ from algo.backtest.costs import schedule_store
 from algo.backtest.costs.calculator import compute_charges
 from algo.backtest.costs.slippage import SlippageModel, slippage_bps
 
-BARS = (
-    "(SELECT k.instrument_id, k.ts, k.open, k.high, k.low, k.close, k.volume, 'EQ'::text AS series,"
+_KITE = (
+    "SELECT k.instrument_id, k.ts, k.open, k.high, k.low, k.close, k.volume, 'EQ'::text AS series,"
     " n.delivery_qty * k.volume / NULLIF(n.volume, 0) AS delivery_qty, 'kite'::text AS source, k.dataset_version"
     " FROM bar_1d k LEFT JOIN bar_1d n ON n.instrument_id = k.instrument_id AND n.ts = k.ts AND n.source = 'nse' AND n.series = 'EQ'"
     " LEFT JOIN (SELECT instrument_id, max(ts) AS jts FROM (SELECT instrument_id, ts, close / NULLIF(lag(close) OVER (PARTITION BY instrument_id ORDER BY ts), 0) AS r FROM bar_1d WHERE source = 'kite') t"
     " WHERE r > 4 OR r < 0.25 GROUP BY instrument_id) lj ON lj.instrument_id = k.instrument_id"
     " WHERE k.source = 'kite' AND (lj.jts IS NULL OR k.ts >= lj.jts)"
-    " AND k.instrument_id IN (SELECT DISTINCT instrument_id FROM bar_1d WHERE source = 'nse' AND series = 'EQ')) bars_kite"
+    " AND k.instrument_id IN (SELECT DISTINCT instrument_id FROM bar_1d WHERE source = 'nse' AND series = 'EQ')"
+)
+# Stocks Kite never carried (delisted, merged, failed): the NSE bhavcopy EQ series, adjusted for splits/bonuses/rights with NSE's own prev_close
+# (a consecutive-session gap of more than 10% between prev_close and the last close is a corporate action; older prices are multiplied by that ratio),
+# then, after the last trade, a flat zero-volume bar at the last close on every later Kite session so a position can still be sold (at that last price) and never drops out.
+_DELISTED = (
+    "nse_only AS (SELECT instrument_id, ts, open, high, low, close, volume, prev_close, delivery_qty, dataset_version,"
+    " lag(close) OVER w AS pc, ts - lag(ts) OVER w AS gap FROM bar_1d WHERE source = 'nse' AND series = 'EQ'"
+    " AND instrument_id NOT IN (SELECT DISTINCT instrument_id FROM bar_1d WHERE source = 'kite') WINDOW w AS (PARTITION BY instrument_id ORDER BY ts)),"
+    " fac AS (SELECT *, CASE WHEN gap <= interval '5 days' AND prev_close > 0 AND pc > 0 AND abs(ln(prev_close / pc)) > 0.1 THEN prev_close / pc ELSE 1 END AS f FROM nse_only),"
+    " adj AS (SELECT instrument_id, ts, open, high, low, close, volume, delivery_qty, dataset_version,"
+    " exp(coalesce(sum(ln(f)) OVER (PARTITION BY instrument_id ORDER BY ts DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)) AS a FROM fac),"
+    " lastbar AS (SELECT DISTINCT ON (instrument_id) instrument_id, ts AS lts, close * a AS lc, dataset_version FROM adj ORDER BY instrument_id, ts DESC),"
+    " days AS (SELECT DISTINCT ts FROM bar_1d WHERE source = 'kite')"
+)
+BARS = (
+    "(WITH "
+    + _DELISTED
+    + " "
+    + _KITE
+    + " UNION ALL SELECT instrument_id, ts, open * a, high * a, low * a, close * a, volume / a, 'EQ'::text, delivery_qty / a, 'kite'::text, dataset_version FROM adj"
+    + " UNION ALL SELECT l.instrument_id, d.ts, l.lc, l.lc, l.lc, l.lc, 0, 'EQ'::text, NULL, 'kite'::text, l.dataset_version FROM lastbar l JOIN days d ON d.ts > l.lts) bars_kite"
 )
 
 ORDER_VALUE = Decimal(os.environ.get("STUDY_ORDER_VALUE", "20000"))

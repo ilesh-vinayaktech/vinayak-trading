@@ -42,6 +42,7 @@ DEFAULT_EXPECTED = {
     "feed": Expectation("feed", timedelta(seconds=120), session_only=True),
     "study_worker": Expectation("study_worker", timedelta(seconds=300), session_only=False),
     "live": Expectation("live", timedelta(seconds=120), session_only=True),
+    "telegram_bot": Expectation("telegram_bot", timedelta(seconds=180), session_only=False),
 }
 
 _FEED_STATE = {

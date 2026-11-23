@@ -1,0 +1,99 @@
+{
+ "buys": 2,
+ "closed": 1,
+ "cost": null,
+ "gross": "-6973.87",
+ "label": "UNVALIDATED",
+ "losses": 0,
+ "net": null,
+ "open": 1,
+ "pending_entry": 0,
+ "performance": {
+  "buy_hold": {
+   "cagr_pct": null,
+   "calmar": null,
+   "cost_pct_of_capital": null,
+   "exposure_pct": "100.00",
+   "longest_underwater_sessions": 19,
+   "max_drawdown_pct": "-31.85",
+   "recovered": false,
+   "sharpe": "-1.86",
+   "total_return_pct": "-16.79",
+   "trades_per_year": null
+  },
+  "by_regime": [
+   {
+    "buy_hold_net": "-4554.54",
+    "days_held": 49,
+    "net": "-6972.89",
+    "regime": "UNKNOWN",
+    "sessions": 70
+   }
+  ],
+  "by_year": [
+   {
+    "buy_hold_return_pct": "4.07",
+    "net": "0.00",
+    "return_pct": "0.00",
+    "trades": 0,
+    "year": 2025
+   },
+   {
+    "buy_hold_return_pct": "-20.86",
+    "net": "-6972.89",
+    "return_pct": "-25.70",
+    "trades": 2,
+    "year": 2026
+   }
+  ],
+  "capital": "27128.65",
+  "costs_included": false,
+  "sessions": 70,
+  "strategy": {
+   "cagr_pct": null,
+   "calmar": null,
+   "cost_pct_of_capital": null,
+   "exposure_pct": "70.00",
+   "longest_underwater_sessions": 19,
+   "max_drawdown_pct": "-34.35",
+   "recovered": false,
+   "sharpe": "-2.90",
+   "total_return_pct": "-25.70",
+   "trades_per_year": null
+  }
+ },
+ "qty": 100,
+ "sells": 1,
+ "trades": [
+  {
+   "buy_day": "2025-12-31",
+   "cost": null,
+   "entry_day": "2026-01-01",
+   "entry_price": "283.46",
+   "exit_day": "2026-01-15",
+   "exit_price": "295.01",
+   "gross": "1154.49",
+   "mark_day": null,
+   "net": null,
+   "return_pct": null,
+   "sell_day": "2026-01-14",
+   "status": "closed"
+  },
+  {
+   "buy_day": "2026-01-28",
+   "cost": null,
+   "entry_day": "2026-01-29",
+   "entry_price": "307.02",
+   "exit_day": null,
+   "exit_price": "225.74",
+   "gross": "-8128.36",
+   "mark_day": "2026-03-24",
+   "net": null,
+   "return_pct": null,
+   "sell_day": null,
+   "status": "open"
+  }
+ ],
+ "unpriced": 2,
+ "wins": 0
+}

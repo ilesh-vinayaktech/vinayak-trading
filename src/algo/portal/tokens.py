@@ -15,7 +15,7 @@ from algo.portal.sessions import digest
 
 INVITE_TTL = timedelta(days=7)
 RESET_TTL = timedelta(hours=2)
-TTL = {"INVITE": INVITE_TTL, "RESET": RESET_TTL}
+TTL = {"INVITE": INVITE_TTL, "RESET": RESET_TTL, "TELEGRAM": timedelta(minutes=10)}
 
 
 def issue(conn: psycopg.Connection, user_id: UUID, purpose: str, now: datetime) -> str:
