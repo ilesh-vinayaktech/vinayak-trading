@@ -917,3 +917,75 @@ def test_an_order_message_is_still_sent_when_its_impact_cannot_be_worked_out(env
     assert any(
         t.startswith("Proposed: BUY 10 AAA") and m for t, m in sent
     )  # the order still reaches the person who must answer it
+
+
+def _name_strategy(
+    conn, key, *, config_name=None, definition_name=None, strategy_id="trend_pullback"
+):
+    import json
+    import uuid
+
+    cfg = None
+    if config_name:
+        cfg = uuid.uuid4()
+        conn.execute(
+            "INSERT INTO strategy_config (config_id, owner_user_id, name, strategy_id, universe, max_instruments, timeframe, params, created_at)"
+            " SELECT %s, owner_user_id, %s, %s, 'nifty100', 50, '1D', '{}'::jsonb, %s FROM paper_account WHERE user_id=%s",
+            (cfg, config_name, strategy_id, NOW, key),
+        )
+    conn.execute(
+        "UPDATE paper_account SET strategy_id=%s, config_id=%s, definition=%s WHERE user_id=%s",
+        (strategy_id, cfg, json.dumps({"name": definition_name}) if definition_name else None, key),
+    )
+
+
+def test_every_order_message_names_the_strategy_that_proposed_it(env):
+    """The message used to say only 'Proposed: BUY 1 RADICO near 4631.2': with several strategies running, which one wanted it?"""
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    order(conn, a, iid)
+    sent = []
+    send = lambda c, t, m=None: sent.append(t) or True  # noqa: E731
+
+    def first_line():
+        sent.clear()
+        telegram.process_update(conn, msg(111, "/orders"), send, NOW)
+        return next(t for t in sent if t.startswith("Proposed")).splitlines()[0]
+
+    _name_strategy(
+        conn,
+        a,
+        config_name="Momentum 12-1 daily",
+        definition_name="ignored when a saved strategy has a name",
+        strategy_id="dsl",
+    )
+    assert (
+        first_line()
+        == "Proposed: BUY 10 AAA near 100 (Momentum 12-1 daily). Approve or reject it below."
+    )
+    _name_strategy(
+        conn, a, definition_name="MOMENTUM_12M_M v1 2016-2022 stop2 fixed", strategy_id="dsl"
+    )
+    assert (
+        first_line()
+        == "Proposed: BUY 10 AAA near 100 (MOMENTUM_12M_M v1 2016-2022 stop2 fixed). Approve or reject it below."
+    )
+    _name_strategy(conn, a)  # nothing but the id: shown as words
+    assert (
+        first_line()
+        == "Proposed: BUY 10 AAA near 100 (Trend pullback). Approve or reject it below."
+    )
+    _name_strategy(conn, a, config_name="X" * 60)  # the longest a saved name can be
+    assert "(" + "X" * 39 + "…)" in first_line()  # a long name is cut, the message stays short
+
+
+def test_the_announcements_of_new_filled_and_failed_orders_name_it_too(env):
+    conn, (a, _), iid = env
+    link(conn, a, 111)
+    _name_strategy(conn, a, config_name="Rise tilt")
+    order(conn, a, iid)
+    order(conn, a, iid, "FILLED")
+    sent = []
+    telegram.sweep(conn, lambda c, t, m=None: sent.append(t) or True, NOW)
+    assert any(t.startswith("Proposed: BUY 10 AAA near 100 (Rise tilt).") for t in sent)
+    assert any(t.startswith("Filled: BUY 10 AAA at 101 (Rise tilt).") for t in sent)

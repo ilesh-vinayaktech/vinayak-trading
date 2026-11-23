@@ -138,6 +138,12 @@ def is_linked(conn: psycopg.Connection, user_id: UUID) -> bool:
     )
 
 
+def _strategy_name(config_name: str | None, definition_name: str | None, strategy_id: str) -> str:
+    """What the person calls the strategy that proposed an order: the saved strategy's name, else its definition's own name, else the id as words. Cut to 40 characters: this is a chat message."""
+    name = config_name or definition_name or strategy_id.replace("_", " ").capitalize()
+    return name if len(name) <= 40 else name[:39] + "…"
+
+
 def _line(
     status: str,
     symbol: str,
@@ -147,21 +153,23 @@ def _line(
     fill: Any,
     failure: str | None,
     mode: str = "PAPER",
+    strategy: str | None = None,
 ) -> str:
     n = f"{'[LIVE] ' if mode == 'LIVE' else ''}{side} {qty:f} {symbol}"
+    by = f" ({strategy})" if strategy else ""
     if status == "PENDING":
         how = "Approve it in the portal." if mode == "LIVE" else "Approve or reject it below."
-        return f"Proposed: {n} near {ref:f}. {how}"
+        return f"Proposed: {n} near {ref:f}{by}. {how}"
     if status == "FILLED":
-        return f"Filled: {n} at {fill:f}."
-    return f"Order not filled: {n}. {failure or ''}".strip()
+        return f"Filled: {n} at {fill:f}{by}."
+    return f"Order not filled: {n}{by}. {failure or ''}".strip()
 
 
 def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
     """Send each new proposed, filled or failed order of a linked user's accounts to that user's chat only; returns how many went out."""
     rows = conn.execute(
-        "SELECT o.order_id, o.status, l.chat_id, i.symbol, o.side, o.qty, o.ref_price, o.fill_price, o.failure, a.mode"
-        " FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
+        "SELECT o.order_id, o.status, l.chat_id, i.symbol, o.side, o.qty, o.ref_price, o.fill_price, o.failure, a.mode, c.name, a.definition->>'name', a.strategy_id"
+        " FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id LEFT JOIN strategy_config c ON c.config_id = a.config_id"
         " JOIN telegram_link l ON l.user_id = a.owner_user_id JOIN instrument i ON i.instrument_id = o.instrument_id"
         " WHERE o.status IN ('PENDING','FILLED','FAILED') AND COALESCE(o.filled_at, o.created_at) >= GREATEST(l.linked_at, %s)"
         " AND NOT EXISTS (SELECT 1 FROM telegram_sent s WHERE s.ref = o.order_id::text || ':' || o.status)"
@@ -169,8 +177,32 @@ def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
         (now - RECENT,),
     ).fetchall()
     sent = 0
-    for order_id, status, chat, symbol, side, qty, ref, fill, failure, mode in rows:
-        text = _line(status, symbol, side, qty, ref, fill, failure, mode)
+    for (
+        order_id,
+        status,
+        chat,
+        symbol,
+        side,
+        qty,
+        ref,
+        fill,
+        failure,
+        mode,
+        cfg,
+        definition,
+        strategy_id,
+    ) in rows:
+        text = _line(
+            status,
+            symbol,
+            side,
+            qty,
+            ref,
+            fill,
+            failure,
+            mode,
+            _strategy_name(cfg, definition, strategy_id),
+        )
         buttons = order_buttons(order_id) if status == "PENDING" and mode != "LIVE" else None
         if send(chat, text, buttons) if buttons else send(chat, text):
             conn.execute(
@@ -641,7 +673,8 @@ def send_orders(
 ) -> None:
     """One message per order waiting for this user (with Approve / Reject unless it is a real-money order), then a count. Each carries a line on its size, risk and cost; if that cannot be worked out the order is sent without it."""
     rows = conn.execute(
-        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode, o.user_id FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id"
+        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode, o.user_id, c.name, a.definition->>'name', a.strategy_id"
+        " FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id LEFT JOIN strategy_config c ON c.config_id = a.config_id"
         " JOIN instrument i ON i.instrument_id = o.instrument_id WHERE a.owner_user_id=%s AND o.status='PENDING' AND o.expires_at > %s ORDER BY o.created_at",
         (user_id, now),
     ).fetchall()
@@ -651,8 +684,18 @@ def send_orders(
             impacts.update(pending_impact.for_pending(conn, key, now))
         except Exception:  # noqa: BLE001  an order must reach the person who has to answer it
             logger.warning("order impact for telegram failed", exc_info=True)
-    for oid, symbol, side, qty, ref, mode, _ in rows:
-        line = _line("PENDING", symbol, side, qty, ref, None, None, mode)
+    for oid, symbol, side, qty, ref, mode, _, cfg, definition, strategy_id in rows:
+        line = _line(
+            "PENDING",
+            symbol,
+            side,
+            qty,
+            ref,
+            None,
+            None,
+            mode,
+            _strategy_name(cfg, definition, strategy_id),
+        )
         if str(oid) in impacts:
             line += "\n" + _impact_line(impacts[str(oid)])
         send(chat, line, order_buttons(oid) if mode != "LIVE" else None)
