@@ -379,7 +379,7 @@ JOBS: tuple[Job, ...] = (
                 "set -o pipefail; mkdir -p data/backups && docker exec algo-dev pg_dump -U postgres -Fc algo > data/backups/algo_{today}.part && mv data/backups/algo_{today}.part data/backups/algo_{today}.dump && find data/backups -name 'algo_*.dump' -mtime +${{ALGO_BACKUP_KEEP_DAYS:-14}} -delete",
             ),
         ),
-        "Nightly database dump, 14 days kept (ALGO_BACKUP_KEEP_DAYS shortens it) (the lake is mirrored by lake-backup once ALGO_LAKE_BACKUP_DIR is set)",
+        "Nightly database dump, 14 days kept (the lake is mirrored by lake-backup once ALGO_LAKE_BACKUP_DIR is set)",
     ),
     Job(
         "lake-backup",
