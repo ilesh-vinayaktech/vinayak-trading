@@ -1635,3 +1635,27 @@ def test_up_today_follows_live_prices_not_the_snapshots_last_close_and_says_whic
     assert (
         c.get("/api/market/industries").json()["industries"][0]["up_today"] == 50.0
     )  # one of the two is now up on the day
+
+
+def test_sector_stocks_lists_a_sectors_stocks_with_their_strength_inside_it_and_their_fundamentals(
+    env, tmp_path
+):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    _two_sector_indices(conn, tmp_path)
+    app.state.lake = tmp_path
+    got = c.get("/api/market/sector-stocks", params={"symbol": "NIFTY IT"}).json()
+    assert (got["symbol"], got["name"], got["as_of"]) == ("NIFTY IT", "IT", "2026-11-11")
+    assert sorted(s["symbol"] for s in got["stocks"]) == [f"I{k}X" for k in range(5)]
+    first = next(s for s in got["stocks"] if s["symbol"] == "I2X")
+    assert (
+        first["pe"] == 12.0 and first["roe"] is None
+    )  # the fundamentals come from today's screener row, a missing one is null
+    assert set(first["rs"]) == {"m1", "m3", "m6", "m12"} and first["rs"]["m6"] == pytest.approx(
+        0.0, abs=1e-6
+    )  # five identical stocks: every one is the sector median
+    assert sorted(s["rank6"] for s in got["stocks"]) == [1, 2, 3, 4, 5]
+    assert c.get("/api/market/sector-stocks", params={"symbol": "NIFTY 50"}).status_code == 404
+    assert TestClient(app).get(
+        "/api/market/sector-stocks", params={"symbol": "NIFTY IT"}
+    ).status_code in (401, 403)

@@ -135,6 +135,34 @@ def analyse(
     }
 
 
+def member_strength(close_df: pd.DataFrame, ids: Sequence[int]) -> dict[int, dict[str, Any]]:
+    """Which stocks lead and which lag INSIDE one group: each stock's return over 1, 3, 6 and 12 months minus the group's median return, in points (the median stock is zero), and its rank by the 6-month figure (1 = the leader).
+    Every member with prices counts, liquid or not (this is a list to read, not a statistic); a window a stock has no prices for is None."""
+    cols = {int(c) for c in close_df.columns}
+    have = [i for i in ids if i in cols]
+    if not have or len(close_df) <= WINDOWS["m1"]:
+        return {}
+    close = close_df[have].to_numpy(dtype="float64")
+    T = len(close) - 1
+    out: dict[int, dict[str, Any]] = {i: {} for i in have}
+    for k, n in WINDOWS.items():
+        if T - n < 0:
+            for i in have:
+                out[i][k] = None
+            continue
+        ret = close[T] / close[T - n] - 1
+        ok = np.isfinite(ret)
+        mid = float(np.median(ret[ok])) if ok.any() else 0.0
+        for j, i in enumerate(have):
+            out[i][k] = 100 * (float(ret[j]) - mid) if ok[j] else None
+    ranked = sorted((i for i in have if out[i]["m6"] is not None), key=lambda i: -out[i]["m6"])
+    for r, i in enumerate(ranked, start=1):
+        out[i]["rank6"] = r
+    for i in have:
+        out[i].setdefault("rank6", None)
+    return out
+
+
 def summarise(out: dict[str, Any]) -> str:
     """A few plain sentences from the result: who leads, who fades, who is coming back, who lags, and who has been consistently ahead or behind."""
     gs = out["industries"]

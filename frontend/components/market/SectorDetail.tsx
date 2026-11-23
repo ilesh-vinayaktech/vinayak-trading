@@ -9,7 +9,7 @@ import { api } from "@/lib/api/client";
 
 const pts = (v: number | null, d = 1) => (v === null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(d)}`);
 const TONE_CLASS = { good: "bg-emerald-100 text-emerald-900", bad: "bg-red-100 text-red-900", neutral: "bg-slate-50 text-ink" } as const;
-const PILL_OVERALL = { "Mostly green": "bg-emerald-200 text-emerald-900", Mixed: "bg-slate-100 text-ink-soft", "Mostly red": "bg-red-200 text-red-900" } as const;
+export const PILL_OVERALL = { "Mostly green": "bg-emerald-200 text-emerald-900", Mixed: "bg-slate-100 text-ink-soft", "Mostly red": "bg-red-200 text-red-900" } as const;
 
 /**
  * How one sector index is doing, on its own page: where it stands against the market (phase, 1 to 12 months, rank, five years of history) and how its stocks compare with the other sectors

@@ -1,0 +1,27 @@
+{
+ "as_of": null,
+ "name": "IT",
+ "stocks": [
+  {
+   "delivery": null,
+   "dii": null,
+   "fii": null,
+   "insider_buys": null,
+   "instrument_id": 2,
+   "pe": null,
+   "profit_growth": null,
+   "rank6": null,
+   "revenue_growth": null,
+   "roe": null,
+   "rs": {
+    "m1": null,
+    "m12": null,
+    "m3": null,
+    "m6": null
+   },
+   "score": 80.0,
+   "symbol": "TCS"
+  }
+ ],
+ "symbol": "NIFTY IT"
+}

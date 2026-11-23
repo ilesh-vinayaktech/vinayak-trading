@@ -146,3 +146,45 @@ def test_groups_may_overlap_and_the_market_is_the_universe_not_the_groups():
     assert {x["name"]: x for x in same["industries"]}["Up"]["rs"] == g["Up"][
         "rs"
     ]  # adding an overlapping group changes nobody else's figures
+
+
+def test_member_strength_is_each_stocks_return_minus_the_sectors_median_so_leaders_are_positive():
+    close, traded, sector = panel()
+    ids = [i for i, g in sector.items() if g == "Up"]
+    out = it.member_strength(close, ids)
+    assert set(out) == set(ids)
+    r6 = close.iloc[-1][ids] / close.iloc[-1 - 126][ids] - 1
+    for i in ids:
+        assert out[i]["m6"] == pytest.approx(100 * (float(r6[i]) - float(r6.median())))
+    assert (
+        sorted(v["m6"] for v in out.values())[0] <= 0 <= sorted(v["m6"] for v in out.values())[-1]
+    )  # the median stock is zero, so some lead and some lag
+    assert sorted(out, key=lambda i: -out[i]["m6"])[0] == int(r6.idxmax())
+    assert {out[i]["rank6"] for i in ids} == set(range(1, len(ids) + 1))  # 1 = the leader
+
+
+def test_member_strength_leaves_out_a_figure_it_cannot_work_out_and_ignores_unknown_ids():
+    close, traded, sector = panel()
+    ids = [i for i, g in sector.items() if g == "Up"]
+    close.loc[close.index[:-100], ids[0]] = float(
+        "nan"
+    )  # one stock has only 100 sessions of prices
+    out = it.member_strength(close, [*ids, 999999])
+    assert out[ids[0]]["m12"] is None and out[ids[0]]["m3"] is not None
+    assert 999999 not in out
+    assert it.member_strength(close.iloc[:10], ids) == {}  # not even a month of prices
+    short = it.member_strength(close.iloc[:50], ids[1:])  # a month is there, longer windows are not
+    assert all(
+        v["m1"] is not None and v["m6"] is None and v["rank6"] is None for v in short.values()
+    )
+
+
+def test_member_strength_uses_only_prices_up_to_the_last_row():
+    close, traded, sector = panel()
+    ids = [i for i, g in sector.items() if g == "Up"]
+    cut = len(close) - 30
+    early = it.member_strength(close.iloc[:cut], ids)
+    again = it.member_strength(close.iloc[:cut].copy(), ids)
+    assert early == again and early != it.member_strength(
+        close, ids
+    )  # later prices change only the later answer

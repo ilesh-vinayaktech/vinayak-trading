@@ -1284,6 +1284,45 @@ def rotation_view(
     return value
 
 
+@router.get("/sector-stocks")
+def sector_stocks(symbol: str, request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+    """The stocks of one sector index with how each stands against the rest of its sector (return minus the sector's median over 1, 3, 6 and 12 months, rank by 6 months) and the
+    fundamentals and flows from today's screener row: who leads inside the sector and who lags."""
+    members, symbol_of, _ = _groups(request, conn, "index")
+    name = next((n for n, s in symbol_of.items() if s == symbol), None)
+    if name is None:
+        raise HTTPException(404, f"{symbol} is not one of the sector indices")
+    ids = members[name]
+    close, _ = _rotation_panel(conn, ids)
+    strength = industry_trend.member_strength(close, ids)
+    names: dict[int, str] = dict(
+        conn.execute(
+            "SELECT instrument_id, symbol FROM instrument WHERE instrument_id = ANY(%s)", (ids,)
+        ).fetchall()
+    )
+    rows = {
+        int(i): r
+        for i, r in conn.execute(
+            "SELECT instrument_id, row FROM screener_snapshot WHERE instrument_id = ANY(%s)", (ids,)
+        ).fetchall()
+    }
+    stocks = []
+    for i in ids:
+        r, st = rows.get(i, {}), strength.get(i, {})
+        stocks.append({
+            "instrument_id": i, "symbol": names.get(i, ""), "rank6": st.get("rank6"),
+            "rs": {k: st.get(k) for k in ("m1", "m3", "m6", "m12")},
+            "pe": _num(r.get("pe")), "roe": _num(r.get("roe")), "profit_growth": _num(r.get("profit_growth_ttm")), "revenue_growth": _num(r.get("revenue_growth_ttm")),
+            "delivery": _num(r.get("delivery_vs_avg")), "fii": _num(r.get("fii_change")), "dii": _num(r.get("dii_change")), "insider_buys": _num(r.get("insider_buys_90d")), "score": _num(r.get("score")),
+        })  # fmt: skip
+    return {
+        "symbol": symbol,
+        "name": name,
+        "as_of": None if close.empty else close.index[-1].date().isoformat(),
+        "stocks": stocks,
+    }
+
+
 NOTES_TTL = timedelta(seconds=60)
 MAX_NOTE_IDS = stock_notes.MAX_IDS
 

@@ -865,6 +865,20 @@ export const rotationSchema = z.object({
   })),
 });
 export type Rotation = z.infer<typeof rotationSchema>;
+const nullNum = z.number().nullable();
+export const sectorStocksSchema = z.object({
+  symbol: z.string(),
+  name: z.string(),
+  as_of: z.string().nullable(),
+  stocks: z.array(z.object({
+    instrument_id: z.number(),
+    symbol: z.string(),
+    rank6: z.number().nullable(), // 1 = the sector's leader over 6 months
+    rs: z.object({ m1: nullNum, m3: nullNum, m6: nullNum, m12: nullNum }), // points against the sector's median stock
+    pe: nullNum, roe: nullNum, profit_growth: nullNum, revenue_growth: nullNum, delivery: nullNum, fii: nullNum, dii: nullNum, insider_buys: nullNum, score: nullNum,
+  })),
+});
+export type SectorStocks = z.infer<typeof sectorStocksSchema>;
 export const stockScoreSchema = z.object({
   symbol: z.string(),
   name: z.string().nullable(),

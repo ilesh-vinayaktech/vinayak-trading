@@ -70,3 +70,57 @@ describe("index members page", () => {
     expect(screen.getAllByTestId("index-chart-stub")).toHaveLength(1); // and not rebuilt when the list arrives
   });
 });
+
+describe("inside a sector index", () => {
+  const nul = null as number | null;
+  const stock = (id: number, symbol: string, m3: number, m6: number, rank: number, f: Partial<Record<string, number | null>> = {}) => ({
+    instrument_id: id, symbol, rank6: rank, rs: { m1: 0, m3, m6, m12: nul }, pe: 17 + id, roe: 10 + id, profit_growth: 5 + id, revenue_growth: 4 + id, delivery: 1 + id / 100, fii: id / 10, dii: id / 10, insider_buys: 0, score: 50, ...f, // the middle stocks differ a little so there is a spread to rank
+  });
+  const SECTOR = {
+    symbol: "NIFTY IT", name: "IT", as_of: "2026-11-23",
+    stocks: [
+      stock(1, "TCS", -2, -4.5, 5, { pe: 38, roe: 8, profit_growth: -5, revenue_growth: -2, delivery: 0.8, fii: -1, dii: -1 }),
+      stock(2, "INFY", 6, 12.5, 1, { pe: 12, roe: 30, profit_growth: 25, revenue_growth: 20, delivery: 1.4, fii: 1, dii: 1, insider_buys: 2 }),
+      stock(3, "WIPRO", 1, 2, 3), stock(4, "NOQUOTE", 0, 0, 4), stock(5, "OTHER", 2, 3, 2),
+    ],
+  };
+  function sectorBackend() {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/api/live/quotes")) return new Response(JSON.stringify(QUOTES), { status: 200 });
+      if (url.includes("/api/market/sector-stocks")) return new Response(JSON.stringify(SECTOR), { status: 200 });
+      if (url.includes("/api/market/index-members")) return new Response(JSON.stringify(MEMBERS), { status: 200 });
+      return new Response("{}", { status: 404 }); // the rotation panel above the table is tested on its own
+    });
+  }
+
+  it("adds each stock's strength against its own sector, coloured, with its rank, and a fundamentals reading", async () => {
+    sectorBackend();
+    mount();
+    await screen.findByText("1,500.00");
+    const row = (sym: string) => screen.getByRole("link", { name: sym }).closest("tr") as HTMLElement;
+    await vi.waitFor(() => expect(row("INFY")).toHaveTextContent("+12.5"));
+    expect(row("INFY")).toHaveTextContent("#1");
+    expect(row("INFY").querySelector(".bg-emerald-200")).not.toBeNull(); // +12.5 points ahead of the sector's median stock
+    expect(row("TCS")).toHaveTextContent("-4.5");
+    expect(row("TCS").querySelector(".bg-red-100")).not.toBeNull();
+    expect(row("INFY")).toHaveTextContent("Mostly green");
+    expect(row("TCS")).toHaveTextContent("Mostly red");
+  });
+
+  it("can be sorted by strength inside the sector, leader first, a stock with no figure last", async () => {
+    sectorBackend();
+    mount();
+    await screen.findByText("1,500.00");
+    await screen.findByRole("button", { name: /6 months vs sector/ });
+    fireEvent.click(screen.getByRole("button", { name: /6 months vs sector/ }));
+    expect(order()).toEqual(["INFY", "OTHER", "WIPRO", "NOQUOTE", "TCS"].filter((s) => ["INFY", "WIPRO", "TCS", "NOQUOTE"].includes(s)));
+  });
+
+  it("shows no sector columns where there is no sector data (an industry, Nifty 50, or a failed answer)", async () => {
+    backend();
+    mount();
+    await screen.findByText("1,500.00");
+    expect(screen.queryByRole("columnheader", { name: /vs sector/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /vs sector/ })).toBeNull();
+  });
+});
