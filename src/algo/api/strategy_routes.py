@@ -569,6 +569,7 @@ class StageBody(BaseModel):
     to_stage: str = Field(max_length=10)
     reason: str = Field(max_length=500)
     run_id: int | None = Field(default=None, ge=1)
+    waive_backtest: bool = False  # live only: the owner's explicit waiver of the justifying backtest run (recorded in the history)
 
 
 def _own(conn: WConn, who: CurrentUser, config_id: UUID) -> None:
@@ -594,13 +595,14 @@ def move_stage(
     try:
         stage.change(
             conn, config_id, body.to_stage, who.session.user_id, _st(request).clock.now(),
-            reason=body.reason, run_id=body.run_id,
+            reason=body.reason, run_id=body.run_id, waive_backtest=body.waive_backtest,
         )  # fmt: skip
     except stage.StageError as e:
         raise HTTPException(400, str(e)) from e
     _change(
-        request, who, conn, "stage_changed", config_id, {"to": body.to_stage, "run_id": body.run_id}
-    )
+        request, who, conn, "stage_changed", config_id,
+        {"to": body.to_stage, "run_id": body.run_id, "waive_backtest": body.waive_backtest},
+    )  # fmt: skip
     return {"stage": body.to_stage}
 
 

@@ -24,6 +24,7 @@ from algo.strategy.lifecycle import promotion_blockers
 
 STAGES = ("RESEARCH", "PAPER", "LIVE")
 PAPER_WAIVER = "entered paper under the owner's waiver: the strategy is unvalidated research"
+LIVE_WAIVER = "entered live under the owner's waiver: no backtest run justifies it; every order still needs the owner's manual approval"
 
 
 class StageError(ValueError):
@@ -80,8 +81,10 @@ def change(
     *,
     reason: str,
     run_id: int | None = None,
+    waive_backtest: bool = False,
 ) -> int:
-    """Move a strategy to `to_stage`, or raise StageError saying why not. Returns the change id."""
+    """Move a strategy to `to_stage`, or raise StageError saying why not. Returns the change id. Going live needs a justifying backtest run
+    unless the owner explicitly waives it (`waive_backtest`, recorded in the history like the paper waiver): orders still need manual approval."""
     if to_stage not in STAGES:
         raise StageError(f"unknown stage {to_stage!r}")
     if not reason.strip():
@@ -100,6 +103,8 @@ def change(
     waived: list[str] = []
     if up and to_stage == "PAPER":
         waived = [PAPER_WAIVER]
+    elif up and waive_backtest:
+        waived = [LIVE_WAIVER]
     elif up:
         _gate_live(conn, (cfg[0], cfg[1]), run_id)
     row = conn.execute(

@@ -322,6 +322,20 @@ describe("the stage of a strategy", () => {
     expect(await screen.findByText(/not eligible to go live: placeholder cost model/)).toBeInTheDocument();
     expect(posted().find((c) => c.path === "/api/strategies/c1/stage")?.body).toEqual({ to_stage: "LIVE", reason: "validated", run_id: 5 });
   });
+  it("lets the owner waive the backtest for live, only by ticking a box that says every order still needs manual approval", async () => {
+    backend(ready([{ ...S, stage: "PAPER" }], { "GET /api/strategies/c1/stage": HISTORY, "POST /api/strategies/c1/stage": { stage: "LIVE" } }));
+    render(<Providers><StrategiesPage /></Providers>);
+    fireEvent.click(await screen.findByRole("button", { name: "Stage" }));
+    expect(screen.queryByLabelText(/Waive the backtest/)).not.toBeInTheDocument(); // only when going live
+    fireEvent.change(await screen.findByLabelText("Move to"), { target: { value: "LIVE" } });
+    const waive = screen.getByLabelText(/Waive the backtest requirement/);
+    expect(waive).not.toBeChecked(); // never on by default
+    expect(screen.getByText(/every order still needs your manual approval/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "first small real order" } });
+    fireEvent.click(waive);
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(posted().find((c) => c.path === "/api/strategies/c1/stage")?.body).toEqual({ to_stage: "LIVE", reason: "first small real order", run_id: null, waive_backtest: true }));
+  });
   it("offers only the next step up and any step down", async () => {
     backend(ready([S], { "GET /api/strategies/c1/stage": { ...HISTORY, stage: "RESEARCH", history: [] } }));
     render(<Providers><StrategiesPage /></Providers>);

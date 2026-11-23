@@ -147,3 +147,46 @@ def test_deleting_a_strategy_takes_its_history_and_an_unknown_strategy_is_refuse
     assert conn.execute("SELECT count(*) FROM strategy_stage_change").fetchone() == (0,)
     with pytest.raises(stage.StageError, match="no such strategy"):
         stage.change(conn, cid, "PAPER", owner, NOW, reason="r")
+
+
+def test_the_owner_can_waive_the_backtest_for_live_only_explicitly_and_it_is_recorded_visibly(env):
+    conn, owner, cid = env
+    stage.change(conn, cid, "PAPER", owner, NOW, reason="plumbing")
+    with pytest.raises(stage.StageError, match="needs a backtest run"):
+        stage.change(
+            conn, cid, "LIVE", owner, NOW, reason="try it"
+        )  # the default is unchanged: no run, no live
+    with pytest.raises(stage.StageError, match="reason"):
+        stage.change(
+            conn, cid, "LIVE", owner, NOW, reason=" ", waive_backtest=True
+        )  # a waiver still needs a reason
+    stage.change(
+        conn,
+        cid,
+        "LIVE",
+        owner,
+        NOW,
+        reason="first small real order, every order approved by hand",
+        waive_backtest=True,
+    )
+    assert stage.current(conn, cid) == "LIVE"
+    last = stage.history(conn, cid)[-1]
+    assert last["run_id"] is None and last["waived"] == [stage.LIVE_WAIVER]
+    assert "every order" in stage.LIVE_WAIVER and "manual approval" in stage.LIVE_WAIVER
+
+
+def test_a_waiver_does_not_skip_paper_and_a_run_that_is_given_is_still_judged_unless_waived(env):
+    conn, owner, cid = env
+    with pytest.raises(stage.StageError, match="through paper"):
+        stage.change(
+            conn, cid, "LIVE", owner, NOW, reason="skip", waive_backtest=True
+        )  # research to live is still not allowed
+    stage.change(conn, cid, "PAPER", owner, NOW, reason="plumbing")
+    with pytest.raises(stage.StageError, match="different strategy"):
+        stage.change(
+            conn, cid, "LIVE", owner, NOW, reason="x", run_id=run(conn, strategy="other")
+        )  # judged as before
+    stage.change(conn, cid, "RESEARCH", owner, NOW, reason="back")
+    stage.change(conn, cid, "PAPER", owner, NOW, reason="again")
+    stage.change(conn, cid, "LIVE", owner, NOW, reason="waived", waive_backtest=True)
+    assert stage.current(conn, cid) == "LIVE"

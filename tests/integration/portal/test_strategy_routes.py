@@ -375,6 +375,20 @@ def test_a_strategy_moves_to_paper_with_a_reason_but_cannot_go_live_without_a_ru
     assert audit_actions(conn, "strategy.stage%") == ["strategy.stage_changed"]
 
 
+def test_the_backtest_waiver_for_live_must_be_asked_for_in_the_request_and_shows_in_the_history(env):  # noqa: F811
+    conn, app, clock, _ = env
+    _, c = trader(conn, app, clock)
+    cid = c.post("/api/strategies", json=BODY).json()["config_id"]
+    c.post(f"/api/strategies/{cid}/stage", json={"to_stage": "PAPER", "reason": "plumbing"})
+    plain = c.post(f"/api/strategies/{cid}/stage", json={"to_stage": "LIVE", "reason": "go"})
+    assert plain.status_code == 400 and "needs a backtest run" in plain.json()["detail"]  # nothing changes unless it is asked for
+    waived = c.post(f"/api/strategies/{cid}/stage", json={"to_stage": "LIVE", "reason": "first small real order", "waive_backtest": True})
+    assert waived.json() == {"stage": "LIVE"}
+    got = c.get(f"/api/strategies/{cid}/stage").json()
+    assert got["stage"] == "LIVE" and "owner's waiver" in got["history"][-1]["waived"][0]
+    assert audit_actions(conn, "strategy.stage%") == ["strategy.stage_changed", "strategy.stage_changed"]
+
+
 def test_a_stage_is_readable_by_every_login_and_an_unknown_strategy_has_none(env):  # noqa: F811
     conn, app, clock, _ = env
     _, jane = trader(conn, app, clock)

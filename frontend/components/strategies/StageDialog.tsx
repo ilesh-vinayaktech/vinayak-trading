@@ -25,9 +25,10 @@ export function StageDialog({ strategy, onClose }: { strategy: StrategyConfig; o
   const [to, setTo] = useState<string>(targets[0] ?? "");
   const [reason, setReason] = useState("");
   const [runId, setRunId] = useState("");
+  const [waive, setWaive] = useState(false);
   const history = useQuery({ queryKey: ["strategy-stage", strategy.config_id], queryFn: () => api.strategyStage(strategy.config_id) });
   const move = useMutation({
-    mutationFn: () => api.moveStrategyStage(strategy.config_id, { to_stage: to, reason: reason.trim(), run_id: to === "LIVE" ? Number(runId) || null : null }),
+    mutationFn: () => api.moveStrategyStage(strategy.config_id, { to_stage: to, reason: reason.trim(), run_id: to === "LIVE" ? Number(runId) || null : null, ...(to === "LIVE" && waive ? { waive_backtest: true } : {}) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["strategies"] });
       toast.success(`${strategy.name} is now in ${STAGE_LABEL[to as keyof typeof STAGE_LABEL] ?? to}.`);
@@ -62,6 +63,15 @@ export function StageDialog({ strategy, onClose }: { strategy: StrategyConfig; o
           <Field id="stage-run" label="Backtest run that justifies it" hint="The run number from the Backtests page. It must be of this strategy, with these settings, and pass every check.">
             <input id="stage-run" inputMode="numeric" value={runId} onChange={(e) => setRunId(e.target.value)} className={inputFull} />
           </Field>
+        ) : null}
+        {to === "LIVE" ? (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+            <label htmlFor="stage-waive" className="flex items-start gap-2 font-medium text-amber-900">
+              <input id="stage-waive" type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} className="mt-1" />
+              <span>Waive the backtest requirement (my decision as the owner)</span>
+            </label>
+            <p className="mt-1 text-xs text-amber-800">Every order still needs your manual approval. The waiver is written into this strategy&apos;s history.</p>
+          </div>
         ) : null}
         <Field id="stage-reason" label="Reason" hint="Kept with who approved it and when. It cannot be edited later.">
           <input id="stage-reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputFull} />

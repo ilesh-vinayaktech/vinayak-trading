@@ -310,7 +310,7 @@ export const api = {
   createStrategy: (b: StrategyBody) => send("POST", "/api/strategies", b, strategyCreatedSchema),
   changeStrategy: (id: string, b: StrategyBody) => send("POST", `/api/strategies/${encodeURIComponent(id)}`, b, okSchema),
   strategyStage: (id: string) => get(`/api/strategies/${encodeURIComponent(id)}/stage`, stageHistorySchema),
-  moveStrategyStage: (id: string, body: { to_stage: string; reason: string; run_id: number | null }) =>
+  moveStrategyStage: (id: string, body: { to_stage: string; reason: string; run_id: number | null; waive_backtest?: boolean }) =>
     send("POST", `/api/strategies/${encodeURIComponent(id)}/stage`, body, z.object({ stage: z.string() })),
   useStrategy: (id: string, mode: Venue = "paper") => send("POST", `/api/strategies/${encodeURIComponent(id)}/use${modeQuery(mode)}`, undefined, okSchema),
   studyOptions: () => get("/api/studies/options", studyOptionsSchema),
