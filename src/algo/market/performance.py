@@ -24,8 +24,12 @@ class Forward:
         float | None
     )  # mean return over the next `horizon` trading days; None with no such days
     up_pct: float | None  # share of those days that ended higher
-    excess_pct: float | None = None  # mean over episodes of (episode's average return - all-days average)
-    ci_pct: float | None = None  # +- 95% half-width of excess_pct across episodes; None with under 2 episodes
+    excess_pct: float | None = (
+        None  # mean over episodes of (episode's average return - all-days average)
+    )
+    ci_pct: float | None = (
+        None  # +- 95% half-width of excess_pct across episodes; None with under 2 episodes
+    )
     episodes: int = 0  # runs of consecutive days in the zone: the real sample size
 
 
