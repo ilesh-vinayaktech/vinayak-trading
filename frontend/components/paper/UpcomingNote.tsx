@@ -12,7 +12,7 @@ export function UpcomingNote({ items }: { items: Coming[] }) {
     <ul className="mt-1 space-y-0.5 text-xs font-normal text-amber-700" aria-label="Announced corporate actions">
       {items.map((u) => (
         <li key={`${u.ex_date}-${u.kind}-${u.subject ?? ""}`} title={u.subject ?? undefined}>
-          Ex-date {u.ex_date}: {describe(u)}
+          {u.kind === "results" || u.kind === "meeting" ? `${u.kind === "results" ? "Results meeting" : "Board meeting"} ${u.ex_date}` : `Ex-date ${u.ex_date}: ${describe(u)}`}
           {u.status === "review" ? " (needs checking)" : ""}
         </li>
       ))}

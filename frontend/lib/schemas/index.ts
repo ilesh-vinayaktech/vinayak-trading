@@ -1215,6 +1215,8 @@ export const orderImpactSchema = z.object({
   sectors: z.array(z.object({ name: z.string(), symbol: z.string().nullable(), phase: z.string(), rank: z.number(), of: z.number() })).optional(),
 });
 export type OrderImpact = z.infer<typeof orderImpactSchema>;
+export const ticketSchema = z.object({ price: decimal, impact: orderImpactSchema, upcoming: z.array(actionSchema) });
+export type Ticket = z.infer<typeof ticketSchema>;
 export const ordersImpactSchema = z.object({ impacts: z.record(z.string(), orderImpactSchema) });
 export type PaperSummary = z.infer<typeof paperSummarySchema>;
 export type PaperOrder = z.infer<typeof paperOrderSchema>;

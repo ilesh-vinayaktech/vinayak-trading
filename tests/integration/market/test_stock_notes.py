@@ -125,3 +125,13 @@ def test_balanced_insiders_say_nothing_and_a_batch_is_capped(env):  # noqa: F811
     assert (
         notes_for(conn, list(range(1000, 1000 + MAX_IDS + 40)), NOW) == {}
     )  # unknown ids are ignored, however many are asked
+
+
+def test_a_results_meeting_is_noted_as_a_meeting_not_an_ex_date(env):  # noqa: F811
+    conn, ids = env
+    conn.execute(
+        "INSERT INTO board_meeting_upcoming (instrument_id, meeting_date, kind, purpose, description, fetched_at) VALUES (%s,%s,'results','Financial Results','To approve the results',%s)",
+        (ids["A"], (NOW + timedelta(days=2)).date(), NOW),
+    )
+    n = [x for x in notes_for(conn, [ids["A"]], NOW)[ids["A"]] if x.kind == "action"]
+    assert [x.text for x in n] == ["Results meeting in 2d"] and "gap" in (n[0].detail or "")

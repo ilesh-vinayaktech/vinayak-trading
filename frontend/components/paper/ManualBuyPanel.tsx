@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StatusPill } from "@/components/ui/Layout";
+import { OrderImpact } from "@/components/paper/OrderImpact";
+import { UpcomingNote } from "@/components/paper/UpcomingNote";
 import { ApiError, api } from "@/lib/api/client";
 import type { ManualCondition, ManualTrade } from "@/lib/schemas";
 import type { Venue } from "@/lib/venue";
@@ -90,6 +92,7 @@ export function ManualBuyPanel({ instrumentId, symbol }: { instrumentId: number;
     onSuccess: () => { setSure(false); setRules([]); refresh(); void qc.invalidateQueries({ queryKey: ["paper", "orders"] }); },
   });
   const cancel = useMutation({ mutationFn: (id: string) => api.cancelManualTrade(id, venue), onSuccess: refresh });
+  const ticket = useQuery({ queryKey: ["paper", "ticket", instrumentId, venue, qty, limit.trim()], queryFn: () => api.paperTicket({ instrument_id: instrumentId, qty, ...(limit.trim() ? { price: limit.trim() } : {}) }, venue), enabled: sure && Number(qty) > 0, retry: false, staleTime: 15_000 });
   const hasLive = live.isSuccess;
   const hasAccount = (venue === "live" ? live : paper).isSuccess;
   const preset = PRESETS.find((p) => p.key === pick)!;
@@ -136,6 +139,8 @@ export function ManualBuyPanel({ instrumentId, symbol }: { instrumentId: number;
               {sure ? (
                 <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs">
                   <p>{isLive ? <b>REAL MONEY. </b> : null}Buy {qty} {symbol} {limit.trim() ? `at ₹${limit.trim()} or better` : "at the market"}, and ask you before any sale?</p>
+                  {ticket.isLoading ? <p className="text-ink-soft">Checking the account impact...</p> : null}
+                  {ticket.data ? <div aria-label="Pre-trade ticket"><OrderImpact impact={ticket.data.impact} side="BUY" /><UpcomingNote items={ticket.data.upcoming} /></div> : null}
                   <div className="flex gap-2">
                     <button type="button" disabled={buy.isPending} onClick={() => buy.mutate()} className="flex-1 rounded-md bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">Confirm buy</button>
                     <button type="button" onClick={() => setSure(false)} className="rounded-md border border-line bg-white px-3 text-sm">Back</button>

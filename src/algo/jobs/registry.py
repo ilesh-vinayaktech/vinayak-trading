@@ -187,6 +187,25 @@ JOBS: tuple[Job, ...] = (
         retry_wait_s=600,
     ),
     Job(
+        "board-meetings-daily",
+        f"{WEEKDAYS} *-*-* 19:25 Asia/Kolkata",
+        (
+            (
+                *_PY,
+                "scripts/backfill_nse.py",
+                "--db",
+                "{db}",
+                "--lake",
+                "data/lake",
+                "--stage",
+                "meetings",
+            ),
+        ),
+        "Announced board meetings for the whole market (today to 120 days ahead): results days and other business, shown beside orders, positions and on stock pages as a gap-risk warning",
+        retries=2,
+        retry_wait_s=600,
+    ),
+    Job(
         "corporate-actions-monthly",
         "*-*-08 05:00 Asia/Kolkata",
         (

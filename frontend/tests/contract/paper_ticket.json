@@ -1,0 +1,25 @@
+{
+ "impact": {
+  "atr_pct": null,
+  "cash_pct_after": 68.29699100122284,
+  "cost_vs_atr": null,
+  "industry": null,
+  "industry_pct_after": null,
+  "industry_pct_before": null,
+  "pct_of_equity": 2.8368469590742524,
+  "risk_if_stopped": null,
+  "risk_pct_of_equity": null,
+  "round_trip_pct": null,
+  "sectors": [],
+  "share_of_adv_pct": null,
+  "stock_pct_after": 31.703008998777168,
+  "stock_pct_before": 28.866162039702917,
+  "stop_price": null,
+  "value": 28500.0,
+  "warnings": [
+   "RELIANCE would be 31.7% of the account (over 20%)."
+  ]
+ },
+ "price": "2850",
+ "upcoming": []
+}

@@ -128,8 +128,9 @@ def upcoming_within(
     conn: psycopg.Connection, instrument_ids: Sequence[int], today: date, days: int
 ) -> dict[int, list[dict[str, Any]]]:
     """For each instrument, the announced actions whose ex-date falls from today up to `days` days
-    ahead, soonest first (instruments with none are absent). Information only: nothing here has
-    happened yet, so no price or holding is adjusted for it."""
+    ahead (board meetings too: their `ex_date` is the meeting date), soonest first (instruments with
+    none are absent). Information only: nothing here has happened yet, so no price or holding is
+    adjusted for it."""
     if not instrument_ids:
         return {}
     out: dict[int, list[dict[str, Any]]] = defaultdict(list)
@@ -150,6 +151,12 @@ def upcoming_within(
                 "subject": subject,
             }  # fmt: skip
         )
+    from algo.data import (
+        board_meetings,
+    )  # local: board_meetings reuses _instrument_at from this module
+
+    for iid, items in board_meetings.upcoming_within(conn, instrument_ids, today, days).items():
+        out[iid] = sorted(out[iid] + items, key=lambda u: u["ex_date"])
     return dict(out)
 
 

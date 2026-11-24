@@ -28,23 +28,53 @@ def for_pending(conn: psycopg.Connection, key: UUID, now: datetime) -> dict[str,
     m = snapshot.marked(conn, key, now)
     industry = sectors_data.sectors_on(conn, now.astimezone(IST).date())
     industry_of = {sym: industry.get(iid) for sym, iid in m.ids.items()}
-    out: dict[str, dict[str, Any]] = {}
-    for oid, iid, symbol, side, qty, ref in rows:
-        loaded = stock_profile.load(conn, iid)
-        profile = loaded.profile if loaded else None
-        rt = (
-            stock_profile.round_trip_pct(
-                conn,
-                day=loaded.day,
-                price=Decimal(ref),
-                qty=Decimal(qty),
-                adv=Decimal(str(profile["adv_value"])),
-            )
-            if loaded and profile
-            else None
+    return {
+        str(oid): _one(
+            conn, m, industry, industry_of, iid, symbol, side, Decimal(qty), Decimal(ref)
         )
-        out[str(oid)] = order_impact.impact(
-            side=side, qty=Decimal(qty), price=Decimal(ref), profile=profile, round_trip_pct=rt,
-            equity=m.equity, cash=m.cash, values=m.values, symbol=symbol, industry=industry.get(iid), industry_of=industry_of,
-        )  # fmt: skip
-    return out
+        for oid, iid, symbol, side, qty, ref in rows
+    }
+
+
+def for_order(
+    conn: psycopg.Connection,
+    key: UUID,
+    now: datetime,
+    *,
+    iid: int,
+    side: str,
+    qty: Decimal,
+    price: Decimal,
+) -> dict[str, Any]:
+    """The same impact for an order not placed yet (the pre-trade ticket)."""
+    row = conn.execute("SELECT symbol FROM instrument WHERE instrument_id=%s", (iid,)).fetchone()
+    m = snapshot.marked(conn, key, now)
+    industry = sectors_data.sectors_on(conn, now.astimezone(IST).date())
+    industry_of = {sym: industry.get(i) for sym, i in m.ids.items()}
+    return _one(conn, m, industry, industry_of, iid, row[0] if row else "", side, qty, price)
+
+
+def _one(
+    conn: psycopg.Connection,
+    m: Any,
+    industry: Any,
+    industry_of: Any,
+    iid: int,
+    symbol: str,
+    side: str,
+    qty: Decimal,
+    ref: Decimal,
+) -> dict[str, Any]:
+    loaded = stock_profile.load(conn, iid)
+    profile = loaded.profile if loaded else None
+    rt = (
+        stock_profile.round_trip_pct(
+            conn, day=loaded.day, price=ref, qty=qty, adv=Decimal(str(profile["adv_value"]))
+        )
+        if loaded and profile
+        else None
+    )
+    return order_impact.impact(
+        side=side, qty=qty, price=ref, profile=profile, round_trip_pct=rt,
+        equity=m.equity, cash=m.cash, values=m.values, symbol=symbol, industry=industry.get(iid), industry_of=industry_of,
+    )  # fmt: skip

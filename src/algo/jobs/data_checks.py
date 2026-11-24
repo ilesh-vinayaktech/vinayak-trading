@@ -32,6 +32,7 @@ LAYA_WAIT = timedelta(
     minutes=30
 )  # a headline may wait this long for the model before it is a problem
 LISTS_MAX_AGE_DAYS = 14  # the constituent lists are captured weekly
+ACTIONS_MAX_AGE_DAYS = 4  # the corporate-actions window and the board-meetings list are fetched every weekday evening: a weekend plus one missed day
 BASELINE_FROM = time(8, 30)  # on a trading day, the live zone's baseline should exist from here
 US_BY = time(
     8, 52
@@ -191,6 +192,22 @@ def problems(
                 f"The index constituent lists are {(today - newest_list).days} days old (captured weekly by constituents-weekly): the stocks shown inside an index may be out of date.",
             )
         )
+    for dataset, job, what in (
+        (
+            "corporate_actions_window",
+            "corporate-actions-daily",
+            "announced ex-dates (dividends, splits, bonuses)",
+        ),
+        ("board_meetings", "board-meetings-daily", "announced results and board meetings"),
+    ):
+        got = _newest_day(lake / "raw/nse" / dataset)
+        if got is not None and (today - got).days > ACTIONS_MAX_AGE_DAYS:
+            out.append(
+                Problem(
+                    "attention",
+                    f"The newest {dataset.replace('_', ' ')} download is {(today - got).days} days old ({job} has not succeeded): the {what} shown beside orders and on stock pages may be missing or out of date.",
+                )
+            )
     return out
 
 
@@ -262,6 +279,10 @@ def _overnight_problems(conn: psycopg.Connection, local: datetime) -> list[Probl
     return out
 
 
-def _newest_list_day(lake: Path) -> date | None:
-    days = sorted((lake / "raw/niftyindices/nifty50_list").glob("dt=*"))
+def _newest_day(folder: Path) -> date | None:
+    days = sorted(folder.glob("dt=*"))
     return date.fromisoformat(days[-1].name[3:]) if days else None
+
+
+def _newest_list_day(lake: Path) -> date | None:
+    return _newest_day(lake / "raw/niftyindices/nifty50_list")

@@ -7,6 +7,7 @@
               or delisted); never guesses between two instruments sharing a symbol; no bars touched
   actionswindow  the whole market in one request, 14 days back to 120 ahead: past and today's join
               the table, announced future ones replace the `upcoming` table (the daily job)
+  meetings  announced board meetings, today to 120 days ahead (the daily job)
   actionsrefresh  every active equity again (new actions, any never downloaded); a failed symbol
               makes the run exit 1, and new actions that need a person are reported
   reparse   rebuild corporate_action from raw JSON already in the lake (no network)
@@ -24,6 +25,7 @@ from pathlib import Path
 import psycopg
 
 from algo.core.calendar import nse
+from algo.data import board_meetings
 from algo.data.corporate_actions import (
     API,
     ReviewKey,
@@ -66,6 +68,7 @@ ap.add_argument(
         "actionsrefresh",
         "actionssymbols",
         "actionswindow",
+        "meetings",
         "reparse",
         "bars",
     ],
@@ -286,6 +289,22 @@ with psycopg.connect(a.db, autocommit=True) as conn:
             f" unknown symbols={len(r.unknown_symbols)} {r.unknown_symbols[:8]}"
         )
         finish_actions(conn, before, 0)
+
+    elif a.stage == "meetings":
+        today = now.date()
+        url = (
+            f"{board_meetings.URL}?index=equities&from_date={today:%d-%m-%Y}"
+            f"&to_date={today + timedelta(days=120):%d-%m-%Y}"
+        )
+        client.warm(board_meetings.WARM)
+        try:
+            body = client.get(url, accept="application/json")
+        except Exception as e:
+            log(f"board meetings request FAILED {type(e).__name__}: {e}")
+            sys.exit(1)
+        lake.put("nse", "board_meetings", today, body, url=url, fetched_at=now)
+        stored, unknown = board_meetings.load(conn, body, today, now)
+        log(f"meetings done: stored={stored} unknown symbols={len(unknown)} {unknown[:8]}")
 
     elif a.stage == "reparse":
         q = (

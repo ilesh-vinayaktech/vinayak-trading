@@ -114,6 +114,18 @@ def notes_for(conn: psycopg.Connection, ids: list[int], now: datetime) -> dict[i
         for a in items[:2]:
             kind = str(a["kind"]).replace("_", " ")
             days = (a["ex_date"] - today).days
+            if a["kind"] in ("results", "meeting"):  # a board meeting, not an ex-date
+                what = "Results meeting" if a["kind"] == "results" else "Board meeting"
+                out[iid].append(
+                    Note(
+                        "action",
+                        "warn",
+                        f"{what} {'today' if days == 0 else f'in {days}d'}",
+                        RANK_CONTEXT,
+                        f"{what} on {a['ex_date']}: {a['subject']}. A results day can gap the price either way.",
+                    )
+                )
+                continue
             amount = f" of {a['amount']:,.2f}" if a["amount"] is not None else ""
             out[iid].append(
                 Note(

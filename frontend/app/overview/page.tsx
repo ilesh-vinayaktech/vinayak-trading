@@ -15,6 +15,7 @@ import { AlertsPanel } from "@/components/market/AlertsPanel";
 import { WatchlistPanel } from "@/components/market/WatchlistPanel";
 import { SectorPanel } from "@/components/market/SectorPanel";
 import { ZonePanel } from "@/components/market/ZonePanel";
+import { ActionQueue } from "@/components/paper/ActionQueue";
 import { Alert } from "@/components/ui/Alert";
 import { DataTable, EmptyState, Skeleton, type Column } from "@/components/ui/DataTable";
 import { Icon } from "@/components/ui/Icon";
@@ -74,6 +75,7 @@ export default function OverviewPage() {
       <MarketClosedBanner />
       {can("research:read") ? (
         <>
+          <ActionQueue />
           <IndexStrip />
           <AlertsPanel />
           <ZonePanel />

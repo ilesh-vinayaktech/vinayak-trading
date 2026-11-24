@@ -14,6 +14,7 @@ import {
 import { FundamentalsPanel } from "@/components/fundamentals/FundamentalsPanel";
 import { SmartMoneyPanel } from "@/components/market/SmartMoneyPanel";
 import { AiReviewCard } from "@/components/paper/AiReviewCard";
+import { SignalsGlance } from "@/components/paper/SignalsGlance";
 import { ManualBuyPanel } from "@/components/paper/ManualBuyPanel";
 import { LevelsPanel } from "@/components/market/LevelsPanel";
 import { RiskCardPanel } from "@/components/market/RiskCardPanel";
@@ -432,6 +433,8 @@ function Explorer() {
           },
         }}
       />
+
+      {detail.data ? <SignalsGlance key={`sg-${detail.data.id}`} instrumentId={detail.data.id} /> : null}
 
       {detail.data ? <div id="manual-buy"><ManualBuyPanel key={`mb-${detail.data.id}`} instrumentId={detail.data.id} symbol={detail.data.symbol} /></div> : null}
 

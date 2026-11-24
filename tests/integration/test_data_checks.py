@@ -350,3 +350,20 @@ def test_rank_signal_behind_is_reported_after_the_morning_job_and_never_before_i
         (iid,),
     )
     assert not any("rank signal" in t for t in texts(db, morning))  # caught up
+
+
+def test_a_stale_announced_actions_or_meetings_download_is_reported_after_four_days(db, tmp_path):
+    for dataset in ("corporate_actions_window", "board_meetings"):
+        (tmp_path / f"raw/nse/{dataset}/dt=2026-11-17").mkdir(
+            parents=True
+        )  # the day before the test's "today"
+    assert texts(db, lake=tmp_path) == []
+    (tmp_path / "raw/nse/board_meetings/dt=2026-11-17").rename(
+        tmp_path / "raw/nse/board_meetings/dt=2026-11-10"
+    )
+    got = texts(db, lake=tmp_path)
+    assert (
+        len(got) == 1
+        and "board meetings download is 8 days old" in got[0]
+        and "board-meetings-daily" in got[0]
+    )

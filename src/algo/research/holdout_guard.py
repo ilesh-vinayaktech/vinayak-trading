@@ -18,7 +18,7 @@ import psycopg
 SOURCE_TABLES = frozenset(
     {
         # prices, corporate actions and their review decisions
-        "bar_1d", "bar_1m", "corporate_action", "corporate_action_relationship", "corporate_action_upcoming", "action_resolution", "review_decision", "security_conversion",
+        "bar_1d", "bar_1m", "corporate_action", "corporate_action_relationship", "corporate_action_upcoming", "board_meeting_upcoming", "action_resolution", "review_decision", "security_conversion",
         # instrument master, identity, terms, sectors, exchanges and the trading calendar
         "instrument", "instrument_alias", "instrument_terms", "instrument_sector", "exchange", "market_session",
         # the universe inputs: AMFI lists and index membership with their release documents

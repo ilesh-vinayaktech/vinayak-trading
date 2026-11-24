@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 from decimal import Decimal
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -417,6 +417,35 @@ def orders_impact(
         for oid, imp in impacts.items():
             imp["sectors"] = phases.get(wanted[oid], [])
     return {"impacts": impacts}
+
+
+@router.get("/ticket")
+def pre_trade_ticket(
+    request: Request,
+    who: CurrentUser,
+    conn: WConn,
+    instrument_id: int,
+    qty: Annotated[Decimal, Query(gt=0, max_digits=14, decimal_places=4)],
+    price: Annotated[Decimal | None, Query(gt=0, max_digits=14, decimal_places=4)] = None,
+    mode: Venue = "paper",
+) -> dict[str, Any]:
+    """The pre-trade ticket for a BUY not placed yet: what it does to the account (size, loss at the stop, cost, concentration) plus announced actions near it. Facts only; the limits still decide at approval."""
+    uid = _key(who, mode)
+    _own(conn, who, mode)
+    now = _st(request).clock.now()
+    try:
+        ref = price if price is not None else manual._ref_price(conn, instrument_id)  # noqa: SLF001
+    except manual.ManualError as e:
+        raise HTTPException(400, str(e)) from e
+    imp = pending_impact.for_order(
+        conn, uid, now, iid=instrument_id, side="BUY", qty=qty, price=ref
+    )
+    imp["sectors"] = _sector_phases(request, who, conn).get(instrument_id, [])
+    return {
+        "price": _s(ref),
+        "impact": imp,
+        "upcoming": _heads_up(request, conn, [instrument_id]).get(instrument_id, []),
+    }
 
 
 def _sector_phases(request: Request, who: Any, conn: Any) -> dict[int, list[dict[str, Any]]]:

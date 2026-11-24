@@ -593,6 +593,19 @@ def test_the_impact_of_a_waiting_order_uses_the_account_the_stocks_risk_and_its_
     )  # no account: nothing to show, and never someone else's
 
 
+def test_the_pre_trade_ticket_scores_a_buy_not_placed_yet_and_lists_announced_actions(env):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    got = c.get(f"/api/paper/ticket?instrument_id={ids['AAA']}&qty=3000&price=200").json()
+    assert got["price"] == "200"
+    assert got["impact"]["pct_of_equity"] == pytest.approx(100 * 600000 / 100000)
+    assert any("cash" in w for w in got["impact"]["warnings"]) and got["upcoming"] == []
+    assert c.get(f"/api/paper/ticket?instrument_id={ids['AAA']}&qty=0").status_code == 422
+    other, c2 = trader(conn, app, clock, "bob@example.com")
+    assert c2.get(f"/api/paper/ticket?instrument_id={ids['AAA']}&qty=1&price=1").status_code == 404
+
+
 def test_the_impact_adds_the_phase_of_the_sector_indices_and_still_works_when_that_analysis_is_down(
     env, monkeypatch
 ):
