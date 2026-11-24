@@ -14,14 +14,14 @@ def _walk(seed: int, n: int = 2500):
 
 def test_all_four_patterns_are_found_and_each_has_a_stop_under_its_trigger():
     seen = set()
-    for seed in range(6):
+    for seed in range(12):
         for f in bp.find(*_walk(seed)):
             seen.add(f.kind)
             assert 0 < f.stop < f.trigger and f.start <= f.signal
             assert (f.trigger - f.stop) / f.trigger <= bp.MAXRISK / (1 - bp.MAXRISK) + 1e-9
             assert f.state in {"waiting", "breakout", "stopped", "failed", "expired", "done"}
             assert (f.fill is None) == (f.state in {"waiting", "failed", "expired"})
-    assert seen == set(bp.KINDS)
+    assert seen == set(bp.KINDS) and "flat" not in seen
 
 
 def test_a_signal_never_depends_on_bars_after_it():
@@ -68,15 +68,15 @@ def test_the_state_of_an_order_follows_the_bars_after_the_signal():
 
 
 def test_active_keeps_the_newest_live_finding_of_each_kind_and_describe_names_the_prices():
-    old = bp.Found("flat", 1, 5, 10.0, 9.0, "waiting", None)
-    new = bp.Found("flat", 8, 12, 11.0, 10.0, "waiting", None)
+    old = bp.Found("flag", 1, 5, 10.0, 9.0, "waiting", None)
+    new = bp.Found("flag", 8, 12, 11.0, 10.0, "waiting", None)
     done = bp.Found("cup", 1, 5, 10.0, 9.0, "done", 6)
     got = bp.active([old, new, done])
-    assert got == {"flat": new}
+    assert got == {"flag": new}
     tone, text, detail = bp.describe(new)
     assert (
         tone == "info"
-        and "Flat base" in text
+        and "Bull flag" in text
         and "11.00" in text
         and "10.00" in detail
         and "no edge" in detail

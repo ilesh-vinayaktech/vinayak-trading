@@ -19,7 +19,10 @@ def test_a_short_history_has_no_pattern_figures():
     out, live = pattern_fields(_bars(0, 100))
     assert live == {} and set(out) == {
         "pat_tight",
-        "pat_flat",
+        "pat_flag",
+        "pat_double_bottom",
+        "pat_asc_triangle",
+        "pat_sym_triangle",
         "pat_cup",
         "pat_pullback",
         "pat_count",
@@ -39,7 +42,17 @@ def test_the_figures_are_one_or_zero_and_the_count_adds_them_up():
 
 def test_the_screen_matches_a_stock_with_a_pattern_and_the_fields_exist():
     assert all(
-        k in FIELDS for k in ("pat_tight", "pat_flat", "pat_cup", "pat_pullback", "pat_count")
+        k in FIELDS
+        for k in (
+            "pat_tight",
+            "pat_flag",
+            "pat_double_bottom",
+            "pat_asc_triangle",
+            "pat_sym_triangle",
+            "pat_cup",
+            "pat_pullback",
+            "pat_count",
+        )
     )
     preset = BY_ID["base-patterns"]
     row = {"pat_count": Decimal(2), "turnover_cr": Decimal(9)}

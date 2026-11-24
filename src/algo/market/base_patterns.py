@@ -13,13 +13,26 @@ import pandas as pd
 from numpy.typing import NDArray
 
 K, COOL, VALID, MAXRISK, FIRST = 5, 10, 10, 0.15, 130
-KINDS = ("tight", "flat", "cup", "pullback")
+KINDS = (
+    "tight",
+    "cup",
+    "pullback",
+    "flag",
+    "double_bottom",
+    "asc_triangle",
+    "sym_triangle",
+)  # what the product shows; "flat" is still detected for the study but not shown
+STUDY = ("tight", "flat", "cup", "pullback")
 CONTROLS = ("ctl_a", "ctl_b")  # the study's no-pattern controls; never shown to a user
 LABEL = {
     "tight": "Tight base",
     "flat": "Flat base",
     "cup": "Cup with handle",
     "pullback": "Pullback to 21/50 EMA",
+    "flag": "Bull flag",
+    "double_bottom": "Double bottom",
+    "asc_triangle": "Ascending triangle",
+    "sym_triangle": "Symmetrical triangle",
 }
 Sig = tuple[
     int, float, float, int
@@ -51,12 +64,12 @@ def detect(
 ) -> dict[str, list[Sig]]:
     """Signals per pattern from bar `first` on (never before bar 130, the longest look-back). `controls` adds the study's two no-pattern controls."""
     T = len(cc)
-    ph = pivots(hh, True)
+    ph, pl = pivots(hh, True), pivots(ll, False)
     sma50 = _ma(cc, 50)
     ema21 = pd.Series(cc).ewm(span=21, adjust=False).mean().to_numpy()
     ema50 = pd.Series(cc).ewm(span=50, adjust=False).mean().to_numpy()
     vm5, vm3 = _ma(vv, 5), _ma(vv, 3)
-    names = (*KINDS, "pullback_novol", *(CONTROLS if controls else ()))
+    names = (*KINDS, "flat", "pullback_novol", *(CONTROLS if controls else ()))
     out: dict[str, list[Sig]] = {p: [] for p in names}
     last = dict.fromkeys(names, -(10**9))
 
@@ -108,6 +121,61 @@ def detect(
             ):
                 add("flat", n, mx, mn, n - W + 1)
                 break
+        if up:  # bull flag still inside its flag: pole >= 20% in 15 bars, tight flag of 5-15 bars
+            for fl in range(5, 16):
+                w0 = n - fl
+                if w0 < 17:
+                    continue
+                pole_l, pole_h = ll[w0 - 15 : w0].min(), hh[w0 - 15 : w0].max()
+                top, bot = hh[w0 : n + 1].max(), ll[w0 : n + 1].min()
+                if (
+                    ll[w0 - 15 : w0].argmin() < hh[w0 - 15 : w0].argmax()
+                    and pole_h / pole_l >= 1.2
+                    and top <= 1.03 * pole_h
+                    and top - bot <= 0.12 * pole_h
+                    and bot >= pole_h - 0.5 * (pole_h - pole_l)
+                ):
+                    add("flag", n, top, bot, w0 - 15)
+                    break
+        Lo = pl[: np.searchsorted(pl, n - K, side="right")]
+        if up and len(Lo) >= 2:  # double bottom, neckline not yet broken
+            l1, l2 = Lo[-2], Lo[-1]
+            neck = hh[l1 : l2 + 1].max()
+            if (
+                15 <= l2 - l1 <= 60
+                and abs(ll[l2] / ll[l1] - 1) <= 0.03
+                and neck >= 1.08 * max(ll[l1], ll[l2])
+                and ll[l1] <= 0.9 * hh[max(0, l1 - 60) : l1 + 1].max()
+                and n - l2 <= 30
+                and hh[l2 + 1 : n + 1].max() <= neck * 1.0001
+            ):
+                add("double_bottom", n, neck, min(ll[l1], ll[l2]), int(l1))
+        if len(P) >= 2 and len(Lo) >= 2:  # triangles, price still inside
+            h1, h2, l1, l2 = P[-2], P[-1], Lo[-2], Lo[-1]
+            lo_start = int(min(h1, l1))
+            if (
+                up
+                and abs(hh[h2] / hh[h1] - 1) <= 0.015
+                and h2 - h1 >= 8
+                and ll[l2] >= 1.02 * ll[l1]
+                and 15 <= n - lo_start <= 80
+                and n - max(h2, l2) <= 40
+                and hh[max(h2, l2) + 1 : n + 1].max() <= max(hh[h1], hh[h2]) * 1.0001
+            ):
+                add("asc_triangle", n, max(hh[h1], hh[h2]), ll[l2], lo_start)
+            if (
+                h2 - h1 >= 5
+                and l2 - l1 >= 5
+                and hh[h2] < 0.99 * hh[h1]
+                and ll[l2] > 1.01 * ll[l1]
+                and 20 <= n - lo_start <= 80
+                and n - max(h2, l2) <= 40
+            ):
+                su, sl = (hh[h2] - hh[h1]) / (h2 - h1), (ll[l2] - ll[l1]) / (l2 - l1)
+                upper_n, lower_n = hh[h1] + su * (n - h1), ll[l1] + sl * (n - l1)
+                w0_ = hh[h1] + su * (lo_start - h1) - (ll[l1] + sl * (lo_start - l1))
+                if up and 0 < upper_n - lower_n <= 0.6 * w0_ and lower_n <= cc[n] <= upper_n:
+                    add("sym_triangle", n, upper_n, lower_n, lo_start)
         for bi in range(
             len(P) - 1, max(len(P) - 4, 0), -1
         ):  # cup with handle: right rim among the last 3 confirmed pivot highs

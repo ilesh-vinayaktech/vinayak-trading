@@ -39,7 +39,11 @@ Sig = tuple[int, float, float]  # n, trigger, stop
 
 def detect(cc, hh, ll, vv) -> dict[str, list[Sig]]:  # type: ignore[no-untyped-def]
     """The shared detector (algo.market.base_patterns) with the study's controls, without the pattern start."""
-    return {k: [s[:3] for s in v] for k, v in _detect(cc, hh, ll, vv, controls=True).items()}
+    return {
+        k: [s[:3] for s in v]
+        for k, v in _detect(cc, hh, ll, vv, controls=True).items()
+        if k in PATS
+    }
 
 
 def selftest() -> None:

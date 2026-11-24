@@ -46,13 +46,16 @@ _TECH = (
     ("volume_ratio", "Volume vs 20-day average", "volume", "x"),
     ("turnover_cr", "Daily traded value (20-day avg)", "volume", "crore"),
 )
-# base patterns forming right now (algo.market.base_patterns): 1 when the pattern's buy-stop is resting or filled within 5 sessions with the stop intact, else 0; None when there are too few bars
+# chart patterns forming right now (algo.market.base_patterns): 1 when the pattern's buy-stop is resting or filled within 5 sessions with the stop intact, else 0; None when there are too few bars
 PATTERN_FIELDS: tuple[tuple[str, str, str, str], ...] = (
     ("pat_tight", "Tight base forming (1 yes, 0 no)", "pattern", "x"),
-    ("pat_flat", "Flat base forming (1 yes, 0 no)", "pattern", "x"),
     ("pat_cup", "Cup with handle forming (1 yes, 0 no)", "pattern", "x"),
     ("pat_pullback", "Pullback to 21/50 EMA on lighter volume (1 yes, 0 no)", "pattern", "x"),
-    ("pat_count", "Base patterns forming now (count)", "pattern", "x"),
+    ("pat_flag", "Bull flag forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_double_bottom", "Double bottom forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_asc_triangle", "Ascending triangle forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_sym_triangle", "Symmetrical triangle forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_count", "Chart patterns forming now (count)", "pattern", "x"),
 )
 # (key, label, group, unit) of the NSE delivery / ownership / insider / deal fields; computed by algo.screener.smart_money
 SMART_MONEY_FIELDS: tuple[tuple[str, str, str, str], ...] = (

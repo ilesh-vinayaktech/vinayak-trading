@@ -9,7 +9,7 @@ import type { ChartHandles } from "./DrawingTools";
 const LIVE = new Set(["waiting", "breakout"]);
 const STATE_TEXT: Record<string, string> = { waiting: "buy-stop resting", breakout: "broke out", done: "broke out earlier", stopped: "stopped out", failed: "failed before the break", expired: "no break in 10 days" };
 
-/** Draws every base pattern found on the stock's daily candles: a green line at the buy-above price (top of the range), a red dashed line at the stop (low of the range), both from where the pattern began to 10 sessions after it was recognised, and a label on the bar it was recognised.
+/** Draws every chart pattern found on the stock's daily candles: a green line at the buy-above price (top of the range), a red dashed line at the stop (low of the range), both from where the pattern began to 10 sessions after it was recognised, and a label on the bar it was recognised.
  * Patterns that are still live are bold; old ones (broke out, stopped, expired) are faint. Daily candles only. Takes everything off again when switched off or changed. */
 export function useBasePatterns(handles: MutableRefObject<ChartHandles | null>, ready: number, on: boolean, symbol: string, adjust: string, firstDay: string | undefined) {
   const q = useQuery({ queryKey: ["market", "base-patterns", symbol, adjust, firstDay], queryFn: () => api.marketBasePatterns(symbol, firstDay ?? "", adjust), enabled: on && !!firstDay, retry: false, staleTime: 5 * 60_000 });
@@ -47,11 +47,11 @@ const Glyph = () => (
   </svg>
 );
 
-/** The rail button that draws the base patterns (tight base, flat base, cup with handle, pullback to the 21/50 EMA) with their buy-above and stop prices. Daily candles only. */
+/** The rail button that draws the base patterns (cup with handle, bull flag, double bottom, triangles, tight base, pullback to the 21/50 EMA) with their buy-above and stop prices. Daily candles only. */
 export function BasePatternsButton({ on, onToggle, daily, loading, failed, count, live }: { on: boolean; onToggle: () => void; daily: boolean; loading: boolean; failed: boolean; count: number; live: number }) {
-  const note = !daily ? "Base patterns: shown on daily candles only" : failed ? "The base patterns could not be loaded" : loading ? "Looking for base patterns…" : on ? `Base patterns: ${count} found, ${live} live now. Green = buy above, red dashed = stop. Past tests found no edge over the market after costs: shapes to look at, not signals` : "Base patterns: draw tight bases, flat bases, cups with handles and pullbacks to the 21/50 EMA, each with its buy-above and stop price";
+  const note = !daily ? "Chart patterns: shown on daily candles only" : failed ? "The chart patterns could not be loaded" : loading ? "Looking for chart patterns…" : on ? `Chart patterns: ${count} found, ${live} live now. Green = buy above, red dashed = stop. Past tests found no edge over the market after costs: shapes to look at, not signals` : "Chart patterns: draw cups with handles, bull flags, double bottoms, triangles, tight bases and pullbacks to the 21/50 EMA, each with its buy-above and stop price";
   return (
-    <button type="button" title={note} aria-label="Base patterns" aria-pressed={on} disabled={!daily} onClick={onToggle} className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors disabled:opacity-40 ${on ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100"}`}>
+    <button type="button" title={note} aria-label="Chart patterns" aria-pressed={on} disabled={!daily} onClick={onToggle} className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors disabled:opacity-40 ${on ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100"}`}>
       <Glyph />
     </button>
   );

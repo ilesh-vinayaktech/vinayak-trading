@@ -394,9 +394,9 @@ PRESETS: tuple[Preset, ...] = (
     ),
     _p(
         "base-patterns",
-        "Base patterns forming",
+        "Chart patterns forming",
         "technical",
-        "A tight base, flat base, cup with handle or pullback to the 21/50 EMA is set up right now, in a stock trading at least Rs 5 crore a day. Each shows its buy-above and stop price in the stock's notes. Past tests found no edge over the market after costs: a list of shapes to look at, not signals.",
+        "A tight base, cup with handle, bull flag, double bottom, ascending or symmetrical triangle, or a pullback to the 21/50 EMA is set up right now, in a stock trading at least Rs 5 crore a day. Each shows its buy-above and stop price in the stock's notes. Past tests found no edge over the market after costs: a list of shapes to look at, not signals.",
         "pat_count",
         C("pat_count", "gte", 1),
         C("turnover_cr", "gte", 5),
