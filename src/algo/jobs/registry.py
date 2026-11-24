@@ -279,6 +279,7 @@ JOBS: tuple[Job, ...] = (
                 "--interval",
                 "0.5",
                 "--revise",
+                "--refresh",
             ),
         ),  # fmt: skip
         "Re-read the last week of Kite daily candles and keep the final values: yesterday's evening candle is provisional, a changed candle is stored as the next dataset version and the history is kept (also fills a missed day); frozen days are never touched",

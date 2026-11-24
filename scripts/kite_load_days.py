@@ -20,8 +20,9 @@ import psycopg
 
 from algo.data.kite_ingest import day_work, load_days, load_end
 from algo.data.lake import LocalLake
-from algo.data.providers.kite import KiteClient, KiteTokenExpired
+from algo.data.providers.kite import KiteClient, KiteInputError, KiteTokenExpired
 from algo.data.providers.kite_session import load_env, load_token, urllib_http
+from algo.live.instrument_refresh import refresh
 
 IST = ZoneInfo("Asia/Kolkata")
 ap = argparse.ArgumentParser()
@@ -36,6 +37,11 @@ ap.add_argument("--token-file", type=Path, default=Path("data/secrets/kite_token
 ap.add_argument("--interval", type=float, default=2.0)
 ap.add_argument("--workers", type=int, default=2)
 ap.add_argument("--revise", action="store_true")
+ap.add_argument(
+    "--refresh",
+    action="store_true",
+    help="bring today's Kite instrument list and token mapping up to date first (the feed only does it after 09:05)",
+)
 a = ap.parse_args()
 if not a.db:
     raise SystemExit("error: pass --db or set ALGO_DB_URL")
@@ -58,6 +64,13 @@ if tok is None:
 client = KiteClient(env["ZERODHA_API_KEY"], tok[0], urllib_http, min_interval=a.interval, retries=6)
 end = a.end or load_end(now)  # not today before 16:00 IST: the candle is unfinished (see load_end)
 lake = LocalLake(a.lake)
+if a.refresh:  # a stale token is the usual cause of "invalid token"; a failed refresh must stop the run, not load from yesterday's list
+    with psycopg.connect(a.db, autocommit=True) as c:
+        r = refresh(c, client, lake, a.lake, now=now, whole_market=True)
+    print(
+        f"instrument dump: {r.mapped} mapped; added {len(r.added)}; dropped {len(r.dropped)}; token changes {len(r.token_changes)}",
+        flush=True,
+    )
 with psycopg.connect(a.db, autocommit=True) as conn:
     work = day_work(conn)
 if a.symbols:
@@ -77,6 +90,9 @@ def one(token: int, symbol: str, iid: int):
 
 
 failed: list[str] = []
+rejected: list[
+    str
+] = []  # Kite no longer serves the token (suspended, delisted): the next refresh drops it, so not a job failure
 try:
     with ThreadPoolExecutor(max_workers=a.workers) as pool:
         futures = {pool.submit(one, *w): w[1] for w in work}
@@ -89,6 +105,13 @@ try:
             except Exception as e:  # one stock failing must not end the run, or leave it silently draining the queue
                 with lock:
                     done += 1
+                    if isinstance(e, KiteInputError) and "invalid token" in str(e):
+                        rejected.append(futures[f])
+                        print(
+                            f"{done}/{len(work)} {futures[f]}: SKIPPED, Kite rejects its token",
+                            flush=True,
+                        )
+                        continue
                     failed.append(futures[f])
                     print(
                         f"{done}/{len(work)} {futures[f]}: FAILED {type(e).__name__}: {str(e)[:200]}",
@@ -112,6 +135,8 @@ except KiteTokenExpired:
     )
     sys.exit(3)
 print(f"DONE rows loaded this run: {total:,}; {len(failed)} stock(s) failed", flush=True)
+if rejected:
+    print(f"token rejected by Kite (skipped): {', '.join(rejected[:50])}", flush=True)
 if failed:
     print(f"failed: {', '.join(failed[:50])}", flush=True)
     sys.exit(1)
