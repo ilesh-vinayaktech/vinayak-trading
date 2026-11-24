@@ -1192,6 +1192,7 @@ export const scoreboardSchema = z.object({
   return_pct: z.number().nullable(),
   benchmark_pct: z.number().nullable(),
   excess_pct: z.number().nullable(),
+  control: z.object({ median_pct: z.number(), p10_pct: z.number(), p90_pct: z.number(), beat_pct: z.number() }).nullable(),
   verdict: z.enum(["too_early", "ahead", "behind"]),
   note: z.string(),
   benchmark: z.string(),

@@ -195,6 +195,13 @@
    "name": "corporate-actions-daily"
   },
   {
+   "calendar": "Mon..Fri *-*-* 19:25 Asia/Kolkata",
+   "description": "Announced board meetings for the whole market (today to 120 days ahead): results days and other business, shown beside orders, positions and on stock pages as a gap-risk warning",
+   "last_run": null,
+   "last_success_at": null,
+   "name": "board-meetings-daily"
+  },
+  {
    "calendar": "*-*-08 05:00 Asia/Kolkata",
    "description": "Rebuild corporate actions from NSE's full history for every active equity (about 2 hours at a polite pace; resumes after a throttle): catches revisions made after an ex-date and anything the daily job missed",
    "last_run": null,
@@ -361,7 +368,7 @@
    },
    {
     "level": "attention",
-    "text": "42 scheduled jobs have never run: kite-login-reminder, bhavcopy-daily, data-completeness and 39 more."
+    "text": "43 scheduled jobs have never run: kite-login-reminder, bhavcopy-daily, data-completeness and 40 more."
    }
   ],
   "status": "DOWN"
@@ -383,7 +390,7 @@
   "operational_reliability": {
    "items": [
     {
-     "detail": "none of the 42 jobs has run yet",
+     "detail": "none of the 43 jobs has run yet",
      "name": "scheduled jobs",
      "status": "UNKNOWN"
     },

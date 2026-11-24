@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
@@ -359,6 +360,19 @@ def journal_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[s
     }  # fmt: skip
 
 
+def _liquid_returns(conn: Any, start: date, end: date) -> list[float]:
+    """Percent move from `start` to `end` of the 200 most traded stocks (median traded value over the 90 days before `end`), from Kite's adjusted daily bars: the pool random baskets are drawn from."""
+    rows = conn.execute(
+        "WITH liquid AS (SELECT instrument_id FROM bar_1d WHERE source='kite' AND ts >= %(end)s::date - 90 AND ts < %(end)s::date + 1"
+        " GROUP BY instrument_id ORDER BY percentile_cont(0.5) WITHIN GROUP (ORDER BY close * volume) DESC LIMIT 200)"
+        " SELECT (SELECT close FROM bar_1d b WHERE b.instrument_id=l.instrument_id AND b.source='kite' AND b.ts < %(start)s::date + 1 ORDER BY b.ts DESC, b.dataset_version DESC LIMIT 1),"
+        " (SELECT close FROM bar_1d b WHERE b.instrument_id=l.instrument_id AND b.source='kite' AND b.ts < %(end)s::date + 1 ORDER BY b.ts DESC, b.dataset_version DESC LIMIT 1)"
+        " FROM liquid l",
+        {"start": start, "end": end},
+    ).fetchall()
+    return [float(100 * (b / a - 1)) for a, b in rows if a and b and a > 0]
+
+
 @router.get("/scoreboard")
 def scoreboard_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[str, Any]:
     """What this account has earned since it started against the market over the same days, with a verdict that stays `too_early` until there is enough evidence."""
@@ -389,8 +403,14 @@ def scoreboard_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dic
         trades=sm["trades"],
         wins=sm["wins"],
     )
+    control = None
+    if curve and r["return_pct"] is not None:
+        control = scoreboard.random_baskets(
+            _liquid_returns(conn, acct["started_on"], curve[-1][0]), r["return_pct"]
+        )
     return {
         **r,
+        "control": control,
         "benchmark": "Nifty 500 total return (gross)"
         if bench_id == 8
         else "Nifty 200 total return (gross)",

@@ -69,3 +69,18 @@ def test_no_equity_yet_or_no_benchmark_gives_no_excess_and_never_a_verdict():
         wins=1,
     )
     assert r["excess_pct"] is None and r["verdict"] == "too_early"
+
+
+def test_random_baskets_give_a_fixed_band_and_the_share_beaten_and_nothing_from_a_tiny_pool():
+    from algo.paper.scoreboard import random_baskets
+
+    pool = [float(i) for i in range(-20, 40)]  # 60 stocks from -20% to +39%
+    a = random_baskets(pool, 100.0)
+    assert a == random_baskets(pool, 100.0)  # same seed, same answer
+    assert (
+        a["beat_pct"] == 100.0
+        and a["p10_pct"] < a["median_pct"] < a["p90_pct"]
+        and 5 < a["median_pct"] < 15
+    )
+    assert random_baskets(pool, -100.0)["beat_pct"] == 0.0
+    assert random_baskets([1.0] * 29, 5.0) is None

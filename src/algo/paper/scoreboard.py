@@ -6,6 +6,8 @@ so a small lead is not a lead. Until MIN_DAYS sessions and MIN_TRADES closed tra
 
 from __future__ import annotations
 
+import random
+import statistics
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
@@ -60,3 +62,25 @@ def build(
             "Enough days and trades to read, but a lead over a gross index is a screen, not proof."
         )
     return out
+
+
+BASKET = 10  # stocks per random basket: the slots the frozen strategies use
+DRAWS = 1000
+MIN_POOL = 30  # fewer liquid stocks than this and a random basket says nothing
+
+
+def random_baskets(
+    returns: Sequence[float], account_pct: float, *, n: int = BASKET, draws: int = DRAWS
+) -> dict[str, float] | None:
+    """The luck yardstick: `draws` equal-weight buy-and-hold baskets of `n` stocks picked at random from `returns` (percent over the account's own days, zero cost), the middle 80% of their results,
+    and the share of them the account beat. Fixed seed, so the same data always gives the same answer. None when the pool is too small."""
+    if len(returns) < max(MIN_POOL, n):
+        return None
+    rng = random.Random(0)
+    res = sorted(statistics.fmean(rng.sample(returns, n)) for _ in range(draws))
+    return {
+        "median_pct": res[draws // 2],
+        "p10_pct": res[draws // 10],
+        "p90_pct": res[draws * 9 // 10],
+        "beat_pct": 100 * sum(1 for r in res if account_pct > r) / draws,
+    }

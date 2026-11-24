@@ -629,6 +629,30 @@ def test_the_scoreboard_compares_the_account_with_the_market_and_stays_too_early
     assert c2.get("/api/paper/scoreboard").status_code == 404
 
 
+def test_the_random_basket_pool_is_the_most_traded_stocks_priced_by_kite_on_the_account_days(env):
+    from algo.api.paper_routes import _liquid_returns
+
+    conn, app, clock, ids = env
+    for sym, (a, b, vol) in {"AAA": (100, 110, 1_000_000), "BBB": (200, 190, 5_000_000)}.items():
+        for day, close in ((TODAY - timedelta(days=5), a), (TODAY, b)):
+            conn.execute(
+                "INSERT INTO bar_1d (instrument_id,ts,open,high,low,close,volume,source,dataset_version,ingested_at) VALUES (%s,%s,%s,%s,%s,%s,%s,'kite',1,now())",
+                (
+                    ids[sym],
+                    datetime(day.year, day.month, day.day, 3, 45, tzinfo=UTC),
+                    close,
+                    close,
+                    close,
+                    close,
+                    vol,
+                ),
+            )
+    got = _liquid_returns(
+        conn, TODAY - timedelta(days=3), TODAY
+    )  # the start day has no bar: the one before it prices the start
+    assert sorted(got) == pytest.approx([-5.0, 10.0])
+
+
 def test_the_impact_adds_the_phase_of_the_sector_indices_and_still_works_when_that_analysis_is_down(
     env, monkeypatch
 ):
