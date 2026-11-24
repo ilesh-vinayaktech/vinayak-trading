@@ -46,7 +46,7 @@ export function AiReviewCard({ symbol, withButton = true }: { symbol: string; wi
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded px-1.5 py-0.5 font-semibold ${TONE[r.direction]}`}>AI: {WORD[r.direction]} in {r.horizon_days} sessions</span>
-            <span title="The model's own figure. It is kept so we can check it later; it is not a calibrated probability.">confidence {Math.round(r.confidence)}</span>
+            <span title="The model's own percentages for the three outcomes (they add up to 100). They are kept so we can check them later; they are not calibrated probabilities.">{r.probs ? (["down", "sideways", "up"] as const).map((k) => `${WORD[k]} ${r.probs?.[k]}%`).join(" · ") : `confidence ${Math.round(r.confidence)}`}</span>
             <button type="button" className="underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "hide" : "why"}</button>
           </div>
           <div>{r.summary}</div>

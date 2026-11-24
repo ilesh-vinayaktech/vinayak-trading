@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AiReviewButton, AiReviewCard } from "@/components/paper/AiReviewCard";
 import { api } from "@/lib/api/client";
 
-const review = { review_id: "r", symbol: "AAA", as_of: "2026-11-20", model: "m", prompt_version: "v1", direction: "up" as const, confidence: 58, horizon_days: 5, summary: "Trend up.", reasons: ["a"], risks: ["b"], would_change_mind: ["c"], created_at: "x", cached: false };
+const review = { review_id: "r", symbol: "AAA", as_of: "2026-11-20", model: "m", prompt_version: "v1", direction: "up" as const, confidence: 58, horizon_days: 5, summary: "Trend up.", reasons: ["a"], risks: ["b"], would_change_mind: ["c"], probs: { up: 58, sideways: 27, down: 15 }, created_at: "x", cached: false };
 const record = { model: "m", reviews: 1, scored: 3, hits: 2, hit_rate_pct: 66.7, by_confidence: [], unproven: true, needed: 100 };
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AiReviewCard symbol="AAA" /></QueryClientProvider>);
 
@@ -27,7 +27,7 @@ describe("AI review card", () => {
     vi.spyOn(api, "aiReview").mockResolvedValue({ enabled: true, model: "m", review, record });
     mount();
     expect(await screen.findByText(/AI: Rise in 5 sessions/)).toBeInTheDocument();
-    expect(screen.getByText(/confidence 58/)).toBeInTheDocument();
+    expect(screen.getByText("Fall 15% · Sideways 27% · Rise 58%")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "why" }));
     expect(screen.getByText(/Unproven: 3 of 100/)).toBeInTheDocument();
   });

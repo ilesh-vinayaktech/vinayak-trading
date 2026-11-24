@@ -1847,7 +1847,7 @@ export type TradeSummary = z.infer<typeof tradeSummarySchema>;
 export const aiReviewSchema = z.object({
   review_id: z.string(), symbol: z.string(), as_of: z.string(), model: z.string(), prompt_version: z.string(),
   direction: z.enum(["up", "down", "sideways"]), confidence: z.number(), horizon_days: z.number(), summary: z.string(),
-  reasons: z.array(z.string()), risks: z.array(z.string()), would_change_mind: z.array(z.string()), created_at: z.string(), cached: z.boolean(),
+  reasons: z.array(z.string()), risks: z.array(z.string()), would_change_mind: z.array(z.string()), probs: z.object({ up: z.number(), sideways: z.number(), down: z.number() }).nullable(), created_at: z.string(), cached: z.boolean(),
 });
 export type AiReview = z.infer<typeof aiReviewSchema>;
 export const aiRecordSchema = z.object({

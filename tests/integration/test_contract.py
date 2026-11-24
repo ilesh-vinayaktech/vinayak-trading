@@ -1042,8 +1042,9 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
                         "message": {
                             "content": json.dumps(
                                 {
-                                    "direction": "up",
-                                    "confidence": 58,
+                                    "up": 58,
+                                    "sideways": 27,
+                                    "down": 15,
                                     "summary": "Trend up.",
                                     "reasons": ["a"],
                                     "risks": ["b"],

@@ -19,10 +19,11 @@ LAST = date(2026, 11, 23)
 CFG = LlmConfig("nvapi-SECRET", "vendor/small", "https://api.example/v1", 40, 30.0)
 
 
-def model_answer(direction="up", confidence=64):
+def model_answer(up=64, sideways=21, down=15):
     d = {
-        "direction": direction,
-        "confidence": confidence,
+        "up": up,
+        "sideways": sideways,
+        "down": down,
         "summary": "Trend up.",
         "reasons": ["a"],
         "risks": ["b"],
@@ -113,7 +114,7 @@ def test_an_unknown_stock_a_missing_key_a_bad_answer_and_a_busy_limit_each_say_s
     conn, app, clock, calls, c = env
     assert c.post("/api/ai/review", json={"symbol": "NOPE"}).status_code == 404
     assert c.post("/api/ai/review", json={}).status_code == 422
-    app.state.llm_http = lambda *a: (200, model_answer(direction="moon"))
+    app.state.llm_http = lambda *a: (200, model_answer(up=99))
     r = c.post("/api/ai/review", json={"symbol": "AAA"})
     assert r.status_code == 502 and "could not be used" in r.json()["detail"]
     for _ in range(36):

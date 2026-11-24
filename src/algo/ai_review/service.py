@@ -46,6 +46,7 @@ def _out(conn: psycopg.Connection, row: tuple[Any, ...], *, cached: bool) -> dic
         "review_id": str(row[0]), "symbol": symbol[0] if symbol else "", "as_of": row[2].isoformat(), "model": row[3], "prompt_version": row[4],
         "direction": row[5], "confidence": row[6], "horizon_days": row[7], "summary": row[8],
         "reasons": d.get("reasons", []), "risks": d.get("risks", []), "would_change_mind": d.get("would_change_mind", []),
+        "probs": d.get("probs"),  # None on a v1 review (one self-rated confidence only)
         "created_at": row[10].isoformat(), "cached": cached,
     }  # fmt: skip
 

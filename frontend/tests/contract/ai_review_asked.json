@@ -6,7 +6,12 @@
  "direction": "up",
  "horizon_days": 5,
  "model": "vendor/small",
- "prompt_version": "v1",
+ "probs": {
+  "down": 15,
+  "sideways": 27,
+  "up": 58
+ },
+ "prompt_version": "v2",
  "reasons": [
   "a"
  ],
