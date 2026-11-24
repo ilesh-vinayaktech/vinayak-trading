@@ -1,10 +1,11 @@
-# ruff: noqa: E501
+# ruff: noqa: E501, B023
 """Base patterns with a buy-stop above the range and a stop under it (tight base, flat base, cup with handle, pullback to the 21/50 EMA). One detector for the
 screener, the stock notes and the chart. Rules were frozen for `scripts/study_base_patterns.py` (2026-11-24); that study found NO edge over the market after costs,
 so these are shapes to look at, not signals. Pure: lists of floats in, findings out; the decision at bar n uses bars <= n only (pivots only once K bars old)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,9 +35,12 @@ LABEL = {
     "asc_triangle": "Ascending triangle",
     "sym_triangle": "Symmetrical triangle",
 }
+Lines = tuple[
+    tuple[tuple[int, float], ...], ...
+]  # polylines to draw: each a run of (bar index, price) points
 Sig = tuple[
-    int, float, float, int
-]  # signal bar, trigger (top of the range), stop (low of the range), first bar of the pattern
+    int, float, float, int, Lines
+]  # signal bar, trigger (top of the range), stop (low of the range), first bar of the pattern, the shape's lines
 
 
 def pivots(x: NDArray[Any], high: bool) -> NDArray[Any]:
@@ -73,14 +77,16 @@ def detect(
     out: dict[str, list[Sig]] = {p: [] for p in names}
     last = dict.fromkeys(names, -(10**9))
 
-    def add(p: str, n: int, trig: float, stop: float, start: int) -> None:
+    def add(
+        p: str, n: int, trig: float, stop: float, start: int, geo: Callable[[], Lines] | None = None
+    ) -> None:
         if (
             p in out
             and n >= last[p] + COOL
             and 0 < stop < trig
             and (trig - stop) / trig <= MAXRISK / (1 - MAXRISK)
         ):
-            out[p].append((n, float(trig), float(stop), start))
+            out[p].append((n, float(trig), float(stop), start, geo() if geo else ()))
             last[p] = n
 
     for n in range(max(first, FIRST), T):
@@ -97,7 +103,22 @@ def detect(
                 s3 = ll[n - 2 : n + 1].min()
                 add("pullback_novol", n, hh[n], s3, n - 2)
                 if vm3[n] <= 0.8 * vv[n - 22 : n - 2].mean():
-                    add("pullback", n, hh[n], s3, n - 2)
+                    add(
+                        "pullback",
+                        n,
+                        hh[n],
+                        s3,
+                        n - 2,
+                        lambda: (
+                            (
+                                (
+                                    n - 19 + int(hh[n - 19 : n + 1].argmax()),
+                                    float(hh[n - 19 : n + 1].max()),
+                                ),
+                                (n, float(ll[n])),
+                            ),
+                        ),
+                    )
         if up and len(P) >= 3:  # tight base: three contracting swings
             p1, p2, p3 = P[-3], P[-2], P[-1]
             if n - p1 <= 80 and n - p3 >= 3:
@@ -111,7 +132,29 @@ def detect(
                     and d3 <= 0.08
                     and vm5[n] <= 0.7 * vv[n - 55 : n - 5].mean()
                 ):
-                    add("tight", n, hh[p3 : n + 1].max(), ll[p3 : n + 1].min(), int(p1))
+                    q1, q2, q3 = (
+                        int(a + ll[a : b + 1].argmin()) for a, b in ((p1, p2), (p2, p3), (p3, n))
+                    )
+                    add(
+                        "tight",
+                        n,
+                        hh[p3 : n + 1].max(),
+                        ll[p3 : n + 1].min(),
+                        int(p1),
+                        lambda: (
+                            tuple(
+                                (int(i), float(x))
+                                for i, x in (
+                                    (p1, hh[p1]),
+                                    (q1, ll[q1]),
+                                    (p2, hh[p2]),
+                                    (q2, ll[q2]),
+                                    (p3, hh[p3]),
+                                    (q3, ll[q3]),
+                                )
+                            ),
+                        ),
+                    )
         for W in (15, 25, 40):  # flat base
             mx, mn = hh[n - W + 1 : n + 1].max(), ll[n - W + 1 : n + 1].min()
             if (
@@ -135,7 +178,24 @@ def detect(
                     and top - bot <= 0.12 * pole_h
                     and bot >= pole_h - 0.5 * (pole_h - pole_l)
                 ):
-                    add("flag", n, top, bot, w0 - 15)
+                    xs = np.arange(w0, n + 1)
+                    fu, fl_ = np.polyfit(xs, hh[w0 : n + 1], 1), np.polyfit(xs, ll[w0 : n + 1], 1)
+                    pole = (
+                        (w0 - 15 + int(ll[w0 - 15 : w0].argmin()), float(pole_l)),
+                        (w0 - 15 + int(hh[w0 - 15 : w0].argmax()), float(pole_h)),
+                    )
+                    add(
+                        "flag",
+                        n,
+                        top,
+                        bot,
+                        w0 - 15,
+                        lambda: (
+                            pole,
+                            ((w0, float(np.polyval(fu, w0))), (n, float(np.polyval(fu, n)))),
+                            ((w0, float(np.polyval(fl_, w0))), (n, float(np.polyval(fl_, n)))),
+                        ),
+                    )
                     break
         Lo = pl[: np.searchsorted(pl, n - K, side="right")]
         if up and len(Lo) >= 2:  # double bottom, neckline not yet broken
@@ -149,7 +209,18 @@ def detect(
                 and n - l2 <= 30
                 and hh[l2 + 1 : n + 1].max() <= neck * 1.0001
             ):
-                add("double_bottom", n, neck, min(ll[l1], ll[l2]), int(l1))
+                pk = int(l1 + hh[l1 : l2 + 1].argmax())
+                add(
+                    "double_bottom",
+                    n,
+                    neck,
+                    min(ll[l1], ll[l2]),
+                    int(l1),
+                    lambda: (
+                        ((int(l1), float(ll[l1])), (pk, float(hh[pk])), (int(l2), float(ll[l2]))),
+                        ((int(l1), float(neck)), (n, float(neck))),
+                    ),
+                )
         if len(P) >= 2 and len(Lo) >= 2:  # triangles, price still inside
             h1, h2, l1, l2 = P[-2], P[-1], Lo[-2], Lo[-1]
             lo_start = int(min(h1, l1))
@@ -162,7 +233,19 @@ def detect(
                 and n - max(h2, l2) <= 40
                 and hh[max(h2, l2) + 1 : n + 1].max() <= max(hh[h1], hh[h2]) * 1.0001
             ):
-                add("asc_triangle", n, max(hh[h1], hh[h2]), ll[l2], lo_start)
+                top_ = float(max(hh[h1], hh[h2]))
+                rise = (ll[l2] - ll[l1]) / (l2 - l1)
+                add(
+                    "asc_triangle",
+                    n,
+                    top_,
+                    ll[l2],
+                    lo_start,
+                    lambda: (
+                        ((int(h1), top_), (n, top_)),
+                        ((int(l1), float(ll[l1])), (n, float(ll[l1] + rise * (n - l1)))),
+                    ),
+                )
             if (
                 h2 - h1 >= 5
                 and l2 - l1 >= 5
@@ -175,7 +258,17 @@ def detect(
                 upper_n, lower_n = hh[h1] + su * (n - h1), ll[l1] + sl * (n - l1)
                 w0_ = hh[h1] + su * (lo_start - h1) - (ll[l1] + sl * (lo_start - l1))
                 if up and 0 < upper_n - lower_n <= 0.6 * w0_ and lower_n <= cc[n] <= upper_n:
-                    add("sym_triangle", n, upper_n, lower_n, lo_start)
+                    add(
+                        "sym_triangle",
+                        n,
+                        upper_n,
+                        lower_n,
+                        lo_start,
+                        lambda: (
+                            ((int(h1), float(hh[h1])), (n, float(upper_n))),
+                            ((int(l1), float(ll[l1])), (n, float(lower_n))),
+                        ),
+                    )
         for bi in range(
             len(P) - 1, max(len(P) - 4, 0), -1
         ):  # cup with handle: right rim among the last 3 confirmed pivot highs
@@ -200,7 +293,22 @@ def detect(
                     and hl >= seg.min() + 0.5 * (rim - seg.min())
                     and hh[b + 1 : n + 1].max() <= hh[b] * 1.0001
                 ):
-                    add("cup", n, hh[b], hl, int(a))
+                    hi_ = int(b + ll[b : n + 1].argmin())
+                    add(
+                        "cup",
+                        n,
+                        hh[b],
+                        hl,
+                        int(a),
+                        lambda: (
+                            (
+                                (int(a), float(hh[a])),
+                                (int(lowi), float(ll[lowi])),
+                                (int(b), float(hh[b])),
+                                (hi_, float(hl)),
+                            ),
+                        ),
+                    )
                     break
     return out
 
@@ -214,10 +322,11 @@ class Found:
     stop: float  # sell below this
     state: str  # waiting | breakout | stopped | failed | expired | done
     fill: int | None  # the bar the buy-stop would have filled on, if it did
+    lines: Lines  # the pattern's own shape as polylines of (bar index, price): cup curve, flag channel, triangle lines, ...
 
 
 def _state(sig: Sig, high: NDArray[Any], low: NDArray[Any]) -> tuple[str, int | None]:
-    n, trig, stop, _ = sig
+    n, trig, stop, *_ = sig
     last = len(high) - 1
     for d in range(n + 1, min(n + VALID, last) + 1):
         if high[d] >= trig:
@@ -247,7 +356,7 @@ def find(
             continue
         for sg in sigs:
             state, fill = _state(sg, h, lo)
-            out.append(Found(kind, sg[3], sg[0], sg[1], sg[2], state, fill))
+            out.append(Found(kind, sg[3], sg[0], sg[1], sg[2], state, fill, sg[4]))
     return sorted(out, key=lambda f: (f.signal, f.kind))
 
 

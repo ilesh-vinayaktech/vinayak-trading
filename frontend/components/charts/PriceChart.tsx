@@ -27,7 +27,7 @@ import { toPoints, type Active } from "@/lib/indicators";
 import type { Bars, IndicatorDef, IndicatorSeries, InstrumentDetail, SignalDay, Timeframe } from "@/lib/schemas";
 import { IST_OFFSET_S, TIMEFRAME_LABELS, barLabel, barOfDay, barTime, isIntraday } from "@/lib/timeframes";
 import { AutoToolButton, useAutoLines } from "./AutoAnalysis";
-import { BasePatternsButton, useBasePatterns } from "./BasePatterns";
+import { ALL_PATTERN_KINDS, BasePatternsButton, PATTERN_KINDS, useBasePatterns, type PatternKind } from "./BasePatterns";
 import { MarketContextButton } from "./MarketContext";
 import { RiseScoreButton, useRiseScorePane } from "./RiseScore";
 import { DrawingTools, type ChartHandles, type DrawingApi } from "./DrawingTools";
@@ -149,11 +149,14 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   }, [rise]);
   // base patterns: tight / flat / cup-with-handle / EMA pullback drawn with their buy-above and stop prices (daily candles); on/off is remembered in this browser
   const [base, setBase] = useState(false);
+  const [baseOpen, setBaseOpen] = useState(true);
+  const [baseKinds, setBaseKinds] = useState<ReadonlySet<PatternKind>>(ALL_PATTERN_KINDS);
   const baseLoaded = useRef(false);
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(BASE_KEY) ?? "null") as { on?: unknown } | null;
+      const saved = JSON.parse(localStorage.getItem(BASE_KEY) ?? "null") as { on?: unknown; kinds?: unknown } | null;
       if (saved && typeof saved.on === "boolean") setBase(saved.on);
+      if (saved && Array.isArray(saved.kinds)) setBaseKinds(new Set(PATTERN_KINDS.map((k) => k.kind).filter((k) => (saved.kinds as unknown[]).includes(k))));
     } catch {
       // storage blocked or unreadable: keep the default
     }
@@ -162,11 +165,11 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   useEffect(() => {
     if (!baseLoaded.current) return;
     try {
-      localStorage.setItem(BASE_KEY, JSON.stringify({ on: base }));
+      localStorage.setItem(BASE_KEY, JSON.stringify({ on: base, kinds: [...baseKinds] }));
     } catch {
       // storage blocked: the choice just is not remembered
     }
-  }, [base]);
+  }, [base, baseKinds]);
   const contextQ = useQuery({ queryKey: ["market", "context", symbol], queryFn: () => api.marketContext(symbol), retry: false, enabled: context });
   const onExtendRef = useRef(onExtend);
   onExtendRef.current = onExtend;
@@ -329,7 +332,7 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   }, [active, data, ready, colorsFor, bars]); // bars: a wider load (earlier history) draws the indicator further back
 
   const isDaily = timeframe === "1d";
-  const baseState = useBasePatterns(handles, ready, base && isDaily, symbol, adjust, bars[0]?.date);
+  const baseState = useBasePatterns(handles, ready, base && isDaily, symbol, adjust, bars[0]?.date, baseKinds);
   const riseState = useRiseScorePane(handles, ready, rise && isDaily, symbol, bars[0]?.date, active.filter((a) => a.visible && data?.indicators.find((x) => x.spec === a.spec)?.pane === "pane").length + 1);
 
   // the candle still forming follows the feed: updated in place, so zoom and position are kept (no rebuild of the chart).
@@ -496,7 +499,7 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   );
   const hiddenRows = paneRows.filter(({ a }) => !a.visible);
   return (
-    <DrawingTools handles={handles.current} ready={ready} tick={tick} bars={bars} instrumentId={instrumentId} adjust={adjust} timeframe={timeframe} above={legend} rail={<><AutoToolButton on={auto} onToggle={() => { setAuto((v) => !v); setAutoOpen(true); }} kinds={autoKinds} onKinds={setAutoKinds} counts={autoCounts} open={autoOpen} onOpen={setAutoOpen} /><BasePatternsButton on={base && isDaily} onToggle={() => setBase((v) => !v)} daily={isDaily} loading={baseState.loading} failed={baseState.failed} count={baseState.count} live={baseState.live} /><RiseScoreButton on={rise && isDaily} onToggle={() => setRise((v) => !v)} daily={isDaily} loading={riseState.loading} failed={riseState.failed} unscored={riseState.unscored} /><MarketContextButton on={context} onToggle={() => { setContext((v) => !v); setContextOpen(true); }} open={contextOpen} onOpen={setContextOpen} data={contextQ.data} loading={context && contextQ.isLoading} failed={contextQ.isError} /></>} overlay={<>{controls}{paneOverlay}{hiddenRows.length ? <div className="pointer-events-none absolute bottom-9 right-20 z-20 flex gap-2">{hiddenRows.map(({ a, r }) => row(a, r))}</div> : null}</>} topbar={(api) => topbar({ ...api, screenshot })}>
+    <DrawingTools handles={handles.current} ready={ready} tick={tick} bars={bars} instrumentId={instrumentId} adjust={adjust} timeframe={timeframe} above={legend} rail={<><AutoToolButton on={auto} onToggle={() => { setAuto((v) => !v); setAutoOpen(true); }} kinds={autoKinds} onKinds={setAutoKinds} counts={autoCounts} open={autoOpen} onOpen={setAutoOpen} /><BasePatternsButton on={base && isDaily} onToggle={() => { setBase((v) => !v); setBaseOpen(true); }} daily={isDaily} loading={baseState.loading} failed={baseState.failed} counts={baseState.counts} kinds={baseKinds} onKinds={setBaseKinds} open={baseOpen} onOpen={setBaseOpen} /><RiseScoreButton on={rise && isDaily} onToggle={() => setRise((v) => !v)} daily={isDaily} loading={riseState.loading} failed={riseState.failed} unscored={riseState.unscored} /><MarketContextButton on={context} onToggle={() => { setContext((v) => !v); setContextOpen(true); }} open={contextOpen} onOpen={setContextOpen} data={contextQ.data} loading={context && contextQ.isLoading} failed={contextQ.isError} /></>} overlay={<>{controls}{paneOverlay}{hiddenRows.length ? <div className="pointer-events-none absolute bottom-9 right-20 z-20 flex gap-2">{hiddenRows.map(({ a, r }) => row(a, r))}</div> : null}</>} topbar={(api) => topbar({ ...api, screenshot })}>
       <div ref={ref} className="h-full w-full" data-testid="price-chart" />
     </DrawingTools>
   );

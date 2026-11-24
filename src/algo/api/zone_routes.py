@@ -690,7 +690,11 @@ def base_patterns_view(
         [float(b["close"]) for b in bars],
         [float(b["volume"]) for b in bars],
     )
-    keep = [f for f in found if days[f.signal] >= start.isoformat()][-80:]
+    inside = [f for f in found if days[f.signal] >= start.isoformat()]
+    keep = sorted(
+        (f for k in base_patterns.KINDS for f in [x for x in inside if x.kind == k][-6:]),
+        key=lambda f: f.signal,
+    )  # the newest six of each kind: more would bury the chart
     return {
         "symbol": sym,
         "patterns": [
@@ -699,6 +703,7 @@ def base_patterns_view(
                 "start": days[f.start], "signal": days[f.signal], "filled": days[f.fill] if f.fill is not None else None,
                 "end": days[min(f.signal + base_patterns.VALID, len(days) - 1)],
                 "trigger": f.trigger, "stop": f.stop,
+                "lines": [[{"day": days[i], "price": px} for i, px in ln] for ln in f.lines],
             }
             for f in keep
         ],
