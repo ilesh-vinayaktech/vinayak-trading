@@ -689,6 +689,41 @@
    "category": "fundamental",
    "conditions": [
     {
+     "field": "debt_to_equity",
+     "op": "lte",
+     "value": 0.5
+    },
+    {
+     "field": "interest_coverage",
+     "op": "gte",
+     "value": 5
+    },
+    {
+     "field": "cfo_to_profit",
+     "op": "gte",
+     "value": 0.75
+    },
+    {
+     "field": "free_cash_flow",
+     "op": "gt",
+     "value": 0
+    },
+    {
+     "field": "roce",
+     "op": "gte",
+     "value": 15
+    }
+   ],
+   "descending": true,
+   "description": "Survives a rate or demand shock: low debt, interest covered 5x+, 75%+ of profit turns into cash, free cash flow positive, self-funded ROCE 15%+.",
+   "id": "<id>",
+   "name": "Balance-sheet health",
+   "sort": "roce"
+  },
+  {
+   "category": "fundamental",
+   "conditions": [
+    {
      "field": "roa",
      "op": "gte",
      "value": 1

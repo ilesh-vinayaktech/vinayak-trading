@@ -93,6 +93,18 @@ PRESETS: tuple[Preset, ...] = (
         C("cfo_to_profit", "gte", 0.8),
     ),
     _p(
+        "balance-sheet-health",
+        "Balance-sheet health",
+        "fundamental",
+        "Survives a rate or demand shock: low debt, interest covered 5x+, 75%+ of profit turns into cash, free cash flow positive, self-funded ROCE 15%+.",
+        "roce",
+        C("debt_to_equity", "lte", 0.5),
+        C("interest_coverage", "gte", 5),
+        C("cfo_to_profit", "gte", 0.75),
+        C("free_cash_flow", "gt", 0),
+        C("roce", "gte", 15),
+    ),
+    _p(
         "strong-banks",
         "Strong banks and lenders",
         "fundamental",
