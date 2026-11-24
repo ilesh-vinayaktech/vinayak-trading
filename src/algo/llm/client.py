@@ -25,6 +25,10 @@ class LlmRateLimited(LlmError):
     """The provider answered 429 although the limiter allowed the request."""
 
 
+class LlmUnavailable(LlmError):
+    """The provider answered 5xx (Gemini sends 503 when it is overloaded): usually gone a moment later, so the caller may retry."""
+
+
 @dataclass(frozen=True)
 class LlmConfig:
     api_key: str
@@ -111,6 +115,8 @@ def chat(
         raise LlmError(f"the model did not answer within {cfg.timeout_s:.0f} s") from e
     if status == 429:
         raise LlmRateLimited("the model provider says too many requests; try again in a minute")
+    if status in (500, 502, 503, 504):
+        raise LlmUnavailable(f"the model provider is busy right now (HTTP {status})")
     if status != 200:
         raise LlmError(
             f"the model provider answered HTTP {status}"

@@ -158,6 +158,23 @@ def test_a_provider_failure_or_a_429_is_a_clear_error_and_stores_nothing(env):
     assert conn.execute("SELECT count(*) FROM ai_review").fetchone()[0] == 0
 
 
+def test_an_overloaded_provider_is_retried_and_each_try_counts_but_three_failures_are_an_error(env):
+    conn, _, _, _, run, sleeps = env
+    good, calls = Fake(), []
+
+    def flaky(url, headers, body, timeout):  # HTTP 503 twice, then an answer
+        calls.append(1)
+        return (503, b"overloaded") if len(calls) < 3 else good(url, headers, body, timeout)
+
+    assert run(http=flaky)["direction"] == "up" and len(calls) == 3 and sleeps == [2.0, 4.0]
+    assert conn.execute("SELECT count(*) FROM llm_call").fetchone()[0] == 3
+    with pytest.raises(service.ReviewError, match="HTTP 503.*Try again"):
+        run(
+            cfg=LlmConfig("k", "vendor/other", CFG.base_url, 40, 30.0),
+            http=Fake(status=503, body=b"x"),
+        )  # another model: not cached
+
+
 def test_with_the_limit_in_use_the_review_waits_a_little_or_is_refused_with_a_time_to_retry(env):
     conn, _, _, clock, run, sleeps = env
     for _ in range(36):  # the whole minute's allowance is spent

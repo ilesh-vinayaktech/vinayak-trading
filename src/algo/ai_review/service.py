@@ -14,7 +14,7 @@ from psycopg.types.json import Jsonb
 from algo.ai_review import facts as facts_mod
 from algo.ai_review import prompt
 from algo.llm import ratelimit
-from algo.llm.client import Http, LlmConfig, LlmError, chat, urllib_post
+from algo.llm.client import Http, LlmConfig, LlmError, LlmUnavailable, chat, urllib_post
 
 
 class ReviewError(RuntimeError):
@@ -26,6 +26,7 @@ class NotConfigured(ReviewError):
         super().__init__("The AI review is not set up on this server (no model key).")
 
 
+ATTEMPTS = 3  # tries when the provider answers 5xx
 COLUMNS = "review_id, instrument_id, as_of, model, prompt_version, direction, confidence, horizon_days, summary, detail, created_at"
 
 
@@ -84,13 +85,21 @@ def review(
     except facts_mod.NoData as e:
         raise ReviewError(str(e)) from e
     messages = prompt.build(f)
-    ratelimit.acquire(
-        connect, now=now, sleep=sleep, rpm=cfg.rpm, purpose="review", max_wait_s=max_wait_s
-    )  # may raise Busy: the caller says "try again in N s"
-    try:
-        reply = chat(cfg, messages, http=http or urllib_post)
-    except LlmError as e:
-        raise ReviewError(str(e)) from e
+    for attempt in range(ATTEMPTS):
+        ratelimit.acquire(
+            connect, now=now, sleep=sleep, rpm=cfg.rpm, purpose="review", max_wait_s=max_wait_s
+        )  # may raise Busy: the caller says "try again in N s"; every attempt is counted
+        try:
+            reply = chat(cfg, messages, http=http or urllib_post)
+            break
+        except (
+            LlmUnavailable
+        ) as e:  # an overloaded provider (HTTP 503) is usually fine a moment later
+            if attempt == ATTEMPTS - 1:
+                raise ReviewError(f"{e}. Try again in a moment.") from e
+            sleep(2.0 * (attempt + 1))
+        except LlmError as e:
+            raise ReviewError(str(e)) from e
     try:
         parsed = prompt.parse(reply.text)
     except prompt.ParseError as e:

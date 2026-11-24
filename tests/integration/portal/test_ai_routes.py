@@ -116,7 +116,7 @@ def test_an_unknown_stock_a_missing_key_a_bad_answer_and_a_busy_limit_each_say_s
     assert c.post("/api/ai/review", json={}).status_code == 422
     app.state.llm_http = lambda *a: (200, model_answer(up=99))
     r = c.post("/api/ai/review", json={"symbol": "AAA"})
-    assert r.status_code == 502 and "could not be used" in r.json()["detail"]
+    assert r.status_code == 424 and "could not be used" in r.json()["detail"]
     for _ in range(36):
         conn.execute(
             "INSERT INTO llm_call (called_at, purpose) VALUES (%s,'review')", (clock.now(),)

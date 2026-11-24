@@ -87,4 +87,6 @@ def ask(
             headers={"Retry-After": str(wait)},
         )
     except service.ReviewError as e:
-        raise HTTPException(502, str(e)) from e
+        raise HTTPException(
+            424, str(e)
+        ) from e  # not 502: Cloudflare replaces an origin 502 with its own "Bad gateway" page and the reason is lost
