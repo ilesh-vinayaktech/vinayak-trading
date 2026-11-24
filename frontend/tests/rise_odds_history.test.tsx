@@ -9,14 +9,22 @@ const HIST = riseOddsHistorySchema.parse(raw);
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("rise odds: how past calls did", () => {
-  it("shows each past day's picks against the median stock, and the stocks when a day is opened", async () => {
-    vi.stubGlobal("fetch", async (url: string) => new Response(JSON.stringify(String(url).includes("history") ? HIST : { day: null, horizon: 5, kind: "rel", side: "top", model_version: null, items: [] }), { status: 200 }));
+describe("rise odds: past calls", () => {
+  it("shows a past day's picks session by session against the median stock, for the day picked", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify(String(url).includes("history") ? HIST : { day: null, horizon: 5, kind: "rel", side: "top", model_version: null, items: [] }), { status: 200 });
+    });
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RiseOddsPanel /></QueryClientProvider>);
-    fireEvent.click(screen.getByRole("tab", { name: "How past calls did" }));
-    const first = HIST.days[0]!;
-    fireEvent.click(await screen.findByRole("button", { name: first.day }));
-    expect(screen.getAllByText(first.top[0]!.symbol).length).toBeGreaterThan(0);
-    expect(screen.getByText(/of the picks beat the median stock/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Past calls/ }));
+    expect(await screen.findByText(HIST.top[0]!.symbol)).toBeInTheDocument();
+    expect(screen.getByText("+5 days")).toBeInTheDocument();
+    expect(screen.getByText("Median stock")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Lag picks" }));
+    expect(screen.getByText(HIST.bottom[0]!.symbol)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: HIST.scored_days[1] } });
+    await screen.findByText("Median stock");
+    expect(asked.some((u) => u.includes(`day=${HIST.scored_days[1]}`))).toBe(true);
   });
 });

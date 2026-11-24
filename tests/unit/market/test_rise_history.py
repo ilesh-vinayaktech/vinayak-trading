@@ -1,35 +1,37 @@
-from datetime import date
+from datetime import date, timedelta
 
-from algo.market.rise_history import summarise
+from algo.market.rise_history import path
 
-D = date(2026, 11, 10)
-
-
-def row(side, sym, ret, med=0.5):
-    return (D, side, 1, sym, sym, 0.6, ret, med, 2000)
+D = date(2026, 11, 20)
 
 
-def test_a_top_pick_is_a_hit_above_the_market_median_and_a_bottom_pick_below_it():
+def row(iid, sym, prob, closes, gone=False):
+    """closes: the call day's close, then each following session's (None when not traded yet)."""
+    cd: list[object] = []
+    for k in range(6):
+        c = closes[k] if k < len(closes) else None
+        cd += [c, D + timedelta(days=k) if c is not None else None]
+    return (iid, sym, sym, prob, gone, *cd)
+
+
+def test_each_pick_shows_its_change_since_the_call_day_close_and_none_for_sessions_not_traded_yet():
     rows = [
-        row("top", "A", 2.0),
-        row("top", "B", -1.0),
-        row("bottom", "C", -3.0),
-        row("bottom", "D", -2.0),
-        row("bottom", "E", 4.0),
+        row(1, "A", 0.9, [100, 110, 121]),
+        row(2, "B", 0.1, [100, 90]),
+        row(3, "C", 0.5, [100, 100, 100]),
+        row(4, "D", 0.4, [100, 100, 100]),
     ]
-    out = summarise(rows, 15)
-    d = out["days"][0]
-    assert (d["top_median_pct"], d["top_hit_pct"]) == (0.5, 50.0)
-    assert (d["bottom_median_pct"], d["bottom_hit_pct"]) == (-2.0, 66.7)
-    assert out["summary"]["top"] == {"days": 1, "excess_pct": 0.0, "hit_pct": 50.0}
-    assert out["summary"]["bottom"]["excess_pct"] == -2.5
+    out = path(rows, 1)
+    assert [s["symbol"] for s in out["top"]] == ["A"] and [s["symbol"] for s in out["bottom"]] == [
+        "B"
+    ]
+    assert out["top"][0]["returns"] == [10.0, 21.0, None, None, None]
+    assert out["bottom"][0]["returns"] == [-10.0, None, None, None, None]
+    assert out["market_median_pct"] == [0.0, 0.0, None, None, None]  # median of +10, -10, 0, 0
+    assert out["sessions"][0] == (D + timedelta(days=1)).isoformat() and out["sessions"][2] is None
 
 
-def test_a_pick_equal_to_the_median_is_not_a_hit_and_no_rows_is_empty():
-    assert summarise([row("top", "A", 0.5)], 15)["days"][0]["top_hit_pct"] == 0.0
-    out = summarise([], 15)
-    assert out["days"] == [] and out["summary"]["top"] == {
-        "days": 0,
-        "excess_pct": None,
-        "hit_pct": None,
-    }
+def test_a_delisted_stock_is_never_a_pick_but_still_counts_for_the_median_and_nothing_is_empty():
+    out = path([row(1, "A", 0.9, [100, 100], gone=True), row(2, "B", 0.2, [100, 110])], 5)
+    assert [s["symbol"] for s in out["top"]] == ["B"] and out["stocks"] == 2
+    assert path([], 15)["top"] == [] and path([], 15)["market_median_pct"] == [None] * 5

@@ -303,7 +303,7 @@ export const api = {
   marketScore: (symbol: string) => get(`/api/market/score?symbol=${encodeURIComponent(symbol)}`, stockScoreSchema),
   marketContext: (symbol: string) => get(`/api/market/context?symbol=${encodeURIComponent(symbol)}`, marketContextSchema),
   marketRiseOdds: (symbol: string, kind: "rel" | "up" = "rel") => get(`/api/market/rise-odds?symbol=${encodeURIComponent(symbol)}&kind=${kind}`, riseOddsSchema),
-  marketRiseHistory: (kind: "rel" | "up" = "rel") => get(`/api/market/rise-odds/history?kind=${kind}`, riseOddsHistorySchema),
+  marketRiseHistory: (kind: "rel" | "up" = "rel", day?: string) => get(`/api/market/rise-odds/history?kind=${kind}${day ? `&day=${day}` : ""}`, riseOddsHistorySchema),
   marketRiseTop: (limit = 20, side: "top" | "bottom" = "top", kind: "rel" | "up" = "rel") => get(`/api/market/rise-odds/top?limit=${limit}&side=${side}&kind=${kind}`, riseOddsTopSchema),
   marketRiseLatest: (ids: number[]) => get(`/api/market/rise-odds/latest?ids=${ids.join(",")}`, riseOddsLatestSchema),
   marketRiseEffect: (symbol: string) => get(`/api/market/rise-odds/effect?symbol=${encodeURIComponent(symbol)}`, riseEffectSchema),

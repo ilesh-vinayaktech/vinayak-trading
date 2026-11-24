@@ -956,19 +956,18 @@ export const riseOddsTopSchema = z.object({
   items: z.array(z.object({ instrument_id: z.number(), symbol: z.string(), name: z.string().nullable(), prob: z.number(), pct: z.number() })),
 });
 export type RiseOddsTop = z.infer<typeof riseOddsTopSchema>;
-/** How past rise-odds calls did over the next 5 sessions, per scored day, against the median stock that day. */
-const histPick = z.object({ instrument_id: z.number(), symbol: z.string(), name: z.string().nullable(), prob: z.number(), return_pct: z.number() });
-const histSide = z.object({ days: z.number(), excess_pct: z.number().nullable(), hit_pct: z.number().nullable() });
+/** One past scored day's picks and the change of each since that day's close, session by session (null: not traded yet), with the median stock for comparison. */
+const histPick = z.object({ instrument_id: z.number(), symbol: z.string(), name: z.string().nullable(), prob: z.number(), returns: z.array(z.number().nullable()) });
 export const riseOddsHistorySchema = z.object({
   kind: z.enum(["rel", "up"]),
+  day: z.string().nullable(),
+  scored_days: z.array(z.string()),
   horizon: z.number(),
-  picks: z.number(),
-  summary: z.object({ top: histSide, bottom: histSide }),
-  days: z.array(z.object({
-    day: z.string(), market_median_pct: z.number(), stocks: z.number(),
-    top: z.array(histPick), bottom: z.array(histPick),
-    top_median_pct: z.number().nullable(), top_hit_pct: z.number().nullable(), bottom_median_pct: z.number().nullable(), bottom_hit_pct: z.number().nullable(),
-  })),
+  sessions: z.array(z.string().nullable()),
+  market_median_pct: z.array(z.number().nullable()),
+  stocks: z.number(),
+  top: z.array(histPick),
+  bottom: z.array(histPick),
 });
 export type RiseOddsHistory = z.infer<typeof riseOddsHistorySchema>;
 /** The newest rise odds (both kinds) of a list of stocks, keyed by instrument id; a stock never scored is absent. */

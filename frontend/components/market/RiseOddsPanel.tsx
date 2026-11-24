@@ -22,7 +22,7 @@ export function RiseOddsPanel() {
     <Panel title="Rise odds: the model's calls">
       <div className="flex flex-wrap gap-x-6 px-3 pt-1">
         <Tabs label="Rise odds kind" tabs={[{ key: "rel", label: "Against other stocks" }, { key: "up", label: "Own direction" }]} value={kind} onChange={setKind} />
-        <Tabs label="Rise odds view" tabs={[{ key: "now", label: "Today's calls" }, { key: "past", label: "How past calls did" }]} value={view} onChange={setView} />
+        <Tabs label="Rise odds view" tabs={[{ key: "now", label: "Today's calls" }, { key: "past", label: "Past calls: how they did since" }]} value={view} onChange={setView} />
         {view === "now" ? <Tabs label="Rise odds side" tabs={kind === "rel" ? [{ key: "top", label: "Most likely to rise" }, { key: "bottom", label: "Most likely to lag" }] : [{ key: "top", label: "Most likely to go up" }, { key: "bottom", label: "Most likely to go down" }]} value={side} onChange={setSide} /> : null}
       </div>
       {view === "past" ? <RiseOddsHistory kind={kind} /> : null}
@@ -49,7 +49,7 @@ export function RiseOddsPanel() {
           </table>
         </div>
       ) : null}
-      {view === "past" ? <p className="border-t border-line px-3 py-2 text-xs text-ink-faint">Each row is a past scored day: its top and bottom 15 picks, and the median change of those picks over the next 5 sessions, against the median stock that day. A pick is a hit if it beat (rise picks) or lagged (lag picks) the median stock. Click a day to see the stocks. Days still inside their 5 sessions are left out. Kite adjusted prices, no costs.</p> : <p className="border-t border-line px-3 py-2 text-xs text-ink-faint">
+      {view === "past" ? <p className="border-t border-line px-3 py-2 text-xs text-ink-faint">Pick a past day: these were its 15 most and least likely picks, and each column is the change since that day&apos;s close, at the close of each following session. The last row is the median stock, to compare with. Sessions not traded yet are blank. Kite adjusted prices, no costs.</p> : <p className="border-t border-line px-3 py-2 text-xs text-ink-faint">
         As of {d?.day ?? "–"}. {kind === "rel"
           ? "Against other stocks: a model learned from seven years of prices, volume and delivery which stocks tend to beat, or lag, the median stock over the next 5 sessions. Judged on 2024 to 2026, with each year scored by a model that had not seen it: the top 1% beat the median stock 57.1% of the time, while the bottom 1% lagged it 64.6% of the time (68% in the bottom 0.1%), averaging 1.3% below it. The lagging call is the sharper one."
           : "Own direction: the model's chance that the stock itself closes higher 5 sessions on, from its own recent moves, volume and delivery alone (no market state, which only taught it to guess the market). Judged on 2024 to 2026: when it gave 65% or more the stock rose 64.3% of the time (averaging +2.5%); under 40%, only 42 to 43% rose. Its chance runs a few points high on those years, a weaker market than the ones it learned from."}{" "}

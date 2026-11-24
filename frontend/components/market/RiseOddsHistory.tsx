@@ -1,64 +1,57 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/DataTable";
+import { Tabs } from "@/components/ui/Layout";
 import { api } from "@/lib/api/client";
 
 const pct = (v: number | null) => (v === null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`);
-const tone = (v: number | null) => (v === null || v === 0 ? "" : v > 0 ? "text-emerald-700" : "text-red-700");
+const tone = (v: number | null) => (v === null || v === 0 ? "text-ink-soft" : v > 0 ? "text-emerald-700" : "text-red-700");
+const short = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : "–");
 
-/** What the model's past top and bottom picks did over the 5 sessions after each call, against the median stock that day. */
+/** The picks the model made on one past day, and how each stood on the sessions after it: change since that day's close. */
 export function RiseOddsHistory({ kind }: { kind: "rel" | "up" }) {
-  const q = useQuery({ queryKey: ["market", "rise-odds-history", kind], queryFn: () => api.marketRiseHistory(kind), staleTime: 5 * 60_000 });
-  const [open, setOpen] = useState<string | null>(null);
-  const [rise, lag] = kind === "rel" ? ["Rise picks", "Lag picks"] : ["Up picks", "Down picks"];
+  const [day, setDay] = useState<string | undefined>(undefined);
+  const [side, setSide] = useState<"top" | "bottom">("top");
+  const q = useQuery({ queryKey: ["market", "rise-odds-history", kind, day ?? "latest"], queryFn: () => api.marketRiseHistory(kind, day), staleTime: 5 * 60_000 });
   if (q.isError) return <div className="p-3"><Alert tone="error" title="Could not load the past calls">Try again in a moment.</Alert></div>;
   if (q.isLoading || !q.data) return <div role="status" aria-label="Loading the past calls" className="p-3"><Skeleton className="h-32 w-full" /></div>;
-  const { summary: s, days } = q.data;
-  if (days.length === 0) return <p className="p-3 text-sm text-ink-soft">No past call has had its 5 sessions yet.</p>;
+  const d = q.data;
+  if (d.day === null) return <p className="p-3 text-sm text-ink-soft">No stock has been scored yet.</p>;
+  const list = side === "top" ? d.top : d.bottom;
+  const labels: { key: "top" | "bottom"; label: string }[] = kind === "rel" ? [{ key: "top", label: "Rise picks" }, { key: "bottom", label: "Lag picks" }] : [{ key: "top", label: "Up picks" }, { key: "bottom", label: "Down picks" }];
   return (
     <div>
-      <div className="grid gap-3 px-3 py-3 text-sm sm:grid-cols-2">
-        {([[rise, s.top, "beat"], [lag, s.bottom, "lagged"]] as const).map(([label, v, verb]) => (
-          <div key={label} className="rounded-lg border border-line px-3 py-2">
-            <div className="text-xs text-ink-soft">{label}, last {v.days} days</div>
-            <div className="mt-0.5"><span className={`text-lg font-semibold tabular-nums ${tone(label === rise ? v.excess_pct : v.excess_pct === null ? null : -v.excess_pct)}`}>{pct(v.excess_pct)}</span> <span className="text-ink-soft">vs the median stock over 5 sessions</span></div>
-            <div className="text-xs text-ink-soft">{v.hit_pct === null ? "–" : `${v.hit_pct}%`} of the picks {verb} the median stock</div>
-          </div>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 pt-2">
+        <label className="flex items-center gap-2 text-sm text-ink-soft">Called on
+          <select className="rounded-md border border-line bg-panel px-2 py-1 text-sm text-ink" value={d.day} onChange={(e) => setDay(e.target.value)}>
+            {d.scored_days.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+        <Tabs label="Past picks side" tabs={labels} value={side} onChange={setSide} />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-left text-sm">
-          <caption className="sr-only">Each past scored day: what its top and bottom picks did over the next 5 sessions</caption>
-          <thead className="border-b border-line text-xs text-ink-soft"><tr><th scope="col" className="px-3 py-2">Called on</th><th scope="col" className="px-2 text-right">Median stock</th><th scope="col" className="px-2 text-right">{rise}</th><th scope="col" className="px-2 text-right">Beat it</th><th scope="col" className="px-2 text-right">{lag}</th><th scope="col" className="px-2 text-right">Lagged it</th></tr></thead>
+          <caption className="sr-only">Each pick made on {d.day}: its change since that day&apos;s close, at the close of each session after</caption>
+          <thead className="border-b border-line text-xs text-ink-soft">
+            <tr><th scope="col" className="px-3 py-2">Stock</th><th scope="col" className="px-2">Name</th><th scope="col" className="px-2 text-right">Odds then</th>
+              {d.sessions.map((s, i) => <th key={i} scope="col" className="px-2 text-right">{`+${i + 1} day${i ? "s" : ""}`}<div className="font-normal text-ink-faint">{short(s)}</div></th>)}</tr>
+          </thead>
           <tbody>
-            {days.map((d) => (
-              <Fragment key={d.day}>
-                <tr className="cursor-pointer border-b border-line hover:bg-slate-50" onClick={() => setOpen(open === d.day ? null : d.day)}>
-                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><button type="button" className="text-brand hover:underline" aria-expanded={open === d.day} onClick={(e) => { e.stopPropagation(); setOpen(open === d.day ? null : d.day); }}>{d.day}</button></th>
-                  <td className="px-2 text-right tabular-nums text-ink-soft">{pct(d.market_median_pct)}</td>
-                  <td className={`px-2 text-right tabular-nums ${tone(d.top_median_pct)}`}>{pct(d.top_median_pct)}</td>
-                  <td className="px-2 text-right tabular-nums text-ink-soft">{d.top_hit_pct === null ? "–" : `${Math.round(d.top_hit_pct)}%`}</td>
-                  <td className={`px-2 text-right tabular-nums ${tone(d.bottom_median_pct)}`}>{pct(d.bottom_median_pct)}</td>
-                  <td className="px-2 text-right tabular-nums text-ink-soft">{d.bottom_hit_pct === null ? "–" : `${Math.round(d.bottom_hit_pct)}%`}</td>
-                </tr>
-                {open === d.day ? (
-                  <tr className="border-b border-line bg-slate-50/60">
-                    <td colSpan={6} className="px-3 py-2 text-xs">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {([[rise, d.top], [lag, d.bottom]] as const).map(([label, list]) => (
-                          <div key={label}><div className="mb-1 font-medium text-ink-soft">{label}: change over the next 5 sessions</div>
-                            <ul className="columns-2 gap-4">{list.map((p) => <li key={p.instrument_id} className="flex justify-between gap-2"><span>{p.symbol}</span><span className={`tabular-nums ${tone(p.return_pct)}`}>{pct(p.return_pct)}</span></li>)}</ul>
-                          </div>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ) : null}
-              </Fragment>
+            {list.map((r) => (
+              <tr key={r.instrument_id} className="border-b border-line">
+                <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium">{r.symbol}</th>
+                <td className="max-w-48 truncate px-2 text-xs text-ink-soft">{r.name ?? ""}</td>
+                <td className="px-2 text-right tabular-nums text-ink-soft">{Math.round(r.prob * 100)}%</td>
+                {r.returns.map((v, i) => <td key={i} className={`px-2 text-right tabular-nums ${tone(v)}`}>{pct(v)}</td>)}
+              </tr>
             ))}
+            <tr className="bg-slate-50 font-medium">
+              <th scope="row" className="px-3 py-1.5" colSpan={3}>Median stock</th>
+              {d.market_median_pct.map((v, i) => <td key={i} className={`px-2 text-right tabular-nums ${tone(v)}`}>{pct(v)}</td>)}
+            </tr>
           </tbody>
         </table>
       </div>

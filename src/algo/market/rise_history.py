@@ -1,10 +1,11 @@
 # ruff: noqa: E501
-"""How the rise-odds calls did afterwards: for each past scored day, the model's top and bottom picks and what each did over the next 5 sessions, set against the median stock that day.
-A call is a hit when a top pick beat (a bottom pick lagged) that median. Prices are the Kite adjusted daily bars, as the model's own. Days whose 5 sessions are not complete yet are left out.
-Medians, not means: one bad bar in a pick would otherwise move a 15-stock average. Statistics, not money."""
+"""What the rise-odds picks of one past day did since: day D's top and bottom picks, and their change from D's close at the close of each following session (up to 5), set against the median stock.
+Sessions not yet traded are None, so a call made 2 sessions ago shows 2 columns. Prices are the Kite adjusted daily bars, as the model's own. Statistics, not money."""
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import date
 from statistics import median
 from typing import Any
 
@@ -12,94 +13,89 @@ import psycopg
 
 from algo.market import rise_odds
 
-_SQL = """
-WITH d AS (SELECT DISTINCT day FROM rise_odds WHERE kind=%(k)s AND horizon=%(h)s ORDER BY day DESC LIMIT %(days)s),
-px AS (
-  SELECT instrument_id, ts::date AS dt, close, lead(close, %(h)s) OVER (PARTITION BY instrument_id ORDER BY ts) AS cx
-  FROM bar_1d WHERE source='kite' AND ts::date >= (SELECT min(day) FROM d)
+STEPS = rise_odds.HORIZON
+
+_DAYS = "SELECT DISTINCT day FROM rise_odds WHERE kind=%s AND horizon=%s ORDER BY day DESC LIMIT %s"
+_SQL = f"""
+WITH dd AS (
+  SELECT DISTINCT ON (instrument_id, ts::date) instrument_id, ts::date AS dt, close FROM bar_1d
+  WHERE source='kite' AND ts::date >= %(day)s AND ts::date < %(day)s + 21 ORDER BY instrument_id, ts::date, ts DESC
 ),
-r AS (
-  SELECT o.day, o.instrument_id, o.prob, px.cx / px.close - 1 AS ret
-  FROM rise_odds o JOIN px ON px.instrument_id=o.instrument_id AND px.dt=o.day
-  WHERE o.kind=%(k)s AND o.horizon=%(h)s AND o.day IN (SELECT day FROM d) AND px.cx IS NOT NULL AND px.close > 0
-),
-m AS (SELECT day, percentile_cont(0.5) WITHIN GROUP (ORDER BY ret) AS med, count(*) AS n FROM r GROUP BY day),
-k AS (
-  SELECT *, row_number() OVER (PARTITION BY day ORDER BY prob DESC, instrument_id) AS rt, row_number() OVER (PARTITION BY day ORDER BY prob, instrument_id) AS rb FROM r
-)
-SELECT k.day, CASE WHEN k.rt <= %(n)s THEN 'top' ELSE 'bottom' END, i.instrument_id, i.symbol, i.name, k.prob, 100 * k.ret, 100 * m.med, m.n
-FROM k JOIN m USING (day) JOIN instrument i USING (instrument_id) WHERE k.rt <= %(n)s OR k.rb <= %(n)s ORDER BY k.day DESC, 2, k.prob DESC
-"""
+sess AS (SELECT dt, row_number() OVER (ORDER BY dt) AS rn FROM (SELECT DISTINCT dt FROM dd) s),
+px AS (SELECT dd.instrument_id, dd.dt, dd.close, sess.rn FROM dd JOIN sess USING (dt))
+SELECT i.instrument_id, i.symbol, i.name, o.prob, i.delisted_on IS NOT NULL,
+  {", ".join(f"max(px.close) FILTER (WHERE px.rn={k + 1}), max(px.dt) FILTER (WHERE px.rn={k + 1})" for k in range(STEPS + 1))}
+FROM rise_odds o JOIN instrument i USING (instrument_id) JOIN px USING (instrument_id)
+WHERE o.kind=%(k)s AND o.horizon=%(h)s AND o.day=%(day)s
+GROUP BY i.instrument_id, i.symbol, i.name, o.prob, i.delisted_on
+HAVING max(px.dt) FILTER (WHERE px.rn=1) = %(day)s AND max(px.close) FILTER (WHERE px.rn=1) > 0
+"""  # noqa: S608 (the pivot columns are built from a constant)
 
 
-def summarise(rows: list[tuple[Any, ...]], picks: int) -> dict[str, Any]:
-    """Rows are (day, side, instrument_id, symbol, name, prob, ret_pct, market_median_pct, n_stocks), as the query gives them."""
-    days: dict[str, dict[str, Any]] = {}
-    for day, side, iid, sym, name, prob, ret, med, n in rows:
-        d = days.setdefault(
-            day.isoformat(),
-            {
-                "day": day.isoformat(),
-                "market_median_pct": round(float(med), 2),
-                "stocks": int(n),
-                "top": [],
-                "bottom": [],
-            },
-        )
-        d[side].append(
+def _strip(s: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in s.items() if k != "gone"}
+
+
+def path(rows: list[tuple[Any, ...]], picks: int) -> dict[str, Any]:
+    """Rows are (instrument_id, symbol, name, prob, delisted, c0, d0, c1, d1, ... c5, d5) as the query gives them."""
+    stocks = []
+    for iid, sym, name, prob, gone, *cd in rows:
+        c = [cd[2 * k] for k in range(STEPS + 1)]
+        rets = [
+            None if c[k] is None else round(100 * (float(c[k]) / float(c[0]) - 1), 2)
+            for k in range(1, STEPS + 1)
+        ]
+        stocks.append(
             {
                 "instrument_id": iid,
                 "symbol": sym,
                 "name": name,
                 "prob": round(float(prob), 4),
-                "return_pct": round(float(ret), 2),
+                "gone": gone,
+                "returns": rets,
             }
         )
-    out = []
-    totals: dict[str, list[float]] = {"top": [], "bottom": []}
-    hits: dict[str, list[bool]] = {"top": [], "bottom": []}
-    for d in days.values():
-        for side in ("top", "bottom"):
-            rets = [p["return_pct"] for p in d[side]]
-            d[f"{side}_median_pct"] = round(median(rets), 2) if rets else None
-            d[f"{side}_hit_pct"] = (
-                round(
-                    100
-                    * sum(
-                        (r > d["market_median_pct"]) == (side == "top")
-                        and r != d["market_median_pct"]
-                        for r in rets
-                    )
-                    / len(rets),
-                    1,
-                )
-                if rets
-                else None
-            )
-            if rets:
-                totals[side].append(median(rets) - d["market_median_pct"])
-                hits[side] += [
-                    (r > d["market_median_pct"]) == (side == "top") and r != d["market_median_pct"]
-                    for r in rets
-                ]
-        out.append(d)
-    summary = {
-        side: {
-            "days": len(totals[side]),
-            "excess_pct": round(sum(totals[side]) / len(totals[side]), 2)
-            if totals[side]
-            else None,  # average over days of (the picks' median - the market median)
-            "hit_pct": round(100 * sum(hits[side]) / len(hits[side]), 1) if hits[side] else None,
-        }
-        for side in ("top", "bottom")
+    dates = [
+        Counter(r[6 + 2 * k] for r in rows if r[6 + 2 * k] is not None).most_common(1)
+        for k in range(1, STEPS + 1)
+    ]
+    days = [d[0][0].isoformat() if d else None for d in dates]
+    mkt = [
+        round(median(s["returns"][k] for s in stocks if s["returns"][k] is not None), 2)
+        if any(s["returns"][k] is not None for s in stocks)
+        else None
+        for k in range(STEPS)
+    ]
+    live = sorted((s for s in stocks if not s["gone"]), key=lambda s: (-s["prob"], s["symbol"]))
+    return {
+        "horizon": STEPS,
+        "sessions": days,
+        "market_median_pct": mkt,
+        "stocks": len(stocks),
+        "top": [_strip(s) for s in live[:picks]],
+        "bottom": [_strip(s) for s in live[::-1][:picks]],
     }
-    return {"horizon": rise_odds.HORIZON, "picks": picks, "summary": summary, "days": out}
 
 
 def history(
-    conn: psycopg.Connection, *, kind: str, picks: int = 15, days: int = 40
+    conn: psycopg.Connection, *, kind: str, day: date | None = None, picks: int = 15, days: int = 40
 ) -> dict[str, Any]:
-    rows = conn.execute(
-        _SQL, {"k": kind, "h": rise_odds.HORIZON, "days": days, "n": picks}
-    ).fetchall()
-    return {"kind": kind, **summarise(rows, picks)}
+    scored = [r[0] for r in conn.execute(_DAYS, (kind, STEPS, days)).fetchall()]
+    chosen = day if day in scored else (scored[0] if scored else None)
+    out: dict[str, Any] = {
+        "kind": kind,
+        "scored_days": [d.isoformat() for d in scored],
+        "day": chosen.isoformat() if chosen else None,
+    }
+    if chosen is None:
+        return {
+            **out,
+            "horizon": STEPS,
+            "sessions": [],
+            "market_median_pct": [],
+            "stocks": 0,
+            "top": [],
+            "bottom": [],
+        }
+    rows = conn.execute(_SQL, {"k": kind, "h": STEPS, "day": chosen}).fetchall()
+    return {**out, **path(rows, picks)}

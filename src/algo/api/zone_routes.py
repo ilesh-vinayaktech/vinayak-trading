@@ -698,12 +698,10 @@ def rise_odds_top(
 
 @router.get("/rise-odds/history")
 def rise_odds_history(
-    who: CurrentUser, conn: WConn, kind: str = "rel", picks: int = 15, days: int = 40
+    who: CurrentUser, conn: WConn, kind: str = "rel", day: date | None = None
 ) -> dict[str, Any]:
-    """What the top and bottom `picks` of each of the last `days` scored days did over the next 5 sessions, against the median stock (days still inside their 5 sessions are left out)."""
-    return rise_history.history(
-        conn, kind=_odds_kind(kind), picks=max(1, min(picks, 50)), days=max(1, min(days, 120))
-    )
+    """One past scored day's top and bottom picks and how each did over the sessions since (newest scored day when `day` is not one of the last 40 scored days)."""
+    return rise_history.history(conn, kind=_odds_kind(kind), day=day)
 
 
 @router.get("/rise-odds/latest")
