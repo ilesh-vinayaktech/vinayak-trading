@@ -75,6 +75,7 @@ export default function OverviewPage() {
       <MarketClosedBanner />
       {can("research:read") ? (
         <>
+          <ActionQueue venue="live" />
           <ActionQueue />
           <IndexStrip />
           <AlertsPanel />

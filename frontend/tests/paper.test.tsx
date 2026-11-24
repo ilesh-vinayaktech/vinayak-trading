@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PaperPage from "@/app/paper/page";
+import { ActionQueue } from "@/components/paper/ActionQueue";
 import { Providers } from "@/app/providers";
 import { fmtMoney, fmtRelative } from "@/lib/formatting";
 
@@ -1066,5 +1067,29 @@ describe("researched strategies list", () => {
     expect(await screen.findByText("OLD_ONE")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Hide KEEP_ONE v1" }));
     await waitFor(() => expect(posted()[0]).toMatchObject({ path: "/api/strategies/definitions/KEEP_ONE/1/visibility", body: { hidden: true } }));
+  });
+});
+
+describe("the action queue on the overview", () => {
+  const queue = (venue: "paper" | "live") => render(<Providers><ActionQueue venue={venue} /></Providers>);
+
+  it("shows the live account's waiting orders under a real-money heading and asks for them with the live mode", async () => {
+    backend(ready({ mode: "LIVE" }));
+    queue("live");
+    expect(await screen.findByRole("heading", { name: /Needs your action: live account, real money/ })).toBeInTheDocument();
+    expect(await screen.findByText("TCS")).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/paper/orders" && c.query === "?mode=live")).toBe(true));
+    expect(calls.some((c) => c.path === "/api/paper/summary" && c.query === "?mode=live")).toBe(true);
+  });
+
+  it("shows nothing for a venue with no account and says so plainly when nothing waits", async () => {
+    backend(ready(null));
+    const none = queue("live");
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/paper/account")).toBe(true));
+    expect(screen.queryByText(/Needs your action|Nothing needs your answer/)).not.toBeInTheDocument();
+    none.unmount();
+    backend(ready({}, { "GET /api/paper/summary": { ...SUMMARY, pending_orders: 0, positions: [] } }));
+    queue("paper");
+    expect(await screen.findByText("Nothing needs your answer.")).toBeInTheDocument();
   });
 });
