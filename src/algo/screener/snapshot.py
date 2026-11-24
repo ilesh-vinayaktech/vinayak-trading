@@ -19,9 +19,10 @@ from psycopg.types.json import Jsonb
 from algo.data import ratios as fr
 from algo.data import sectors as sec
 from algo.indicators.catalog import Bars
+from algo.market import base_patterns
 from algo.screener import score, smart_money
 from algo.screener.engine import FIELDS
-from algo.screener.technical import technicals
+from algo.screener.technical import pattern_fields, technicals
 
 WINDOW_DAYS, STALE_DAYS, FILING_YEARS = 420, 10, 3
 
@@ -115,7 +116,12 @@ def compute(conn: psycopg.Connection) -> list[dict[str, Any]]:
             "name": name,
             "as_of": bars[-1][0].isoformat(),
         }
-        row.update(technicals(Bars(*([b[i] for b in kept] for i in range(1, 6)))))
+        series = Bars(*([b[i] for b in kept] for i in range(1, 6)))
+        row.update(technicals(series))
+        pats, live = pattern_fields(series)
+        row.update(pats)
+        if live:
+            row["patterns"] = ", ".join(base_patterns.LABEL[k] for k in live)
         row["segment"] = segment.get(iid)
         row.update(smart.get(iid, {}))
         basis = "CONSOLIDATED" if (iid, "CONSOLIDATED") in quarters else "STANDALONE"

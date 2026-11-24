@@ -27,6 +27,7 @@ import { toPoints, type Active } from "@/lib/indicators";
 import type { Bars, IndicatorDef, IndicatorSeries, InstrumentDetail, SignalDay, Timeframe } from "@/lib/schemas";
 import { IST_OFFSET_S, TIMEFRAME_LABELS, barLabel, barOfDay, barTime, isIntraday } from "@/lib/timeframes";
 import { AutoToolButton, useAutoLines } from "./AutoAnalysis";
+import { BasePatternsButton, useBasePatterns } from "./BasePatterns";
 import { MarketContextButton } from "./MarketContext";
 import { RiseScoreButton, useRiseScorePane } from "./RiseScore";
 import { DrawingTools, type ChartHandles, type DrawingApi } from "./DrawingTools";
@@ -50,6 +51,7 @@ export type ChartType = "candles" | "line" | "area";
 const AUTO_KEY = "chart.autoAnalysis.v1";
 const CONTEXT_KEY = "chart.marketContext.v1";
 const RISE_KEY = "chart.riseScore.v1";
+const BASE_KEY = "chart.basePatterns.v1";
 export type ChartApi = DrawingApi & { screenshot: () => void };
 export type IndicatorControls = {
   active: Active[];
@@ -145,6 +147,26 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
       // storage blocked: the choice just is not remembered
     }
   }, [rise]);
+  // base patterns: tight / flat / cup-with-handle / EMA pullback drawn with their buy-above and stop prices (daily candles); on/off is remembered in this browser
+  const [base, setBase] = useState(false);
+  const baseLoaded = useRef(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(BASE_KEY) ?? "null") as { on?: unknown } | null;
+      if (saved && typeof saved.on === "boolean") setBase(saved.on);
+    } catch {
+      // storage blocked or unreadable: keep the default
+    }
+    baseLoaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!baseLoaded.current) return;
+    try {
+      localStorage.setItem(BASE_KEY, JSON.stringify({ on: base }));
+    } catch {
+      // storage blocked: the choice just is not remembered
+    }
+  }, [base]);
   const contextQ = useQuery({ queryKey: ["market", "context", symbol], queryFn: () => api.marketContext(symbol), retry: false, enabled: context });
   const onExtendRef = useRef(onExtend);
   onExtendRef.current = onExtend;
@@ -307,6 +329,7 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   }, [active, data, ready, colorsFor, bars]); // bars: a wider load (earlier history) draws the indicator further back
 
   const isDaily = timeframe === "1d";
+  const baseState = useBasePatterns(handles, ready, base && isDaily, symbol, adjust, bars[0]?.date);
   const riseState = useRiseScorePane(handles, ready, rise && isDaily, symbol, bars[0]?.date, active.filter((a) => a.visible && data?.indicators.find((x) => x.spec === a.spec)?.pane === "pane").length + 1);
 
   // the candle still forming follows the feed: updated in place, so zoom and position are kept (no rebuild of the chart).
@@ -473,7 +496,7 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
   );
   const hiddenRows = paneRows.filter(({ a }) => !a.visible);
   return (
-    <DrawingTools handles={handles.current} ready={ready} tick={tick} bars={bars} instrumentId={instrumentId} adjust={adjust} timeframe={timeframe} above={legend} rail={<><AutoToolButton on={auto} onToggle={() => { setAuto((v) => !v); setAutoOpen(true); }} kinds={autoKinds} onKinds={setAutoKinds} counts={autoCounts} open={autoOpen} onOpen={setAutoOpen} /><RiseScoreButton on={rise && isDaily} onToggle={() => setRise((v) => !v)} daily={isDaily} loading={riseState.loading} failed={riseState.failed} unscored={riseState.unscored} /><MarketContextButton on={context} onToggle={() => { setContext((v) => !v); setContextOpen(true); }} open={contextOpen} onOpen={setContextOpen} data={contextQ.data} loading={context && contextQ.isLoading} failed={contextQ.isError} /></>} overlay={<>{controls}{paneOverlay}{hiddenRows.length ? <div className="pointer-events-none absolute bottom-9 right-20 z-20 flex gap-2">{hiddenRows.map(({ a, r }) => row(a, r))}</div> : null}</>} topbar={(api) => topbar({ ...api, screenshot })}>
+    <DrawingTools handles={handles.current} ready={ready} tick={tick} bars={bars} instrumentId={instrumentId} adjust={adjust} timeframe={timeframe} above={legend} rail={<><AutoToolButton on={auto} onToggle={() => { setAuto((v) => !v); setAutoOpen(true); }} kinds={autoKinds} onKinds={setAutoKinds} counts={autoCounts} open={autoOpen} onOpen={setAutoOpen} /><BasePatternsButton on={base && isDaily} onToggle={() => setBase((v) => !v)} daily={isDaily} loading={baseState.loading} failed={baseState.failed} count={baseState.count} live={baseState.live} /><RiseScoreButton on={rise && isDaily} onToggle={() => setRise((v) => !v)} daily={isDaily} loading={riseState.loading} failed={riseState.failed} unscored={riseState.unscored} /><MarketContextButton on={context} onToggle={() => { setContext((v) => !v); setContextOpen(true); }} open={contextOpen} onOpen={setContextOpen} data={contextQ.data} loading={context && contextQ.isLoading} failed={contextQ.isError} /></>} overlay={<>{controls}{paneOverlay}{hiddenRows.length ? <div className="pointer-events-none absolute bottom-9 right-20 z-20 flex gap-2">{hiddenRows.map(({ a, r }) => row(a, r))}</div> : null}</>} topbar={(api) => topbar({ ...api, screenshot })}>
       <div ref={ref} className="h-full w-full" data-testid="price-chart" />
     </DrawingTools>
   );

@@ -115,6 +115,10 @@ def _flags(r: Mapping[str, Any]) -> list[str]:
         out.append("Overbought")
     if above is not None and above < 0 and chg3 is not None and chg3 < 0:
         out.append("Weak trend")
+    if r.get(
+        "patterns"
+    ):  # base patterns forming now (algo.market.base_patterns), named so the screen shows them next to the other setups
+        out.append(str(r["patterns"]))
     return out
 
 

@@ -13,8 +13,9 @@ import psycopg
 from algo.data.corporate_actions import upcoming_within
 from algo.data.news_laya import reading
 from algo.live.market_calendar import IST
+from algo.market import base_patterns
 from algo.market import notes as chart
-from algo.market.notes import RANK_CONTEXT, LiveDay, Note
+from algo.market.notes import RANK_CONTEXT, RANK_NEAR, LiveDay, Note
 
 NEWS_DAYS, ACTION_DAYS, DEAL_DAYS, INSIDER_DAYS = 3, 14, 5, 14
 MAX_IDS = 60
@@ -67,6 +68,13 @@ def notes_for(conn: psycopg.Connection, ids: list[int], now: datetime) -> dict[i
                 b["high"], b["low"], b["close"], b["volume"], b["delivery_pct"], live.get(iid)
             )
         )
+        for f in base_patterns.active(
+            base_patterns.find(
+                b["high"], b["low"], b["close"], b["volume"], first=len(b["close"]) - 12
+            )
+        ).values():
+            tone, text, detail = base_patterns.describe(f)
+            out[iid].append(Note(f"base_{f.kind}", tone, text, RANK_NEAR, detail))
     names = {s: i for i, s in symbol.items()}
     heard: dict[str, list[tuple[str | None, str]]] = defaultdict(
         list

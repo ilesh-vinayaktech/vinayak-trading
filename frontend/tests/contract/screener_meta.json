@@ -330,6 +330,41 @@
    "unit": "crore"
   },
   {
+   "group": "pattern",
+   "key": "pat_tight",
+   "kind": "technical",
+   "label": "Tight base forming (1 yes, 0 no)",
+   "unit": "x"
+  },
+  {
+   "group": "pattern",
+   "key": "pat_flat",
+   "kind": "technical",
+   "label": "Flat base forming (1 yes, 0 no)",
+   "unit": "x"
+  },
+  {
+   "group": "pattern",
+   "key": "pat_cup",
+   "kind": "technical",
+   "label": "Cup with handle forming (1 yes, 0 no)",
+   "unit": "x"
+  },
+  {
+   "group": "pattern",
+   "key": "pat_pullback",
+   "kind": "technical",
+   "label": "Pullback to 21/50 EMA on lighter volume (1 yes, 0 no)",
+   "unit": "x"
+  },
+  {
+   "group": "pattern",
+   "key": "pat_count",
+   "kind": "technical",
+   "label": "Base patterns forming now (count)",
+   "unit": "x"
+  },
+  {
    "group": "delivery",
    "key": "delivery_pct",
    "kind": "smart_money",
@@ -1397,6 +1432,26 @@
    "id": "<id>",
    "name": "Quality in an uptrend",
    "sort": "score_quality"
+  },
+  {
+   "category": "technical",
+   "conditions": [
+    {
+     "field": "pat_count",
+     "op": "gte",
+     "value": 1
+    },
+    {
+     "field": "turnover_cr",
+     "op": "gte",
+     "value": 5
+    }
+   ],
+   "descending": true,
+   "description": "A tight base, flat base, cup with handle or pullback to the 21/50 EMA is set up right now, in a stock trading at least Rs 5 crore a day. Each shows its buy-above and stop price in the stock's notes. Past tests found no edge over the market after costs: a list of shapes to look at, not signals.",
+   "id": "<id>",
+   "name": "Base patterns forming",
+   "sort": "pat_count"
   }
  ]
 }

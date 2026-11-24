@@ -912,6 +912,12 @@ export const stockScoreSchema = z.object({
 });
 export type StockScore = z.infer<typeof stockScoreSchema>;
 /** The rise odds: a model's chance (and its rank among the stocks scored that day) of beating the median stock over the next 5 sessions. History is walk-forward, oldest first. */
+/** Base patterns found on one stock's daily candles (src/algo/market/base_patterns.py): the buy-above (top of the range) and stop (low of the range) prices and what became of the order. */
+export const basePatternsSchema = z.object({
+  symbol: z.string(),
+  patterns: z.array(z.object({ kind: z.enum(["tight", "flat", "cup", "pullback"]), label: z.string(), state: z.enum(["waiting", "breakout", "stopped", "failed", "expired", "done"]), start: z.string(), signal: z.string(), filled: z.string().nullable(), end: z.string(), trigger: z.number(), stop: z.number() })),
+});
+export type BasePatterns = z.infer<typeof basePatternsSchema>;
 const oddsPoint = z.object({ day: z.string(), prob: z.number(), pct: z.number() });
 export const riseOddsSchema = z.object({
   symbol: z.string(),

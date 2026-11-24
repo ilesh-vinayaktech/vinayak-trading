@@ -16,6 +16,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from algo.api import queries
 from algo.api.security import CurrentUser, PortalSettings, WConn
 from algo.data import global_markets, news_laya
 from algo.data import index_members as index_members_data
@@ -23,6 +24,7 @@ from algo.data import sectors as sectors_data
 from algo.live.index_store import read_quotes
 from algo.live.market_calendar import IST
 from algo.market import (
+    base_patterns,
     context,
     forecast,
     hold_signal,
@@ -660,6 +662,46 @@ def rise_odds_view(symbol: str, who: CurrentUser, conn: WConn, kind: str = "rel"
     return {
         "symbol": sym, "name": name, "horizon": rise_odds.HORIZON, "kind": kind, "scored": bool(rows),
         "latest": hist[-1] if hist else None, "history": hist, "model_version": rows[0][3] if rows else None,
+    }  # fmt: skip
+
+
+@router.get("/base-patterns")
+def base_patterns_view(
+    symbol: str, who: CurrentUser, conn: WConn, start: date, adjust: str = "none"
+) -> dict[str, Any]:
+    """Every base pattern (tight base, flat base, cup with handle, pullback to the 21/50 EMA) recognised on one stock's daily bars from `start` on, on the same bars and price basis the chart draws
+    (`adjust`), each with its buy-above and stop prices and what became of the order. The detector looks 130+ bars back, so bars from a year and a half before `start` are read."""
+    if adjust not in ("none", "split", "total_return"):
+        raise HTTPException(422, "adjust must be none, split or total_return")
+    sym = symbol.strip().upper()
+    row = conn.execute(
+        "SELECT instrument_id FROM instrument WHERE asset_class='equity' AND symbol=%s AND delisted_on IS NULL",
+        (sym,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, f"no listed stock {sym}")
+    bars = queries.instrument_bars(
+        conn, row[0], start - timedelta(days=600), datetime.now(IST).date(), adjust
+    )["bars"]
+    days = [b["date"] for b in bars]
+    found = base_patterns.find(
+        [float(b["high"]) for b in bars],
+        [float(b["low"]) for b in bars],
+        [float(b["close"]) for b in bars],
+        [float(b["volume"]) for b in bars],
+    )
+    keep = [f for f in found if days[f.signal] >= start.isoformat()][-80:]
+    return {
+        "symbol": sym,
+        "patterns": [
+            {
+                "kind": f.kind, "label": base_patterns.LABEL[f.kind], "state": f.state,
+                "start": days[f.start], "signal": days[f.signal], "filled": days[f.fill] if f.fill is not None else None,
+                "end": days[min(f.signal + base_patterns.VALID, len(days) - 1)],
+                "trigger": f.trigger, "stop": f.stop,
+            }
+            for f in keep
+        ],
     }  # fmt: skip
 
 

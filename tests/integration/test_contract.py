@@ -837,6 +837,9 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     ).fetchone()
     shots["market_score_unscored"] = c.get("/api/market/score", params={"symbol": stock[1]})
     shots["market_rise_odds_unscored"] = c.get("/api/market/rise-odds", params={"symbol": stock[1]})
+    shots["market_base_patterns_empty"] = c.get(
+        "/api/market/base-patterns", params={"symbol": stock[1], "start": "2025-01-01"}
+    )
     shots["market_rise_odds_top_empty"] = c.get("/api/market/rise-odds/top")
     for k in range(
         90

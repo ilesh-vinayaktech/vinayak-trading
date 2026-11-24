@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from algo.indicators.catalog import Bars, compute
 from algo.indicators.core import sma_last
+from algo.market import base_patterns
 
 D = Decimal
 HUNDRED = D(100)
@@ -53,3 +54,24 @@ def technicals(bars: Bars, fields: Collection[str] | None = None) -> dict[str, D
     )
     out["adx_14"] = _last(compute("adx:14", bars)[2]["adx"]) if n > 28 and want("adx_14") else None
     return out
+
+
+PATTERN_KEYS = {k: f"pat_{k}" for k in base_patterns.KINDS}
+
+
+def pattern_fields(bars: Bars) -> tuple[dict[str, Decimal | None], dict[str, base_patterns.Found]]:
+    """The `pat_*` fields of one stock (1 / 0, all None when fewer than 131 bars) and the live finding of each kind. Only the last 12 bars are scanned for a signal."""
+    if len(bars) <= base_patterns.FIRST:
+        return dict.fromkeys([*PATTERN_KEYS.values(), "pat_count"]), {}
+
+    def f(xs: Sequence[Decimal]) -> list[float]:
+        return [float(x) for x in xs]
+
+    live = base_patterns.active(
+        base_patterns.find(
+            f(bars.high), f(bars.low), f(bars.close), f(bars.volume), first=len(bars) - 12
+        )
+    )
+    out: dict[str, Decimal | None] = {key: D(int(k in live)) for k, key in PATTERN_KEYS.items()}
+    out["pat_count"] = D(len(live))
+    return out, live

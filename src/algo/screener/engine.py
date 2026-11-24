@@ -46,6 +46,14 @@ _TECH = (
     ("volume_ratio", "Volume vs 20-day average", "volume", "x"),
     ("turnover_cr", "Daily traded value (20-day avg)", "volume", "crore"),
 )
+# base patterns forming right now (algo.market.base_patterns): 1 when the pattern's buy-stop is resting or filled within 5 sessions with the stop intact, else 0; None when there are too few bars
+PATTERN_FIELDS: tuple[tuple[str, str, str, str], ...] = (
+    ("pat_tight", "Tight base forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_flat", "Flat base forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_cup", "Cup with handle forming (1 yes, 0 no)", "pattern", "x"),
+    ("pat_pullback", "Pullback to 21/50 EMA on lighter volume (1 yes, 0 no)", "pattern", "x"),
+    ("pat_count", "Base patterns forming now (count)", "pattern", "x"),
+)
 # (key, label, group, unit) of the NSE delivery / ownership / insider / deal fields; computed by algo.screener.smart_money
 SMART_MONEY_FIELDS: tuple[tuple[str, str, str, str], ...] = (
     ("delivery_pct", "Delivery %, last session", "delivery", "pct"),
@@ -81,6 +89,7 @@ MARKET_FIELDS: tuple[tuple[str, str, str], ...] = (
 FIELDS: dict[str, Field] = {
     **{r.key: Field(r.key, r.label, r.group, "fundamental", r.unit) for r in RATIOS},
     **{k: Field(k, label, g, "technical", u) for k, label, g, u in _TECH},
+    **{k: Field(k, label, g, "technical", u) for k, label, g, u in PATTERN_FIELDS},
     **{k: Field(k, label, g, "smart_money", u) for k, label, g, u in SMART_MONEY_FIELDS},
     **{k: Field(k, label, "score", "score", u) for k, label, u in SCORE_FIELDS},
     **{k: Field(k, label, "market", "score", u) for k, label, u in MARKET_FIELDS},
