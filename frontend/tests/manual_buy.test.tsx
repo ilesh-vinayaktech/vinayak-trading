@@ -41,11 +41,20 @@ describe("manual buy with exit rules", () => {
     fireEvent.change(await screen.findByLabelText("Limit price (empty = market)"), { target: { value: "199.5" } });
     fireEvent.change(screen.getByLabelText("Rule value"), { target: { value: "190" } });
     fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
-    expect(screen.getByText("price <= 190")).toBeInTheDocument();
+    expect(screen.getByText("Sell when price <= 190")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Buy AAA…" }));
     expect(screen.getByText(/at ₹199.5 or better/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm buy" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("risk: ORDER_TOO_BIG");
+  });
+  it("a quick-rule chip adds the rule in one click", async () => {
+    vi.spyOn(api, "paperAccount").mockImplementation((m) => (m === "live" ? none() : Promise.resolve(account)));
+    vi.spyOn(api, "manualTrades").mockResolvedValue({ trades: [] });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Stop 5% below buy" }));
+    expect(screen.getByText("Sell when price <= my buy price -5%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "+ Stop 5% below buy" })); // the same rule twice is one rule
+    expect(screen.getAllByText(/Sell when/)).toHaveLength(1);
   });
   it("lists this stock's manual buys in plain words and can stop watching one", async () => {
     vi.spyOn(api, "paperAccount").mockImplementation((m) => (m === "live" ? none() : Promise.resolve(account)));
@@ -72,7 +81,7 @@ describe("custom rule dropdowns", () => {
     fireEvent.change(screen.getByLabelText("Right side"), { target: { value: "number" } });
     fireEvent.change(screen.getByLabelText("Right side value"), { target: { value: "70" } });
     fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
-    expect(screen.getByText("rsi:14 > 70")).toBeInTheDocument();
+    expect(screen.getByText("Sell when rsi:14 > 70")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Buy AAA…" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm buy" }));
     await waitFor(() => expect(buy).toHaveBeenCalledWith(expect.objectContaining({ conditions: [{ left: "rsi:14", op: ">", right: "70" }] }), "paper"));

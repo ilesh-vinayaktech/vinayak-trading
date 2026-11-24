@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Panel, StatusPill } from "@/components/ui/Layout";
+import { StatusPill } from "@/components/ui/Layout";
 import { ApiError, api } from "@/lib/api/client";
 import type { ManualCondition, ManualTrade } from "@/lib/schemas";
 import type { Venue } from "@/lib/venue";
@@ -25,6 +25,14 @@ export const PRESETS: Preset[] = [
   { key: "custom", label: "Custom: compare any two things…", make: () => rule("price", "<", "") },
 ];
 
+const QUICK = [
+  { label: "Stop 5% below buy", key: "stop_pct", v: "5" },
+  { label: "Target 10% above buy", key: "target_pct", v: "10" },
+  { label: "Below previous day's low", key: "prev_low", v: "" },
+  { label: "Below previous day's close", key: "prev_close", v: "" },
+  { label: "RSI above 70", key: "rsi_above", v: "70" },
+  { label: "Below EMA 20", key: "below_ema", v: "20" },
+];
 const OPS: { v: ManualCondition["op"]; label: string }[] = [
   { v: "<", label: "is below" }, { v: "<=", label: "is at or below" }, { v: ">", label: "is above" }, { v: ">=", label: "is at or above" },
 ];
@@ -85,85 +93,104 @@ export function ManualBuyPanel({ instrumentId, symbol }: { instrumentId: number;
   const hasLive = live.isSuccess;
   const hasAccount = (venue === "live" ? live : paper).isSuccess;
   const preset = PRESETS.find((p) => p.key === pick)!;
-  const add = () => {
-    const c = preset.key === "custom" ? rule(operandText(left), op, operandText(right)) : preset.make(value.trim() || preset.fallback || "");
-    if (!c.left || !c.right || c.left.endsWith(":") || c.right.endsWith(":") || c.right.endsWith("-") || (c.left === c.right)) return;
-    setRules([...rules, c]);
+  const push = (c: ManualCondition) => {
+    if (!c.left || !c.right || c.left.endsWith(":") || c.right.endsWith(":") || c.right.endsWith("-") || c.left === c.right) return;
+    if (!rules.some((r) => r.left === c.left && r.op === c.op && r.right === c.right)) setRules([...rules, c]);
     setValue("");
     setSure(false);
   };
+  const add = () => push(preset.key === "custom" ? rule(operandText(left), op, operandText(right)) : preset.make(value.trim() || preset.fallback || ""));
+  const price = Number(limit) > 0 ? Number(limit) : null;
+  const cost = price !== null && Number(qty) > 0 ? price * Number(qty) : null;
   const needsValue = preset.unit !== undefined || preset.fallback !== undefined;
   const ready = hasAccount && rules.length > 0 && Number(qty) > 0;
   const err = buy.error instanceof ApiError ? buy.error.message : buy.isError ? "Could not place the buy." : null;
+  const field = "rounded-md border border-line bg-white px-2 py-1.5 text-sm text-ink outline-none focus:border-brand";
+  const seg = (on: boolean) => `px-3 py-1.5 text-xs font-semibold transition-colors ${on ? "bg-slate-900 text-white" : "bg-white text-ink-soft hover:bg-slate-50"}`;
+  const isLive = venue === "live";
   return (
-    <Panel title={`Buy ${symbol} with exit rules`}>
-      <div className="space-y-3 px-3 py-2 text-sm">
+    <section aria-label={`Buy ${symbol} with exit rules`} className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-2.5 text-white">
+        <h2 className="text-sm font-semibold tracking-wide">Buy {symbol} <span className="ml-2 font-normal text-slate-400">with exit rules</span></h2>
+        <span className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${isLive ? "bg-red-600" : "bg-slate-700 text-slate-200"}`}>{isLive ? "Live · real money" : "Paper"}</span>
+      </header>
+      <div className="px-4 py-3 text-sm">
         {!paper.isSuccess && !hasLive ? <p className="text-ink-soft">Start a paper or live account on the Trading page first.</p> : (
-          <>
-            <div className="flex flex-wrap items-end gap-3">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+            <div className="space-y-3 rounded-lg border border-line bg-slate-50 p-3">
               {hasLive && paper.isSuccess ? (
-                <label className="flex flex-col text-xs text-ink-soft">Account
-                  <select value={venue} onChange={(e) => { setVenue(e.target.value as Venue); setSure(false); }} className="rounded border border-line px-2 py-1 text-sm text-ink">
-                    <option value="paper">Paper</option><option value="live">Live (real money)</option>
-                  </select>
-                </label>
+                <div role="group" aria-label="Account" className="inline-flex overflow-hidden rounded-md border border-line">
+                  <button type="button" aria-pressed={!isLive} onClick={() => { setVenue("paper"); setSure(false); }} className={seg(!isLive)}>Paper</button>
+                  <button type="button" aria-pressed={isLive} onClick={() => { setVenue("live"); setSure(false); }} className={seg(isLive)}>Live</button>
+                </div>
               ) : null}
-              <label className="flex flex-col text-xs text-ink-soft">Shares
-                <input value={qty} onChange={(e) => { setQty(e.target.value); setSure(false); }} inputMode="numeric" className="w-24 rounded border border-line px-2 py-1 text-sm text-ink" />
-              </label>
-              <label className="flex flex-col text-xs text-ink-soft">Limit price (empty = market)
-                <input value={limit} onChange={(e) => { setLimit(e.target.value); setSure(false); }} inputMode="decimal" className="w-32 rounded border border-line px-2 py-1 text-sm text-ink" />
-              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Shares
+                  <input value={qty} onChange={(e) => { setQty(e.target.value); setSure(false); }} inputMode="numeric" className={`${field} text-base font-semibold tabular-nums`} />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Limit price (empty = market)
+                  <input value={limit} onChange={(e) => { setLimit(e.target.value); setSure(false); }} inputMode="decimal" placeholder="Market" className={`${field} text-base font-semibold tabular-nums`} />
+                </label>
+              </div>
+              <p className="text-xs text-ink-soft">{limit.trim() ? "Limit order: fills at this price or better." : "Market order: fills at the next price."}{cost !== null ? ` Value about ₹${Math.round(cost).toLocaleString("en-IN")}.` : ""}</p>
+              {sure ? (
+                <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs">
+                  <p>{isLive ? <b>REAL MONEY. </b> : null}Buy {qty} {symbol} {limit.trim() ? `at ₹${limit.trim()} or better` : "at the market"}, and ask you before any sale?</p>
+                  <div className="flex gap-2">
+                    <button type="button" disabled={buy.isPending} onClick={() => buy.mutate()} className="flex-1 rounded-md bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">Confirm buy</button>
+                    <button type="button" onClick={() => setSure(false)} className="rounded-md border border-line bg-white px-3 text-sm">Back</button>
+                  </div>
+                </div>
+              ) : <button type="button" disabled={!ready} onClick={() => setSure(true)} className={`w-full rounded-md py-2.5 text-sm font-bold text-white shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isLive ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>Buy {symbol}…</button>}
+              {!rules.length ? <p className="text-xs text-ink-faint">Add at least one exit rule to enable Buy.</p> : null}
+              {err ? <p role="alert" className="text-xs text-red-700">{err}</p> : null}
             </div>
-            <div>
-              <p className="mb-1 text-xs text-ink-soft">Ask me to sell when ANY of these holds:</p>
-              <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-0 space-y-3">
+              <div>
+                <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Ask me to sell when ANY of these holds</p>
+                <div className="flex flex-wrap gap-1.5" aria-label="Quick rules">
+                  {QUICK.map((q) => <button key={q.label} type="button" onClick={() => push(PRESETS.find((p) => p.key === q.key)!.make(q.v))} className="rounded-full border border-line bg-white px-3 py-1 text-xs font-medium hover:border-brand hover:text-brand">+ {q.label}</button>)}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-line p-2">
                 <label className="sr-only" htmlFor="rule-pick">Rule</label>
-                <select id="rule-pick" value={pick} onChange={(e) => setPick(e.target.value)} className="max-w-full rounded border border-line px-2 py-1 text-sm">
+                <select id="rule-pick" value={pick} onChange={(e) => setPick(e.target.value)} className={`${field} max-w-full`}>
                   {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                 </select>
-                {needsValue ? <input aria-label="Rule value" value={value} onChange={(e) => setValue(e.target.value)} placeholder={preset.fallback ?? preset.unit} inputMode="decimal" className="w-24 rounded border border-line px-2 py-1 text-sm" /> : null}
+                {needsValue ? <input aria-label="Rule value" value={value} onChange={(e) => setValue(e.target.value)} placeholder={preset.fallback ?? preset.unit} inputMode="decimal" className={`${field} w-24`} /> : null}
                 {preset.key === "custom" ? (
                   <>
                     <OperandPicker label="Left side" value={left} onChange={setLeft} />
-                    <select aria-label="Comparison" value={op} onChange={(e) => setOp(e.target.value as ManualCondition["op"])} className="rounded border border-line px-2 py-1 text-sm">{OPS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}</select>
+                    <select aria-label="Comparison" value={op} onChange={(e) => setOp(e.target.value as ManualCondition["op"])} className={field}>{OPS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}</select>
                     <OperandPicker label="Right side" value={right} onChange={setRight} />
                   </>
                 ) : null}
-                <button type="button" onClick={add} className="rounded border border-line px-3 py-1 text-sm font-medium hover:bg-slate-50">Add rule</button>
+                <button type="button" onClick={add} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-700">Add rule</button>
               </div>
               {rules.length ? (
-                <ul className="mt-2 space-y-1" aria-label="Exit rules">
+                <ul className="flex flex-wrap gap-2" aria-label="Exit rules">
                   {rules.map((r, i) => (
-                    <li key={`${r.left}${r.op}${r.right}${i}`} className="flex items-center gap-2"><span>{words(r)}</span>
-                      <button type="button" aria-label={`Remove rule ${i + 1}`} onClick={() => { setRules(rules.filter((_, k) => k !== i)); setSure(false); }} className="text-xs text-red-700 underline">remove</button>
+                    <li key={`${r.left}${r.op}${r.right}${i}`} className="flex items-center gap-2 rounded-md border-l-4 border-red-500 bg-red-50 py-1 pl-2.5 pr-1.5 text-xs font-medium text-red-900"><span>Sell when {words(r)}</span>
+                      <button type="button" aria-label={`Remove rule ${i + 1}`} onClick={() => { setRules(rules.filter((_, k) => k !== i)); setSure(false); }} className="rounded px-1 text-base leading-none text-red-700 hover:bg-red-100">×</button>
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-1 text-xs text-ink-faint">No rules yet. A buy needs at least one, so it is never left unwatched.</p>}
+              ) : null}
             </div>
-            {sure ? (
-              <div className="flex flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2">
-                <span>{venue === "live" ? "REAL MONEY: " : ""}Buy {qty} {symbol} {limit.trim() ? `at ₹${limit.trim()} or better` : "at the market"}, and ask you before any sale?</span>
-                <button type="button" disabled={buy.isPending} onClick={() => buy.mutate()} className="rounded bg-brand px-3 py-1 text-sm font-medium text-white disabled:opacity-60">Confirm buy</button>
-                <button type="button" onClick={() => setSure(false)} className="text-sm underline">Back</button>
-              </div>
-            ) : <button type="button" disabled={!ready} onClick={() => setSure(true)} className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">Buy {symbol}…</button>}
-            {err ? <p role="alert" className="text-red-700">{err}</p> : null}
-          </>
+          </div>
         )}
         {trades.data?.trades.length ? (
-          <div>
-            <p className="mb-1 text-xs font-medium text-ink-soft">Your manual buys of {symbol}</p>
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Your manual buys of {symbol}</p>
             <ul className="divide-y divide-line" aria-label="Manual buys">
               {trades.data.trades.map((t: ManualTrade) => (
-                <li key={t.trade_id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <li key={t.trade_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span>
-                    <StatusPill tone={STATUS[t.status][0]}>{STATUS[t.status][1]}</StatusPill> {t.qty} shares{t.entry_price ? ` bought at ₹${Number(t.entry_price).toFixed(2)}` : ""}
+                    <StatusPill tone={STATUS[t.status][0]}>{STATUS[t.status][1]}</StatusPill> <span className="tabular-nums">{t.qty} shares</span>{t.entry_price ? ` bought at ₹${Number(t.entry_price).toFixed(2)}` : ""}
                     <span className="block text-xs text-ink-faint">{t.conditions.map(words).join("  or  ")}</span>
                     {t.trigger_detail ? <span className="block text-xs text-ink-soft">{t.trigger_detail}</span> : null}
                   </span>
-                  {t.status === "OPEN" || t.status === "TRIGGERED" ? <button type="button" onClick={() => cancel.mutate(t.trade_id)} className="text-xs text-red-700 underline" aria-label={`Stop watching ${t.qty} shares`}>stop watching</button> : null}
+                  {t.status === "OPEN" || t.status === "TRIGGERED" ? <button type="button" onClick={() => cancel.mutate(t.trade_id)} className="rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50" aria-label={`Stop watching ${t.qty} shares`}>Stop watching</button> : null}
                 </li>
               ))}
             </ul>
@@ -171,6 +198,6 @@ export function ManualBuyPanel({ instrumentId, symbol }: { instrumentId: number;
           </div>
         ) : null}
       </div>
-    </Panel>
+    </section>
   );
 }
