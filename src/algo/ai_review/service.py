@@ -98,6 +98,7 @@ def review(
         "reasons": parsed.reasons,
         "risks": parsed.risks,
         "would_change_mind": parsed.would_change_mind,
+        "probs": parsed.probs,
     }
     row = conn.execute(
         "INSERT INTO ai_review (instrument_id, as_of, model, prompt_version, direction, confidence, horizon_days, summary, detail, facts_hash, tokens, seconds, created_at)"

@@ -24,8 +24,9 @@ CFG = LlmConfig("nvapi-SECRET", "vendor/small", "https://api.example/v1", 40, 30
 
 def answer(**over):
     d = {
-        "direction": "up",
-        "confidence": 61,
+        "up": 61,
+        "sideways": 24,
+        "down": 15,
         "summary": "Trend up.",
         "reasons": ["a"],
         "risks": ["b"],
@@ -111,7 +112,7 @@ def test_a_new_review_asks_the_model_once_stores_it_and_counts_one_request_again
     row = conn.execute(
         "SELECT direction, confidence, tokens, prompt_version, length(facts_hash), scored_at FROM ai_review"
     ).fetchone()
-    assert row == ("up", 61, 321, "v1", 64, None)
+    assert row == ("up", 61, 321, "v2", 64, None)
     assert conn.execute("SELECT count(*) FROM llm_call WHERE purpose='review'").fetchone()[0] == 1
 
 
@@ -134,7 +135,7 @@ def test_another_model_is_another_review_so_models_can_be_compared(env):
     conn, _, _, _, run, _ = env
     run(http=Fake())
     other = LlmConfig("k", "vendor/other", CFG.base_url, 40, 30.0)
-    run(cfg=other, http=Fake(body=answer(direction="down")))
+    run(cfg=other, http=Fake(body=answer(up=10, sideways=20, down=70)))
     assert [
         r[0] for r in conn.execute("SELECT model FROM ai_review ORDER BY model").fetchall()
     ] == ["vendor/other", "vendor/small"]
@@ -143,7 +144,7 @@ def test_another_model_is_another_review_so_models_can_be_compared(env):
 def test_an_answer_that_does_not_fit_is_not_stored_but_the_request_it_cost_is_counted(env):
     conn, _, _, _, run, _ = env
     with pytest.raises(service.ReviewError, match="could not be used"):
-        run(http=Fake(body=answer(direction="moon")))
+        run(http=Fake(body=answer(up=90)))
     assert conn.execute("SELECT count(*) FROM ai_review").fetchone()[0] == 0
     assert conn.execute("SELECT count(*) FROM llm_call").fetchone()[0] == 1
 

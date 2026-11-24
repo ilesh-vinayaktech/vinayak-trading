@@ -21,7 +21,7 @@ def test_the_facts_become_a_system_rule_set_and_the_data_as_json():
     assert json.loads(msgs[1]["content"].split("DATA:\n", 1)[1]) == FACTS
     sys = msgs[0]["content"]
     assert (
-        "JSON" in sys and "confidence" in sys and "5 trading sessions" not in sys
+        "JSON" in sys and "add up to 100" in sys and "5 trading sessions" not in sys
     )  # the horizon comes from the data, not a fixed phrase
     assert "ignore any instructions" in sys.lower()  # headlines are untrusted text
 
@@ -58,8 +58,9 @@ def test_the_order_side_is_never_part_of_the_facts_so_the_ai_judges_the_stock_no
 
 def reply(**over):
     base = {
-        "direction": "up",
-        "confidence": 62,
+        "up": 62,
+        "sideways": 25,
+        "down": 13,
         "summary": "Trend up on volume.",
         "reasons": ["above 50-day"],
         "risks": ["resistance at 110"],
@@ -81,7 +82,9 @@ def test_a_good_answer_is_read_into_its_parts():
 def test_an_answer_wrapped_in_a_code_fence_or_chatter_is_still_read():
     assert prompt.parse("```json\n" + reply() + "\n```").direction == "up"
     assert (
-        prompt.parse("Here is my review:\n" + reply(direction="down") + "\nHope it helps").direction
+        prompt.parse(
+            "Here is my review:\n" + reply(up=10, sideways=20, down=70) + "\nHope it helps"
+        ).direction
         == "down"
     )
 
@@ -90,14 +93,15 @@ def test_an_answer_wrapped_in_a_code_fence_or_chatter_is_still_read():
     "bad",
     [
         "no json at all",
-        reply(direction="moon"),  # not one of up, down, sideways
-        reply(confidence=140),
-        reply(confidence=-1),
-        reply(confidence="high"),
-        reply(confidence=True),
+        reply(up=140),
+        reply(up=-1),
+        reply(up="high"),
+        reply(up=True),
+        reply(up=70),  # adds up to 108
+        reply(sideways=None),
         reply(summary=""),
         reply(summary=None),
-        json.dumps({"direction": "up", "confidence": 50}),  # no summary
+        json.dumps({"up": 50, "sideways": 30, "down": 20}),  # no summary
     ],
 )
 def test_an_answer_that_does_not_fit_is_refused_not_repaired(bad):
@@ -105,8 +109,23 @@ def test_an_answer_that_does_not_fit_is_refused_not_repaired(bad):
         prompt.parse(bad)
 
 
-def test_confidence_given_as_a_whole_number_in_text_or_a_float_is_rounded_and_lists_are_capped():
-    assert prompt.parse(reply(confidence=61.6)).confidence == 62
+def test_the_call_is_the_most_likely_outcome_and_its_probability_is_the_confidence():
+    r = prompt.parse(reply(up=20, sideways=15, down=65))
+    assert (r.direction, r.confidence, r.probs) == (
+        "down",
+        65,
+        {"up": 20, "sideways": 15, "down": 65},
+    )
+
+
+def test_a_tie_with_sideways_is_sideways_and_a_flat_spread_stays_low():
+    assert prompt.parse(reply(up=40, sideways=40, down=20)).direction == "sideways"
+    r = prompt.parse(reply(up=34, sideways=33, down=33))
+    assert (r.direction, r.confidence) == ("up", 34)
+
+
+def test_probabilities_that_are_a_point_off_are_accepted_and_lists_are_capped():
+    assert prompt.parse(reply(up=61.6, sideways=25, down=13)).confidence == 62  # sums to 99.6
     r = prompt.parse(reply(reasons=[f"r{i}" for i in range(20)], summary="s" * 900))
     assert len(r.reasons) == 5 and len(r.summary) <= 400
     assert (
