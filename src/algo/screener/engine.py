@@ -55,7 +55,13 @@ PATTERN_FIELDS: tuple[tuple[str, str, str, str], ...] = (
     ("pat_double_bottom", "Double bottom forming (1 yes, 0 no)", "pattern", "x"),
     ("pat_asc_triangle", "Ascending triangle forming (1 yes, 0 no)", "pattern", "x"),
     ("pat_sym_triangle", "Symmetrical triangle forming (1 yes, 0 no)", "pattern", "x"),
-    ("pat_count", "Chart patterns forming now (count)", "pattern", "x"),
+    ("pat_count", "Bullish chart patterns forming now (count)", "pattern", "x"),
+    (
+        "pat_bear_count",
+        "Bearish chart patterns forming now (count: double top, bear flag, ...)",
+        "pattern",
+        "x",
+    ),
 )
 # (key, label, group, unit) of the NSE delivery / ownership / insider / deal fields; computed by algo.screener.smart_money
 SMART_MONEY_FIELDS: tuple[tuple[str, str, str, str], ...] = (

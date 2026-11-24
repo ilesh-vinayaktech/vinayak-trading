@@ -14,7 +14,7 @@ import pandas as pd
 from numpy.typing import NDArray
 
 K, COOL, VALID, MAXRISK, FIRST = 5, 10, 10, 0.15, 130
-KINDS = (
+BULL_KINDS = (
     "tight",
     "cup",
     "pullback",
@@ -23,6 +23,16 @@ KINDS = (
     "asc_triangle",
     "sym_triangle",
 )  # what the product shows; "flat" is still detected for the study but not shown
+# the bearish twin of a bullish shape is the same detector run on the mirror image of the prices (1 / price): a break DOWN through the trigger, stop ABOVE
+MIRROR = {
+    "cup": "inv_cup",
+    "flag": "bear_flag",
+    "double_bottom": "double_top",
+    "asc_triangle": "desc_triangle",
+    "sym_triangle": "sym_triangle_dn",
+}
+BEAR_KINDS = tuple(MIRROR.values())
+KINDS = (*BULL_KINDS, *BEAR_KINDS)
 STUDY = ("tight", "flat", "cup", "pullback")
 CONTROLS = ("ctl_a", "ctl_b")  # the study's no-pattern controls; never shown to a user
 LABEL = {
@@ -34,6 +44,11 @@ LABEL = {
     "double_bottom": "Double bottom",
     "asc_triangle": "Ascending triangle",
     "sym_triangle": "Symmetrical triangle",
+    "inv_cup": "Inverted cup with handle",
+    "bear_flag": "Bear flag",
+    "double_top": "Double top",
+    "desc_triangle": "Descending triangle",
+    "sym_triangle_dn": "Symmetrical triangle (down)",
 }
 Lines = tuple[
     tuple[tuple[int, float], ...], ...
@@ -352,11 +367,22 @@ def find(
         return []
     out = []
     for kind, sigs in detect(c, h, lo, v, first=first).items():
-        if kind not in KINDS:
+        if kind not in BULL_KINDS:
             continue
         for sg in sigs:
             state, fill = _state(sg, h, lo)
             out.append(Found(kind, sg[3], sg[0], sg[1], sg[2], state, fill, sg[4]))
+    mh, ml = (
+        1 / lo,
+        1 / h,
+    )  # the mirror image: a fall becomes a rise, so a bullish shape found here is a bearish one on the real prices
+    for kind, sigs in detect(1 / c, mh, ml, v, first=first).items():
+        if kind not in MIRROR:
+            continue
+        for sg in sigs:
+            state, fill = _state(sg, mh, ml)
+            back = tuple(tuple((i, 1 / px) for i, px in ln) for ln in sg[4])
+            out.append(Found(MIRROR[kind], sg[3], sg[0], 1 / sg[1], 1 / sg[2], state, fill, back))
     return sorted(out, key=lambda f: (f.signal, f.kind))
 
 
@@ -372,9 +398,32 @@ def active(found: list[Found]) -> dict[str, Found]:
     return best
 
 
+def bearish(kind: str) -> bool:
+    return kind in BEAR_KINDS
+
+
 def describe(f: Found) -> tuple[str, str, str]:
     """(tone, chip text, tooltip) of a live finding."""
-    name, risk = LABEL[f.kind], 100 * (f.trigger - f.stop) / f.trigger
+    name = LABEL[f.kind]
+    if bearish(f.kind):
+        risk = 100 * (f.stop - f.trigger) / f.trigger
+        text = (
+            f"{name}: broke down"
+            if f.state == "breakout"
+            else f"{name}: breaks below {f.trigger:,.2f}"
+        )
+        return (
+            "bad",
+            text,
+            f"{name} (a bearish shape): a break below {f.trigger:,.2f} (the bottom of the range) would confirm it, invalidated above {f.stop:,.2f} (the high of the range), a range of {risk:.1f}%. "
+            + (
+                "It broke down within the last 5 sessions and the stop level is intact. "
+                if f.state == "breakout"
+                else "Valid for 10 sessions from the signal. "
+            )
+            + "The product is long-only: read it as a reason to avoid or exit, not a short signal. Past tests found no edge over the market after costs.",
+        )
+    risk = 100 * (f.trigger - f.stop) / f.trigger
     if f.state == "breakout":
         text, tone = f"{name}: broke out", "good"
     else:

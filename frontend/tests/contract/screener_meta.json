@@ -382,7 +382,14 @@
    "group": "pattern",
    "key": "pat_count",
    "kind": "technical",
-   "label": "Chart patterns forming now (count)",
+   "label": "Bullish chart patterns forming now (count)",
+   "unit": "x"
+  },
+  {
+   "group": "pattern",
+   "key": "pat_bear_count",
+   "kind": "technical",
+   "label": "Bearish chart patterns forming now (count: double top, bear flag, ...)",
    "unit": "x"
   },
   {

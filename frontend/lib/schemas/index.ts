@@ -915,7 +915,7 @@ export type StockScore = z.infer<typeof stockScoreSchema>;
 /** Base patterns found on one stock's daily candles (src/algo/market/base_patterns.py): the buy-above (top of the range) and stop (low of the range) prices and what became of the order. */
 export const basePatternsSchema = z.object({
   symbol: z.string(),
-  patterns: z.array(z.object({ kind: z.enum(["tight", "cup", "pullback", "flag", "double_bottom", "asc_triangle", "sym_triangle"]), label: z.string(), state: z.enum(["waiting", "breakout", "stopped", "failed", "expired", "done"]), start: z.string(), signal: z.string(), filled: z.string().nullable(), end: z.string(), trigger: z.number(), stop: z.number(), lines: z.array(z.array(z.object({ day: z.string(), price: z.number() }))) })),
+  patterns: z.array(z.object({ kind: z.enum(["tight", "cup", "pullback", "flag", "double_bottom", "asc_triangle", "sym_triangle", "inv_cup", "bear_flag", "double_top", "desc_triangle", "sym_triangle_dn"]), label: z.string(), bearish: z.boolean(), state: z.enum(["waiting", "breakout", "stopped", "failed", "expired", "done"]), start: z.string(), signal: z.string(), filled: z.string().nullable(), end: z.string(), trigger: z.number(), stop: z.number(), lines: z.array(z.array(z.object({ day: z.string(), price: z.number() }))) })),
 });
 export type BasePatterns = z.infer<typeof basePatternsSchema>;
 const oddsPoint = z.object({ day: z.string(), prob: z.number(), pct: z.number() });

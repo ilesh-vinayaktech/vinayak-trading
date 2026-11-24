@@ -699,7 +699,7 @@ def base_patterns_view(
         "symbol": sym,
         "patterns": [
             {
-                "kind": f.kind, "label": base_patterns.LABEL[f.kind], "state": f.state,
+                "kind": f.kind, "label": base_patterns.LABEL[f.kind], "bearish": base_patterns.bearish(f.kind), "state": f.state,
                 "start": days[f.start], "signal": days[f.signal], "filled": days[f.fill] if f.fill is not None else None,
                 "end": days[min(f.signal + base_patterns.VALID, len(days) - 1)],
                 "trigger": f.trigger, "stop": f.stop,

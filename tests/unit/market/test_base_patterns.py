@@ -17,7 +17,9 @@ def test_all_four_patterns_are_found_and_each_has_a_stop_under_its_trigger():
     for seed in range(12):
         for f in bp.find(*_walk(seed)):
             seen.add(f.kind)
-            assert 0 < f.stop < f.trigger and f.start <= f.signal
+            assert (
+                f.trigger < f.stop if bp.bearish(f.kind) else 0 < f.stop < f.trigger
+            ) and f.start <= f.signal
             assert f.lines if f.kind != "flat" else True
             for ln in f.lines:
                 assert len(ln) >= 2 and all(0 <= i <= f.signal and px > 0 for i, px in ln)
@@ -92,3 +94,18 @@ def test_active_keeps_the_newest_live_finding_of_each_kind_and_describe_names_th
 def test_pivots_are_the_extremes_of_their_window(high):
     peak = np.array([1, 2, 3, 4, 5, 6, 9, 5, 4, 3, 2, 1, 0, -1.0])  # K=5 bars each side of index 6
     assert list(bp.pivots(peak if high else -peak, high)) == [6]
+
+
+def test_a_bearish_finding_reads_as_a_break_down_with_the_stop_above():
+    f = bp.Found("double_top", 1, 5, 90.0, 95.0, "waiting", None, ())
+    tone, text, detail = bp.describe(f)
+    assert (
+        tone == "bad"
+        and "breaks below 90.00" in text
+        and "95.00" in detail
+        and "long-only" in detail
+    )
+    assert (
+        "broke down" in bp.describe(bp.Found("bear_flag", 1, 5, 90.0, 95.0, "breakout", 6, ()))[1]
+    )
+    assert bp.bearish("double_top") and not bp.bearish("flag")

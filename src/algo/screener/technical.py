@@ -56,13 +56,13 @@ def technicals(bars: Bars, fields: Collection[str] | None = None) -> dict[str, D
     return out
 
 
-PATTERN_KEYS = {k: f"pat_{k}" for k in base_patterns.KINDS}
+PATTERN_KEYS = {k: f"pat_{k}" for k in base_patterns.BULL_KINDS}
 
 
 def pattern_fields(bars: Bars) -> tuple[dict[str, Decimal | None], dict[str, base_patterns.Found]]:
     """The `pat_*` fields of one stock (1 / 0, all None when fewer than 131 bars) and the live finding of each kind. Only the last 12 bars are scanned for a signal."""
     if len(bars) <= base_patterns.FIRST:
-        return dict.fromkeys([*PATTERN_KEYS.values(), "pat_count"]), {}
+        return dict.fromkeys([*PATTERN_KEYS.values(), "pat_count", "pat_bear_count"]), {}
 
     def f(xs: Sequence[Decimal]) -> list[float]:
         return [float(x) for x in xs]
@@ -73,5 +73,6 @@ def pattern_fields(bars: Bars) -> tuple[dict[str, Decimal | None], dict[str, bas
         )
     )
     out: dict[str, Decimal | None] = {key: D(int(k in live)) for k, key in PATTERN_KEYS.items()}
-    out["pat_count"] = D(len(live))
+    out["pat_count"] = D(sum(k in PATTERN_KEYS for k in live))
+    out["pat_bear_count"] = D(sum(base_patterns.bearish(k) for k in live))
     return out, live

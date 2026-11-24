@@ -3,6 +3,7 @@ from decimal import Decimal
 import numpy as np
 
 from algo.indicators.catalog import Bars
+from algo.market.base_patterns import bearish
 from algo.screener.engine import FIELDS, matches
 from algo.screener.presets import BY_ID
 from algo.screener.technical import pattern_fields
@@ -26,6 +27,7 @@ def test_a_short_history_has_no_pattern_figures():
         "pat_cup",
         "pat_pullback",
         "pat_count",
+        "pat_bear_count",
     }
     assert all(v is None for v in out.values())
 
@@ -34,8 +36,10 @@ def test_the_figures_are_one_or_zero_and_the_count_adds_them_up():
     hit = 0
     for seed in range(40):
         out, live = pattern_fields(_bars(seed, 300))
-        assert out["pat_count"] == len(live)
-        assert {out[f"pat_{k}"] for k in live} <= {Decimal(1)}
+        bull = [k for k in live if not bearish(k)]
+        assert out["pat_count"] == len(bull)
+        assert out["pat_bear_count"] == len(live) - len(bull)
+        assert {out[f"pat_{k}"] for k in bull} <= {Decimal(1)}
         hit += bool(live)
     assert hit > 0
 
