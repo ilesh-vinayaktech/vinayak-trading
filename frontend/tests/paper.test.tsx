@@ -781,6 +781,7 @@ describe("answering orders", () => {
 
   it("sends the reason chosen for a rejection, and none when none is chosen", async () => {
     await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Details for INFY" })); // the reason for a no lives in the order's detail row
     fireEvent.change(await screen.findByLabelText("Why not, for INFY (optional)"), { target: { value: "weak_sector" } });
     fireEvent.click(screen.getByRole("button", { name: "Reject SELL INFY" }));
     await waitFor(() => expect(posted().find((c) => c.path === "/api/paper/orders/o2/reject")?.body).toEqual({ reason: "weak_sector" }));
@@ -794,6 +795,7 @@ describe("answering orders", () => {
     backend(ready({}, { "GET /api/paper/orders/impact": { impacts: { o1: i } } }));
     mount();
     fireEvent.click(await screen.findByRole("tab", { name: /Orders/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Details for TCS" })); // the impact opens under the order's row
     expect(await screen.findByText(/₹3,50,000 is 35.0% of the account/)).toBeInTheDocument();
     expect(screen.getByText(/stop at ₹3,300: you lose ₹7,000 \(0.7%\) if it is hit/)).toBeInTheDocument();
     expect(screen.getByText(/IT goes from 10.0% to 45.0% of the account/)).toBeInTheDocument();

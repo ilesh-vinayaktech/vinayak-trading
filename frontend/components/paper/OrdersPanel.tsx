@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderBlotter } from "@/components/paper/OrderBlotter";
 import { OrderContext } from "@/components/paper/OrderContext";
 import { AiReviewButton, AiReviewCard } from "@/components/paper/AiReviewCard";
 import { OrderImpact } from "@/components/paper/OrderImpact";
@@ -7,7 +8,7 @@ import { StockLink } from "@/components/paper/StockLink";
 import { UpcomingNote } from "@/components/paper/UpcomingNote";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { DataTable, EmptyState, type Column } from "@/components/ui/DataTable";
+import { DataTable, EmptyState, Skeleton, type Column } from "@/components/ui/DataTable";
 import { Alert } from "@/components/ui/Alert";
 import { Panel, RelativeTime, StatusPill } from "@/components/ui/Layout";
 import { buttonClass } from "@/components/ui/styles";
@@ -16,9 +17,10 @@ import { ApiError, api } from "@/lib/api/client";
 import { fmtMoney } from "@/lib/formatting";
 import { REJECT_REASONS, type PaperOrder } from "@/lib/schemas";
 import { PriceText, useLiveQuotes } from "@/components/market/LivePrice";
-import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
-import { HOLD_HEADER, HoldText, useHoldSignal } from "@/components/market/HoldCell";
+import { RiseText, useRiseOdds } from "@/components/market/RiseCell";
+import { HoldText, useHoldSignal } from "@/components/market/HoldCell";
 import { NoteChips, useNotes } from "@/components/market/NoteChips";
+import { useNarrow } from "@/lib/useNarrow";
 import { useVenue } from "@/lib/venue";
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Could not save. Try again.");
@@ -34,6 +36,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const qc = useQueryClient();
   const toast = useToast();
   const mode = useVenue();
+  const narrow = useNarrow();
   const q = useQuery({ queryKey: ["paper", mode, "orders"], queryFn: () => api.paperOrders(undefined, mode), refetchInterval: 30_000 });
   const done = () => void qc.invalidateQueries({ queryKey: ["paper"] });
   const approve = useMutation({ mutationFn: ({ id, how }: { id: string; how?: { order_type: "MARKET" | "LIMIT"; limit_price?: string } }) => api.approvePaperOrder(id, how, mode), onSuccess: (_r, v) => { toast.success(mode === "live" ? "Approved. The live process sends it to your broker while live trading is allowed." : v.how?.order_type === "LIMIT" ? `Approved. It fills only at the limit (₹${v.how.limit_price}, rounded to the price step) or better.` : "Approved. It fills at the next live price."); done(); } });
@@ -51,43 +54,6 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const busy = approve.isPending || reject.isPending;
   const error = approve.error ?? reject.error;
 
-  const pendingColumns: Column<PaperOrder>[] = [
-    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><StockLink symbol={o.symbol} id={o.instrument_id} /><span className="sm:hidden"><SidePill side={o.side} /></span></span><div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div><AiReviewCard symbol={o.symbol} withButton={false} /><UpcomingNote items={o.upcoming} /><details className="mt-1 text-xs"><summary className="cursor-pointer text-ink-soft underline">Price levels, cost and account impact</summary><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /></details></div> },
-    { key: "side", header: "Action", hideBelow: "sm", cell: (o) => <SidePill side={o.side} /> },
-    { key: "qty", header: "Shares", className: "text-right", cell: (o) => fmtMoney(o.qty, 0) },
-    { key: "value", header: "About", className: "text-right", hideBelow: "sm", cell: (o) => `₹${fmtMoney(o.ref_price)} each` },
-    { key: "live", header: "Live price", className: "text-right", cell: (o) => <PriceText quote={quotes[String(o.instrument_id)]} /> },
-    { key: "rise", header: RISE_HEADER, className: "text-right", hideBelow: "md", cell: (o) => <RiseText odds={rise[String(o.instrument_id)]} /> },
-    { key: "hold", header: HOLD_HEADER, className: "text-right", hideBelow: "md", cell: (o) => <HoldText signal={hold[String(o.instrument_id)]} /> },
-    { key: "notes", header: "Notes", hideBelow: "md", cell: (o) => <NoteChips notes={notes[String(o.instrument_id)]} /> },
-    { key: "reason", header: "Why", hideBelow: "md", cell: (o) => <span className="text-ink-soft">{o.reason}</span> },
-    { key: "expires", header: "Answer by", hideBelow: "sm", cell: (o) => <span className="text-ink-soft"><RelativeTime iso={o.expires_at} /></span> },
-    {
-      key: "act",
-      header: "",
-      className: "text-right",
-      cell: (o) => (
-        <div className="flex min-w-[17rem] flex-col items-end gap-2">
-          <span className="inline-flex flex-wrap justify-end gap-2">
-            <button type="button" disabled={busy || (how[o.order_id]?.type === "LIMIT" && !(Number(how[o.order_id]?.price) > 0))} onClick={() => approve.mutate({ id: o.order_id, how: how[o.order_id]?.type === "LIMIT" ? { order_type: "LIMIT", limit_price: how[o.order_id]?.price } : undefined })} className={buttonClass("primary", true)} aria-label={`Approve ${o.side} ${o.symbol}`}>Approve</button>
-            <button type="button" disabled={busy} onClick={() => reject.mutate({ id: o.order_id, reason: why[o.order_id] || undefined })} className={buttonClass("secondary", true)} aria-label={`Reject ${o.side} ${o.symbol}`}>Reject</button>
-            <AiReviewButton symbol={o.symbol} />
-          </span>
-          <span className="inline-flex flex-wrap items-center justify-end gap-2">
-            <select aria-label={`Order type for ${o.symbol}`} value={how[o.order_id]?.type ?? "MARKET"} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: e.target.value as "MARKET" | "LIMIT", price: h[o.order_id]?.price ?? o.ref_price } }))} className="rounded border border-line px-1 py-1 text-sm">
-              <option value="MARKET">Market</option>
-              <option value="LIMIT">Limit</option>
-            </select>
-            {how[o.order_id]?.type === "LIMIT" ? <input aria-label={`Limit price for ${o.symbol}`} title={o.tick_size ? `Price step ₹${o.tick_size}: the limit is rounded to the nearest step` : "The limit is rounded to the nearest price step"} placeholder={o.tick_size ? `step ${o.tick_size}` : undefined} inputMode="decimal" value={how[o.order_id]?.price ?? ""} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: "LIMIT", price: e.target.value } }))} className="w-24 rounded border border-line px-2 py-1 text-right text-sm" /> : null}
-            <select aria-label={`Why not, for ${o.symbol} (optional)`} value={why[o.order_id] ?? ""} onChange={(e) => setWhy((w) => ({ ...w, [o.order_id]: e.target.value }))} className="rounded border border-line px-1 py-1 text-xs">
-              <option value="">Why not? (optional)</option>
-              {REJECT_REASONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-            </select>
-          </span>
-        </div>
-      ),
-    },
-  ];
   // phone layout: one card per order, the decision buttons full width and thumb-sized
   const limitBad = (o: PaperOrder) => how[o.order_id]?.type === "LIMIT" && !(Number(how[o.order_id]?.price) > 0);
   const approveOrder = (o: PaperOrder) => approve.mutate({ id: o.order_id, how: how[o.order_id]?.type === "LIMIT" ? { order_type: "LIMIT", limit_price: how[o.order_id]?.price } : undefined });
@@ -156,11 +122,26 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
     <div className="space-y-6">
       {q.isError ? <Alert tone="error" title="Could not load the orders">Try again in a moment.</Alert> : null}
       {error ? <Alert tone="error">{message(error)}</Alert> : null}
-      <Panel
-        title="Waiting for your answer"
-        actions={pending.length > 1 ? <button type="button" disabled={busy} onClick={() => pending.forEach((o) => approve.mutate({ id: o.order_id }))} className={buttonClass("secondary", true)}>Approve all {pending.length} at market</button> : null}
-      >
-        <DataTable caption="Orders waiting for your answer" card={pendingCard} columns={pendingColumns} rows={q.data ? pending : undefined} rowKey={(o) => o.order_id} loading={q.isLoading} empty={<EmptyState icon="tasks" title="Nothing to approve">The strategy decides once a day after the market closes. New proposals appear here.</EmptyState>} />
+      <Panel title={`Waiting for your answer${pending.length > 0 ? ` (${pending.length})` : ""}`}>
+        {narrow ? (
+          <DataTable caption="Orders waiting for your answer" card={pendingCard} columns={[]} rows={q.data ? pending : undefined} rowKey={(o) => o.order_id} loading={q.isLoading} empty={<EmptyState icon="tasks" title="Nothing to approve">The strategy decides once a day after the market closes. New proposals appear here.</EmptyState>} />
+        ) : q.isLoading ? (
+          <div role="status" aria-label="Loading" className="space-y-2 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
+        ) : (
+          <OrderBlotter
+            orders={pending}
+            quotes={quotes}
+            rise={rise}
+            hold={hold}
+            notes={notes}
+            impact={impact.data?.impacts}
+            venue={mode}
+            busy={busy}
+            onApprove={(o, how) => approve.mutate({ id: o.order_id, how })}
+            onReject={(o, reason) => reject.mutate({ id: o.order_id, reason })}
+            onApproveMany={(list) => list.forEach((o) => approve.mutate({ id: o.order_id }))}
+          />
+        )}
       </Panel>
       {only === "pending" ? null : (
         <Panel title="Order history">
