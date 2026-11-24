@@ -749,7 +749,7 @@ export const zonePerformanceSchema = z.object({
     z.object({
       zone: z.string(), // the four zones, then "All days"
       days: z.number(),
-      forward: z.array(z.object({ horizon: z.number(), avg_pct: z.number().nullable(), up_pct: z.number().nullable() })),
+      forward: z.array(z.object({ horizon: z.number(), avg_pct: z.number().nullable(), up_pct: z.number().nullable(), excess_pct: z.number().nullable(), ci_pct: z.number().nullable(), episodes: z.number() })),
     }),
   ),
 });

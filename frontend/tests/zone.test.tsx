@@ -57,13 +57,14 @@ describe("market zone panel", () => {
   });
 
   it("shows how Nifty 50 did after each zone", async () => {
-    const forward = [5, 20, 60].map((horizon) => ({ horizon, avg_pct: 1.5, up_pct: 70 }));
+    const forward = [5, 20, 60].map((horizon) => ({ horizon, avg_pct: 1.5, up_pct: 70, excess_pct: 0.5, ci_pct: 0.2, episodes: 4 }));
     const perf = { nifty: [{ day: "2026-11-17", close: 24000 }], zones: [{ zone: "Extreme greed", days: 633, forward }, { zone: "All days", days: 2645, forward }] };
     vi.stubGlobal("fetch", async (url: string) => new Response(JSON.stringify(String(url).includes("performance") ? perf : ZONE), { status: 200 }));
     mount();
     expect(await screen.findByText("Nifty 50 after each zone")).toBeInTheDocument();
-    expect(screen.getByText("633")).toBeInTheDocument();
-    expect(screen.getAllByText(/\+1\.5%/).length).toBe(6);
+    expect(screen.getByText("633 / 4")).toBeInTheDocument();
+    expect(screen.getAllByText(/\+1\.5%/).length).toBe(3); // All days keeps the plain average
+    expect(screen.getAllByText(/\+0\.5%/).length).toBe(3); // the zone shows its excess over it
   });
 
   it("shows the score, the zone, the market type and the breadth", async () => {

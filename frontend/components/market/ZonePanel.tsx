@@ -111,17 +111,21 @@ function Performance({ rows }: { rows: ZonePerformance["zones"] }) {
     <div>
       <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-soft">Nifty 50 after each zone</h3>
       <table className="w-full text-xs">
-        <thead><tr className="text-ink-faint"><th className="py-1 text-left font-normal">Zone</th><th className="text-right font-normal">Days</th>{horizons.map((h) => <th key={h} className="text-right font-normal">{h} days later</th>)}</tr></thead>
+        <thead><tr className="text-ink-faint"><th className="py-1 text-left font-normal">Zone</th><th className="text-right font-normal">Days / episodes</th>{horizons.map((h) => <th key={h} className="text-right font-normal">{h} days later</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.zone} className={`border-t border-slate-100 ${r.zone === "All days" ? "text-ink-soft" : ""}`}>
-              <td className="py-1">{r.zone}</td><td className="text-right tabular-nums">{r.days.toLocaleString("en-IN")}</td>
-              {r.forward.map((f) => <td key={f.horizon} className="text-right tabular-nums">{pct(f.avg_pct)} <span className="text-ink-faint">({f.up_pct === null ? "–" : Math.round(f.up_pct)}% up)</span></td>)}
+              <td className="py-1">{r.zone}</td><td className="text-right tabular-nums">{r.days.toLocaleString("en-IN")}{r.zone === "All days" ? "" : ` / ${r.forward[0]?.episodes ?? 0}`}</td>
+              {r.forward.map((f) => {
+                if (r.zone === "All days" || f.excess_pct === null) return <td key={f.horizon} className="text-right tabular-nums">{pct(f.avg_pct)} <span className="text-ink-faint">({f.up_pct === null ? "–" : Math.round(f.up_pct)}% up)</span></td>;
+                const real = f.ci_pct !== null && Math.abs(f.excess_pct) > f.ci_pct;
+                return <td key={f.horizon} className={`text-right tabular-nums ${real ? "font-medium" : "text-ink-faint"}`}>{pct(f.excess_pct)} <span className="text-ink-faint">{f.ci_pct === null ? "(too few)" : `±${f.ci_pct.toFixed(1)}`}</span></td>;
+              })}
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-xs text-ink-faint">Average return, and how often it was positive. Days overlap, so read it as a tendency, not proof.</p>
+      <p className="mt-1 text-xs text-ink-faint">Zones show the return beyond the all-days average (the All days row is that average), with a 95% range counted per episode, a run of consecutive days. Bold means the range excludes zero; grey means indistinguishable from any other day.</p>
     </div>
   );
 }

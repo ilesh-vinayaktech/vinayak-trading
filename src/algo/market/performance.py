@@ -24,13 +24,35 @@ class Forward:
         float | None
     )  # mean return over the next `horizon` trading days; None with no such days
     up_pct: float | None  # share of those days that ended higher
+    excess_pct: float | None = None  # mean over episodes of (episode's average return - all-days average)
+    ci_pct: float | None = None  # +- 95% half-width of excess_pct across episodes; None with under 2 episodes
+    episodes: int = 0  # runs of consecutive days in the zone: the real sample size
 
 
-def _forward(closes: Sequence[float], idx: Sequence[int], h: int) -> Forward:
+def _forward(
+    closes: Sequence[float], idx: Sequence[int], h: int, base: float | None = None
+) -> Forward:
     rets = [closes[i + h] / closes[i] - 1 for i in idx if i + h < len(closes)]
     if not rets:
         return Forward(h, None, None)
-    return Forward(h, 100 * sum(rets) / len(rets), 100 * sum(r > 0 for r in rets) / len(rets))
+    avg, up = 100 * sum(rets) / len(rets), 100 * sum(r > 0 for r in rets) / len(rets)
+    if base is None:
+        return Forward(h, avg, up)
+    eps: list[list[float]] = []  # consecutive days share one future, so each run counts once
+    prev = -2
+    for i in idx:
+        if i + h < len(closes):
+            if i != prev + 1 or not eps:
+                eps.append([])
+            eps[-1].append(100 * (closes[i + h] / closes[i] - 1))
+            prev = i
+    ex = [sum(e) / len(e) - base for e in eps]
+    n = len(ex)
+    m = sum(ex) / n
+    ci = None
+    if n >= 2:
+        ci = 1.96 * (sum((x - m) ** 2 for x in ex) / (n - 1) / n) ** 0.5
+    return Forward(h, avg, up, m, ci, n)
 
 
 def by_zone(
@@ -47,14 +69,25 @@ def by_zone(
     groups = [(name, [i for i, v in at if lo <= v < hi]) for name, lo, hi in ZONES] + [
         ("All days", list(range(len(px))))
     ]
+    base = {h: _forward(px, groups[-1][1], h).avg_pct for h in HORIZONS}
     for name, idx in groups:
         rows.append(
             {
                 "zone": name,
                 "days": len(idx),
                 "forward": [
-                    {"horizon": f.horizon, "avg_pct": f.avg_pct, "up_pct": f.up_pct}
-                    for f in (_forward(px, idx, h) for h in HORIZONS)
+                    {
+                        "horizon": f.horizon,
+                        "avg_pct": f.avg_pct,
+                        "up_pct": f.up_pct,
+                        "excess_pct": f.excess_pct,
+                        "ci_pct": f.ci_pct,
+                        "episodes": f.episodes,
+                    }
+                    for f in (
+                        _forward(px, idx, h, None if name == "All days" else base[h])
+                        for h in HORIZONS
+                    )
                 ],
             }
         )

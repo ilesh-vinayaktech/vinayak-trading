@@ -31,7 +31,7 @@ def test_each_scored_day_is_put_in_its_zone_and_its_forward_return_averaged():
 def test_a_horizon_beyond_the_data_is_none_and_nothing_scored_is_empty():
     closes = [(day(i), 100.0 + i) for i in range(10)]
     row = by_zone([(day(0), 10.0)], closes)[0]
-    assert row["forward"][2] == {"horizon": 60, "avg_pct": None, "up_pct": None}
+    assert row["forward"][2]["avg_pct"] is None and row["forward"][2]["up_pct"] is None
     assert by_zone([], closes) == [] and by_zone([(day(0), 10.0)], []) == []
 
 
@@ -58,3 +58,12 @@ def test_gift_indications_are_bucketed_with_how_often_the_day_closed_higher():
         "up_pct": None,
         "avg_pct": None,
     }
+
+
+def test_excess_over_all_days_is_counted_per_episode_not_per_day():
+    closes = [(day(i), 100.0 * (1.01**i)) for i in range(80)]
+    scores = [(day(i), 90.0) for i in (0, 1, 2, 10, 11, 30)]  # three runs
+    f = {r["zone"]: r for r in by_zone(scores, closes)}["Extreme greed"]["forward"][0]
+    assert f["episodes"] == 3 and abs(f["excess_pct"]) < 1e-9 and f["ci_pct"] < 1e-9
+    one = {r["zone"]: r for r in by_zone([(day(0), 90.0)], closes)}["Extreme greed"]["forward"][0]
+    assert one["episodes"] == 1 and one["ci_pct"] is None
