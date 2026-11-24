@@ -22,7 +22,16 @@ from algo.data.corporate_actions import upcoming_within
 from algo.execution import live_gate, regulatory
 from algo.live import heartbeat
 from algo.live.market_calendar import IST
-from algo.paper import book, definitions, journal, orders, pending_impact, snapshot, strategy_name
+from algo.paper import (
+    book,
+    definitions,
+    journal,
+    manual,
+    orders,
+    pending_impact,
+    snapshot,
+    strategy_name,
+)
 from algo.paper.universe import UNIVERSES
 from algo.portal import audit, kite_vault
 from algo.portfolio import risk_book, risk_view
@@ -576,3 +585,102 @@ def runs(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[str, Any]
             for day, status, detail, version, created, n in rows
         ]
     }
+
+
+class ConditionBody(BaseModel):
+    left: str = Field(max_length=60)
+    op: Literal["<", "<=", ">", ">="]
+    right: str = Field(max_length=60)
+
+
+class ManualBuyBody(BaseModel):
+    instrument_id: int
+    qty: Decimal = Field(gt=0)
+    conditions: list[ConditionBody] = Field(min_length=1, max_length=manual.MAX_CONDITIONS)
+    order_type: Literal["MARKET", "LIMIT"] = "MARKET"
+    limit_price: Decimal | None = None
+
+
+def _trade(t: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "trade_id": str(t["trade_id"]),
+        "symbol": t["symbol"],
+        "instrument_id": t["instrument_id"],
+        "qty": _s(t["qty"]),
+        "conditions": t["conditions"],
+        "status": t["status"],
+        "entry_price": _opt(t["entry_price"]),
+        "trigger_detail": t["trigger_detail"],
+        "exit_status": t["exit_status"],
+        "created_at": t["created_at"].isoformat(),
+        "closed_at": None if t["closed_at"] is None else t["closed_at"].isoformat(),
+    }
+
+
+@router.post("/manual-trades")
+def manual_buy(
+    body: ManualBuyBody, request: Request, who: CurrentUser, conn: WConn, mode: Venue = "paper"
+) -> dict[str, str]:
+    """Buy now (the click approves the order) and watch the shares: when any exit condition holds, a sell order is proposed for the owner to answer."""
+    key, now = _key(who, mode), _st(request).clock.now()
+    _own(conn, who, mode)
+    if (
+        conn.execute(
+            "SELECT 1 FROM instrument WHERE instrument_id=%s", (body.instrument_id,)
+        ).fetchone()
+        is None
+    ):
+        raise HTTPException(404, "no such stock")
+    try:
+        trade_id = manual.create(
+            conn, key, iid=body.instrument_id, qty=body.qty, now=now,
+            conditions=[c.model_dump() for c in body.conditions], order_type=body.order_type, limit_price=body.limit_price,
+        )  # fmt: skip
+    except (manual.ManualError, orders.OrderError) as e:
+        raise HTTPException(400, str(e)) from e
+    audit.record(
+        conn,
+        now=now,
+        action="paper.manual_buy",
+        actor_user_id=who.session.user_id,
+        target_type="manual_trade",
+        target_id=str(trade_id),
+    )
+    return {"trade_id": str(trade_id)}
+
+
+@router.get("/manual-trades")
+def manual_trades(
+    who: CurrentUser, conn: WConn, mode: Venue = "paper", instrument_id: int | None = None
+) -> dict[str, Any]:
+    return {
+        "trades": [
+            _trade(t)
+            for t in manual.list_trades(conn, _key(who, mode), instrument_id=instrument_id)
+        ]
+    }
+
+
+@router.post("/manual-trades/{trade_id}/cancel")
+def cancel_manual_trade(
+    trade_id: str, request: Request, who: CurrentUser, conn: WConn, mode: Venue = "paper"
+) -> dict[str, bool]:
+    """Stop watching (the shares stay in the account); a sale already proposed for it is withdrawn."""
+    try:
+        tid = UUID(trade_id)
+    except ValueError as e:
+        raise HTTPException(404, "no such trade") from e
+    now = _st(request).clock.now()
+    try:
+        manual.cancel(conn, _key(who, mode), tid, now)
+    except manual.ManualError as e:
+        raise HTTPException(404 if str(e) == "no such trade" else 400, str(e)) from e
+    audit.record(
+        conn,
+        now=now,
+        action="paper.manual_cancel",
+        actor_user_id=who.session.user_id,
+        target_type="manual_trade",
+        target_id=trade_id,
+    )
+    return {"ok": True}

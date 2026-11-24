@@ -1,0 +1,28 @@
+{
+ "trades": [
+  {
+   "closed_at": null,
+   "conditions": [
+    {
+     "left": "price",
+     "op": "<",
+     "right": "prev_low"
+    },
+    {
+     "left": "rsi:14",
+     "op": ">",
+     "right": "70"
+    }
+   ],
+   "created_at": "2026-11-11T10:00:00+00:00",
+   "entry_price": null,
+   "exit_status": null,
+   "instrument_id": 1,
+   "qty": "10",
+   "status": "WAITING",
+   "symbol": "RELIANCE",
+   "trade_id": "<trade_id>",
+   "trigger_detail": null
+  }
+ ]
+}

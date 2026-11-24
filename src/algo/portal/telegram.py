@@ -151,12 +151,16 @@ def _line(
     failure: str | None,
     mode: str = "PAPER",
     strategy: str | None = None,
+    reason: str | None = None,
 ) -> str:
     n = f"{'[LIVE] ' if mode == 'LIVE' else ''}{side} {qty:f} {symbol}"
     by = f" ({strategy})" if strategy else ""
     if status == "PENDING":
         how = "Approve it in the portal." if mode == "LIVE" else "Approve or reject it below."
-        return f"Proposed: {n} near {ref:f}{by}. {how}"
+        why = (
+            f" Your {reason}." if reason and reason.startswith("manual exit") else ""
+        )  # the rule the owner wrote, with the numbers that tripped it
+        return f"Proposed: {n} near {ref:f}{by}.{why} {how}"
     if status == "FILLED":
         return f"Filled: {n} at {fill:f}{by}."
     return f"Order not filled: {n}{by}. {failure or ''}".strip()
@@ -165,7 +169,7 @@ def _line(
 def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
     """Send each new proposed, filled or failed order of a linked user's accounts to that user's chat only; returns how many went out."""
     rows = conn.execute(
-        "SELECT o.order_id, o.status, l.chat_id, i.symbol, o.side, o.qty, o.ref_price, o.fill_price, o.failure, a.mode, c.name, a.definition->>'name', a.strategy_id"
+        "SELECT o.order_id, o.status, l.chat_id, i.symbol, o.side, o.qty, o.ref_price, o.fill_price, o.failure, a.mode, c.name, a.definition->>'name', a.strategy_id, o.reason"
         " FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id LEFT JOIN strategy_config c ON c.config_id = a.config_id"
         " JOIN telegram_link l ON l.user_id = a.owner_user_id JOIN instrument i ON i.instrument_id = o.instrument_id"
         " WHERE o.status IN ('PENDING','FILLED','FAILED') AND COALESCE(o.filled_at, o.created_at) >= GREATEST(l.linked_at, %s)"
@@ -188,6 +192,7 @@ def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
         cfg,
         definition,
         strategy_id,
+        reason,
     ) in rows:
         text = _line(
             status,
@@ -199,6 +204,7 @@ def sweep(conn: psycopg.Connection, send: Send, now: datetime) -> int:
             failure,
             mode,
             _strategy_name(cfg, definition, strategy_id),
+            reason,
         )
         buttons = order_buttons(order_id) if status == "PENDING" and mode != "LIVE" else None
         if send(chat, text, buttons) if buttons else send(chat, text):
@@ -670,7 +676,7 @@ def send_orders(
 ) -> None:
     """One message per order waiting for this user (with Approve / Reject unless it is a real-money order), then a count. Each carries a line on its size, risk and cost; if that cannot be worked out the order is sent without it."""
     rows = conn.execute(
-        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode, o.user_id, c.name, a.definition->>'name', a.strategy_id"
+        "SELECT o.order_id, i.symbol, o.side, o.qty, o.ref_price, a.mode, o.user_id, c.name, a.definition->>'name', a.strategy_id, o.reason"
         " FROM paper_order o JOIN paper_account a ON a.user_id = o.user_id LEFT JOIN strategy_config c ON c.config_id = a.config_id"
         " JOIN instrument i ON i.instrument_id = o.instrument_id WHERE a.owner_user_id=%s AND o.status='PENDING' AND o.expires_at > %s ORDER BY o.created_at",
         (user_id, now),
@@ -681,7 +687,7 @@ def send_orders(
             impacts.update(pending_impact.for_pending(conn, key, now))
         except Exception:  # noqa: BLE001  an order must reach the person who has to answer it
             logger.warning("order impact for telegram failed", exc_info=True)
-    for oid, symbol, side, qty, ref, mode, _, cfg, definition, strategy_id in rows:
+    for oid, symbol, side, qty, ref, mode, _, cfg, definition, strategy_id, reason in rows:
         line = _line(
             "PENDING",
             symbol,
@@ -692,6 +698,7 @@ def send_orders(
             None,
             mode,
             _strategy_name(cfg, definition, strategy_id),
+            reason,
         )
         if str(oid) in impacts:
             line += "\n" + _impact_line(impacts[str(oid)])

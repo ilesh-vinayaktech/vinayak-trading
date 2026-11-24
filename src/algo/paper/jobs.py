@@ -17,7 +17,7 @@ from algo.backtest.costs import schedule_store
 from algo.backtest.costs.policy import CostPolicy, ScheduleCosts
 from algo.backtest.costs.slippage import SlippageModel
 from algo.data.readiness import holidays
-from algo.paper import orders
+from algo.paper import manual, orders
 from algo.paper.runner import Outcome, SandboxConfig, run_day
 
 BROKER = "zerodha"
@@ -83,4 +83,8 @@ def run_accounts(
 def process_orders(conn: psycopg.Connection, now: datetime) -> orders.FillReport:
     """Expire what has run out of time, then fill what can fill. Waiting orders (no live price yet) are left for the next tick."""
     orders.expire_due(conn, now)
-    return orders.fill_due(conn, now, cost=cost_policy(conn), slippage_bps=SLIPPAGE_BPS)
+    report = orders.fill_due(conn, now, cost=cost_policy(conn), slippage_bps=SLIPPAGE_BPS)
+    manual.check(
+        conn, now
+    )  # after the fills: a buy that just filled starts being watched; a sale is only ever proposed, for the owner to answer
+    return report

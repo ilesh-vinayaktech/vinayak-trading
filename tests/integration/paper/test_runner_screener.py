@@ -257,3 +257,31 @@ def test_a_screen_on_the_swing_score_buys_by_score_known_on_the_day_and_not_by_a
     assert (
         got == {ids["FAST"], ids["EXTRA"], ids["FALLING"]}
     )  # the faller is bought because its score is high; SLOW's 99 is dated five days later and is not seen
+
+
+def test_a_held_stock_with_a_manual_exit_rule_is_not_sold_by_the_strategy_but_the_same_stock_otherwise_is(
+    env,
+):
+    """FALLING never matches the screen, so the strategy wants it gone; a manual trade on it means its owner's rule decides instead."""
+    conn, ids, uid, lake = env
+    d1, d2 = DAYS[100], DAYS[101]
+    px = conn.execute(
+        "SELECT close FROM bar_1d WHERE instrument_id=%s AND ts=%s",
+        (ids["FALLING"], datetime(d1.year, d1.month, d1.day, 3, 45, tzinfo=UTC)),
+    ).fetchone()[0]
+    book.record_fill(conn, uid, day=JAN, side="BUY", iid=ids["FALLING"], qty=D(100), price=px, commission=D(0), charges=[], ref="seedF", now=NOW)  # fmt: skip
+    out = run_day(conn, uid, day=d1, now=at(d1), lake_root=lake)
+    assert (ids["FALLING"], "SELL", D(100)) in [
+        (r[0], r[1], r[2]) for r in orders(conn, uid, d1)
+    ], out.detail  # control: sold by the strategy
+    oid = conn.execute(
+        "INSERT INTO paper_order (user_id, decision_day, instrument_id, side, qty, ref_price, reason, status, created_at, not_before, expires_at)"
+        " VALUES (%s,%s,%s,'BUY',100,%s,'manual buy','FILLED',%s,%s,%s) RETURNING order_id",
+        (uid, d1, ids["FALLING"], px, NOW, NOW, NOW),
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO manual_trade (user_id, instrument_id, qty, conditions, status, entry_order_id, created_at) VALUES (%s,%s,100,'[]','OPEN',%s,%s)",
+        (uid, ids["FALLING"], oid, NOW),
+    )
+    run_day(conn, uid, day=d2, now=at(d2), lake_root=lake)
+    assert [r for r in orders(conn, uid, d2) if r[0] == ids["FALLING"]] == []

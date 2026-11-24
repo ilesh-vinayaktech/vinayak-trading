@@ -1071,6 +1071,19 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     shots["market_rotation"] = c.get("/api/market/rotation")
     shots["market_risk_card"] = c.get("/api/market/risk-card", params={"symbol": stock[1]})
     shots["risk_state"] = c.get("/api/risk")
+    made = c.post(
+        "/api/paper/manual-trades",
+        json={
+            "instrument_id": a,
+            "qty": "10",
+            "conditions": [
+                {"left": "price", "op": "<", "right": "prev_low"},
+                {"left": "rsi:14", "op": ">", "right": "70"},
+            ],
+        },
+    )
+    assert made.status_code == 200, made.text
+    shots["paper_manual_trades"] = c.get("/api/paper/manual-trades")
     c.put("/api/risk/limits", json={"limits": {"max_order_value": "50000", "max_open_orders": 5}})
     c.post("/api/risk/switch", json={"action": "pause", "reason": "looking at the data"})
     shots["risk_state_paused"] = c.get("/api/risk")
@@ -1082,7 +1095,16 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
             return [scrub(x, key) for x in v]
         return (
             f"<{key}>"
-            if key in ("order_id", "config_id", "id", "owner_user_id", "requested_by", "sha256")
+            if key
+            in (
+                "order_id",
+                "trade_id",
+                "config_id",
+                "id",
+                "owner_user_id",
+                "requested_by",
+                "sha256",
+            )
             else v
         )
 

@@ -31,7 +31,7 @@ from algo.data.store.instruments import InstrumentRepo, NotFoundError
 from algo.data.universe import Interval
 from algo.live.market_calendar import windows_for
 from algo.market import rise_tilt
-from algo.paper import book, configs
+from algo.paper import book, configs, manual
 from algo.paper import risk as paper_risk
 from algo.paper.universe import FOREVER, UniverseError, current_universe
 from algo.research import fundamentals_book, score_book
@@ -564,6 +564,10 @@ def _decide(
                         entry_reason if iid in entries else "increase to the target weight",
                     )
                 )
+    own_exit = manual.watched(
+        conn, user_id
+    )  # a manual buy is sold by its owner's rules (or by the loss limit), not by the strategy's targets
+    sells = [s for s in sells if s[1] not in own_exit or s[4].startswith("stop loss")]
     available = ledger.cash + sum((q * px for _, _, q, px, _ in sells), Decimal(0)) * SELL_PROCEEDS
     proposals, skipped_for_cash = list(sells), []
     for (

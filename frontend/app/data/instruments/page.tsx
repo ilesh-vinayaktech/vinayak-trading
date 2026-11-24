@@ -14,6 +14,7 @@ import {
 import { FundamentalsPanel } from "@/components/fundamentals/FundamentalsPanel";
 import { SmartMoneyPanel } from "@/components/market/SmartMoneyPanel";
 import { AiReviewCard } from "@/components/paper/AiReviewCard";
+import { ManualBuyPanel } from "@/components/paper/ManualBuyPanel";
 import { LevelsPanel } from "@/components/market/LevelsPanel";
 import { RiskCardPanel } from "@/components/market/RiskCardPanel";
 import { StockNotesPanel } from "@/components/market/StockNotesPanel";
@@ -527,6 +528,7 @@ function Explorer() {
 
       {detail.data ? <RiskCardPanel key={`rc-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
       {detail.data ? <div className="rounded border border-line bg-white p-3 text-sm"><div className="mb-1 font-medium">AI review</div><AiReviewCard symbol={detail.data.symbol} /></div> : null}
+      {detail.data ? <ManualBuyPanel key={`mb-${detail.data.id}`} instrumentId={detail.data.id} symbol={detail.data.symbol} /> : null}
       {detail.data ? <LevelsPanel key={`lv-${detail.data.symbol}`} symbol={detail.data.symbol} instrumentId={id ?? undefined} /> : null}
 
       {detail.data ? <SmartMoneyPanel key={`sm-${detail.data.id}`} instrumentId={detail.data.id} /> : null}

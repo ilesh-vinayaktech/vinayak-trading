@@ -687,3 +687,45 @@ def test_every_order_says_which_strategy_proposed_it(env):
     assert [o["strategy"] for o in c.get("/api/paper/orders").json()["orders"]] == [
         "Momentum 12-1 daily"
     ]  # a saved name wins
+
+
+MANUAL = {
+    "qty": "10",
+    "conditions": [
+        {"left": "price", "op": "<", "right": "prev_low"},
+        {"left": "price", "op": "<", "right": "entry:-5"},
+    ],
+}
+
+
+def test_a_manual_buy_is_placed_listed_and_cancelled_only_by_its_owner(env):
+    conn, app, clock, ids = env
+    jane, cj = trader(conn, app, clock)
+    _, cb = trader(conn, app, clock, "bob@example.com")
+    accounts(conn, jane)
+    body = {"instrument_id": ids["AAA"], **MANUAL}
+    assert cb.post("/api/paper/manual-trades", json=body).status_code == 404  # bob has no account
+    assert (
+        cj.post("/api/paper/manual-trades", json={**body, "instrument_id": 999}).status_code == 404
+    )
+    assert (
+        cj.post(
+            "/api/paper/manual-trades",
+            json={**body, "conditions": [{"left": "price", "op": "<", "right": "nonsense"}]},
+        ).status_code
+        == 400
+    )
+    assert cj.post("/api/paper/manual-trades", json={**body, "conditions": []}).status_code == 422
+    made = cj.post("/api/paper/manual-trades", json=body)
+    assert made.status_code == 200, made.text
+    listed = cj.get(f"/api/paper/manual-trades?instrument_id={ids['AAA']}").json()["trades"]
+    assert [(t["trade_id"], t["symbol"], t["status"], t["qty"]) for t in listed] == [
+        (made.json()["trade_id"], "AAA", "WAITING", "10")
+    ]
+    assert cb.get("/api/paper/manual-trades").json()["trades"] == []
+    assert (
+        cj.post(f"/api/paper/manual-trades/{made.json()['trade_id']}/cancel").status_code == 400
+    )  # not filled yet
+    assert cb.post(f"/api/paper/manual-trades/{made.json()['trade_id']}/cancel").status_code == 404
+    assert cj.post("/api/paper/manual-trades/not-an-id/cancel").status_code == 404
+    assert audit_actions(conn, "paper.manual%") == ["paper.manual_buy"]

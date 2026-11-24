@@ -1126,6 +1126,23 @@ export const liveStatusSchema = z.object({
 });
 export type LiveStatus = z.infer<typeof liveStatusSchema>;
 export const paperOrdersSchema = z.object({ orders: z.array(paperOrderSchema) });
+export const manualConditionSchema = z.object({ left: z.string(), op: z.enum(["<", "<=", ">", ">="]), right: z.string() });
+export const manualTradeSchema = z.object({
+  trade_id: z.string(),
+  symbol: z.string(),
+  instrument_id: z.number(),
+  qty: decimal,
+  conditions: z.array(manualConditionSchema),
+  status: z.enum(["WAITING", "OPEN", "TRIGGERED", "CLOSED", "CANCELLED"]),
+  entry_price: decimal.nullable(),
+  trigger_detail: z.string().nullable(),
+  exit_status: z.string().nullable(),
+  created_at: z.string(),
+  closed_at: z.string().nullable(),
+});
+export const manualTradesSchema = z.object({ trades: z.array(manualTradeSchema) });
+export type ManualCondition = z.infer<typeof manualConditionSchema>;
+export type ManualTrade = z.infer<typeof manualTradeSchema>;
 export const paperRunsSchema = z.object({
   runs: z.array(z.object({ decision_day: z.string(), status: z.enum(["PROPOSED", "NO_CHANGE", "SKIPPED", "ERROR"]), reason: z.string().nullable(), orders: z.number(), universe: z.string().nullable(), strategy_version: z.string(), created_at: z.string() })),
 });
