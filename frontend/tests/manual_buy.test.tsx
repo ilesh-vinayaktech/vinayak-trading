@@ -59,3 +59,22 @@ describe("manual buy with exit rules", () => {
     await waitFor(() => expect(stop).toHaveBeenCalledWith("t1", "paper"));
   });
 });
+
+describe("custom rule dropdowns", () => {
+  it("builds the rule from dropdowns, so no syntax is typed", async () => {
+    vi.spyOn(api, "paperAccount").mockImplementation((m) => (m === "live" ? none() : Promise.resolve(account)));
+    vi.spyOn(api, "manualTrades").mockResolvedValue({ trades: [] });
+    const buy = vi.spyOn(api, "manualBuy").mockResolvedValue({ trade_id: "t" });
+    mount();
+    fireEvent.change(await screen.findByLabelText("Rule"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("Left side"), { target: { value: "rsi" } });
+    fireEvent.change(screen.getByLabelText("Comparison"), { target: { value: ">" } });
+    fireEvent.change(screen.getByLabelText("Right side"), { target: { value: "number" } });
+    fireEvent.change(screen.getByLabelText("Right side value"), { target: { value: "70" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(screen.getByText("rsi:14 > 70")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Buy AAA…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm buy" }));
+    await waitFor(() => expect(buy).toHaveBeenCalledWith(expect.objectContaining({ conditions: [{ left: "rsi:14", op: ">", right: "70" }] }), "paper"));
+  });
+});

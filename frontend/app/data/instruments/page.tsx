@@ -388,6 +388,12 @@ function Explorer() {
         subtitle="Bars from the backend bar reader; intraday timeframes are built from stored 1-minute bars. Adjustment happens there, never in the browser."
       />
 
+      {detail.data ? (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => document.getElementById("manual-buy")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white">Buy {detail.data.symbol}…</button>
+        </div>
+      ) : null}
+
       <ChartWorkspace
         picked={picked ?? (detail.data?.id === id ? detail.data : null)}
         onPick={(i) => {
@@ -426,6 +432,8 @@ function Explorer() {
           },
         }}
       />
+
+      {detail.data ? <div id="manual-buy"><ManualBuyPanel key={`mb-${detail.data.id}`} instrumentId={detail.data.id} symbol={detail.data.symbol} /></div> : null}
 
       {liveQ.data?.depth ? <MarketDepth depth={liveQ.data.depth} /> : null}
 
@@ -528,7 +536,6 @@ function Explorer() {
 
       {detail.data ? <RiskCardPanel key={`rc-${detail.data.symbol}`} symbol={detail.data.symbol} /> : null}
       {detail.data ? <div className="rounded border border-line bg-white p-3 text-sm"><div className="mb-1 font-medium">AI review</div><AiReviewCard symbol={detail.data.symbol} /></div> : null}
-      {detail.data ? <ManualBuyPanel key={`mb-${detail.data.id}`} instrumentId={detail.data.id} symbol={detail.data.symbol} /> : null}
       {detail.data ? <LevelsPanel key={`lv-${detail.data.symbol}`} symbol={detail.data.symbol} instrumentId={id ?? undefined} /> : null}
 
       {detail.data ? <SmartMoneyPanel key={`sm-${detail.data.id}`} instrumentId={detail.data.id} /> : null}
