@@ -54,7 +54,7 @@ export function AiReviewCard({ symbol, withButton = true }: { symbol: string; wi
             <div className="space-y-1">
               {([["For", r.reasons], ["Against", r.risks], ["Would change its mind", r.would_change_mind]] as const).map(([h, xs]) => xs.length ? <div key={h}><span className="font-medium">{h}:</span><ul className="list-disc pl-4">{xs.map((x) => <li key={x}>{x}</li>)}</ul></div> : null)}
               {q.data.record ? <Record r={q.data.record} /> : null}
-              <div>{r.model}, from the {r.as_of} close. Advice only.</div>
+              <div>From the {r.as_of} close. Advice only.</div>
             </div>
           ) : null}
         </div>
