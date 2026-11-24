@@ -957,7 +957,7 @@ export const riseOddsTopSchema = z.object({
 });
 export type RiseOddsTop = z.infer<typeof riseOddsTopSchema>;
 /** One past scored day's picks and the change of each since that day's close, session by session (null: not traded yet), with the median stock for comparison. */
-const histPick = z.object({ instrument_id: z.number(), symbol: z.string(), name: z.string().nullable(), prob: z.number(), returns: z.array(z.number().nullable()) });
+const histPick = z.object({ instrument_id: z.number(), symbol: z.string(), name: z.string().nullable(), prob: z.number(), price: z.number(), prices: z.array(z.number().nullable()), returns: z.array(z.number().nullable()) });
 export const riseOddsHistorySchema = z.object({
   kind: z.enum(["rel", "up"]),
   day: z.string().nullable(),

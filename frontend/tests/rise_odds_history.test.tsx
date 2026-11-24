@@ -21,8 +21,13 @@ describe("rise odds: past calls", () => {
     expect(await screen.findByText(HIST.top[0]!.symbol)).toBeInTheDocument();
     expect(screen.getByText("+5 days")).toBeInTheDocument();
     expect(screen.getByText("Median stock")).toBeInTheDocument();
+    expect(screen.getByText("Price then")).toBeInTheDocument();
+    expect(screen.getByText("Price at +5 days")).toBeInTheDocument();
+    expect(screen.getByText(/Picks that beat the median stock/)).toBeInTheDocument();
+    expect(screen.getByText("Picks that ended above the call price")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Lag picks" }));
     expect(screen.getByText(HIST.bottom[0]!.symbol)).toBeInTheDocument();
+    expect(screen.getByText(/Picks that lagged the median stock/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: HIST.scored_days[1] } });
     await screen.findByText("Median stock");
     expect(asked.some((u) => u.includes(`day=${HIST.scored_days[1]}`))).toBe(true);

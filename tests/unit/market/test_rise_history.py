@@ -26,6 +26,13 @@ def test_each_pick_shows_its_change_since_the_call_day_close_and_none_for_sessio
         "B"
     ]
     assert out["top"][0]["returns"] == [10.0, 21.0, None, None, None]
+    assert out["top"][0]["price"] == 100.0 and out["top"][0]["prices"] == [
+        110.0,
+        121.0,
+        None,
+        None,
+        None,
+    ]
     assert out["bottom"][0]["returns"] == [-10.0, None, None, None, None]
     assert out["market_median_pct"] == [0.0, 0.0, None, None, None]  # median of +10, -10, 0, 0
     assert out["sessions"][0] == (D + timedelta(days=1)).isoformat() and out["sessions"][2] is None

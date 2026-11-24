@@ -19,7 +19,7 @@ _DAYS = "SELECT DISTINCT day FROM rise_odds WHERE kind=%s AND horizon=%s ORDER B
 _SQL = f"""
 WITH dd AS (
   SELECT DISTINCT ON (instrument_id, ts::date) instrument_id, ts::date AS dt, close FROM bar_1d
-  WHERE source='kite' AND ts::date >= %(day)s AND ts::date < %(day)s + 21 ORDER BY instrument_id, ts::date, ts DESC
+  WHERE source='kite' AND ts::date >= %(day)s AND ts::date < %(day)s + 21 ORDER BY instrument_id, ts::date, ts DESC, dataset_version DESC
 ),
 sess AS (SELECT dt, row_number() OVER (ORDER BY dt) AS rn FROM (SELECT DISTINCT dt FROM dd) s),
 px AS (SELECT dd.instrument_id, dd.dt, dd.close, sess.rn FROM dd JOIN sess USING (dt))
@@ -52,6 +52,8 @@ def path(rows: list[tuple[Any, ...]], picks: int) -> dict[str, Any]:
                 "name": name,
                 "prob": round(float(prob), 4),
                 "gone": gone,
+                "price": round(float(c[0]), 2),
+                "prices": [None if x is None else round(float(x), 2) for x in c[1:]],
                 "returns": rets,
             }
         )
