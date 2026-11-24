@@ -1,7 +1,7 @@
 "use client";
 
 import { OrderContext } from "@/components/paper/OrderContext";
-import { AiReviewCard } from "@/components/paper/AiReviewCard";
+import { AiReviewButton, AiReviewCard } from "@/components/paper/AiReviewCard";
 import { OrderImpact } from "@/components/paper/OrderImpact";
 import { StockLink } from "@/components/paper/StockLink";
 import { UpcomingNote } from "@/components/paper/UpcomingNote";
@@ -52,7 +52,7 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
   const error = approve.error ?? reject.error;
 
   const pendingColumns: Column<PaperOrder>[] = [
-    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><StockLink symbol={o.symbol} id={o.instrument_id} /><span className="sm:hidden"><SidePill side={o.side} /></span></span><div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /><AiReviewCard symbol={o.symbol} /><UpcomingNote items={o.upcoming} /></div> },
+    { key: "symbol", header: "Stock", cell: (o) => <div><span className="inline-flex items-center gap-2"><StockLink symbol={o.symbol} id={o.instrument_id} /><span className="sm:hidden"><SidePill side={o.side} /></span></span><div className="text-xs text-ink-soft" data-testid="order-strategy">by {o.strategy || "the strategy"}</div><AiReviewCard symbol={o.symbol} withButton={false} /><UpcomingNote items={o.upcoming} /><details className="mt-1 text-xs"><summary className="cursor-pointer text-ink-soft underline">Price levels, cost and account impact</summary><OrderContext symbol={o.symbol} side={o.side} /><OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} /></details></div> },
     { key: "side", header: "Action", hideBelow: "sm", cell: (o) => <SidePill side={o.side} /> },
     { key: "qty", header: "Shares", className: "text-right", cell: (o) => fmtMoney(o.qty, 0) },
     { key: "value", header: "About", className: "text-right", hideBelow: "sm", cell: (o) => `₹${fmtMoney(o.ref_price)} each` },
@@ -67,21 +67,24 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
       header: "",
       className: "text-right",
       cell: (o) => (
-        <span className="inline-flex gap-2">
-          <span className="inline-flex items-center gap-1">
+        <div className="flex min-w-[17rem] flex-col items-end gap-2">
+          <span className="inline-flex flex-wrap justify-end gap-2">
+            <button type="button" disabled={busy || (how[o.order_id]?.type === "LIMIT" && !(Number(how[o.order_id]?.price) > 0))} onClick={() => approve.mutate({ id: o.order_id, how: how[o.order_id]?.type === "LIMIT" ? { order_type: "LIMIT", limit_price: how[o.order_id]?.price } : undefined })} className={buttonClass("primary", true)} aria-label={`Approve ${o.side} ${o.symbol}`}>Approve</button>
+            <button type="button" disabled={busy} onClick={() => reject.mutate({ id: o.order_id, reason: why[o.order_id] || undefined })} className={buttonClass("secondary", true)} aria-label={`Reject ${o.side} ${o.symbol}`}>Reject</button>
+            <AiReviewButton symbol={o.symbol} />
+          </span>
+          <span className="inline-flex flex-wrap items-center justify-end gap-2">
             <select aria-label={`Order type for ${o.symbol}`} value={how[o.order_id]?.type ?? "MARKET"} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: e.target.value as "MARKET" | "LIMIT", price: h[o.order_id]?.price ?? o.ref_price } }))} className="rounded border border-line px-1 py-1 text-sm">
               <option value="MARKET">Market</option>
               <option value="LIMIT">Limit</option>
             </select>
             {how[o.order_id]?.type === "LIMIT" ? <input aria-label={`Limit price for ${o.symbol}`} title={o.tick_size ? `Price step ₹${o.tick_size}: the limit is rounded to the nearest step` : "The limit is rounded to the nearest price step"} placeholder={o.tick_size ? `step ${o.tick_size}` : undefined} inputMode="decimal" value={how[o.order_id]?.price ?? ""} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: "LIMIT", price: e.target.value } }))} className="w-24 rounded border border-line px-2 py-1 text-right text-sm" /> : null}
+            <select aria-label={`Why not, for ${o.symbol} (optional)`} value={why[o.order_id] ?? ""} onChange={(e) => setWhy((w) => ({ ...w, [o.order_id]: e.target.value }))} className="rounded border border-line px-1 py-1 text-xs">
+              <option value="">Why not? (optional)</option>
+              {REJECT_REASONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </select>
           </span>
-          <button type="button" disabled={busy || (how[o.order_id]?.type === "LIMIT" && !(Number(how[o.order_id]?.price) > 0))} onClick={() => approve.mutate({ id: o.order_id, how: how[o.order_id]?.type === "LIMIT" ? { order_type: "LIMIT", limit_price: how[o.order_id]?.price } : undefined })} className={buttonClass("primary", true)} aria-label={`Approve ${o.side} ${o.symbol}`}>Approve</button>
-          <select aria-label={`Why not, for ${o.symbol} (optional)`} value={why[o.order_id] ?? ""} onChange={(e) => setWhy((w) => ({ ...w, [o.order_id]: e.target.value }))} className="rounded border border-line px-1 py-1 text-xs">
-            <option value="">Why not? (optional)</option>
-            {REJECT_REASONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select>
-          <button type="button" disabled={busy} onClick={() => reject.mutate({ id: o.order_id, reason: why[o.order_id] || undefined })} className={buttonClass("secondary", true)} aria-label={`Reject ${o.side} ${o.symbol}`}>Reject</button>
-        </span>
+        </div>
       ),
     },
   ];
@@ -104,9 +107,10 @@ export function OrdersPanel({ only }: { only?: "pending" }) {
       <p className="text-sm text-ink-soft">{o.reason}</p>
       <OrderContext symbol={o.symbol} side={o.side} />
       <OrderImpact impact={impact.data?.impacts[o.order_id]} side={o.side} />
-      <AiReviewCard symbol={o.symbol} />
+      <AiReviewCard symbol={o.symbol} withButton={false} />
       <UpcomingNote items={o.upcoming} />
       <div className="space-y-2 border-t border-line pt-3">
+        <div className="flex"><AiReviewButton symbol={o.symbol} /></div>
         <div className="flex gap-2">
           <select aria-label={`Order type for ${o.symbol}`} value={how[o.order_id]?.type ?? "MARKET"} onChange={(e) => setHow((h) => ({ ...h, [o.order_id]: { type: e.target.value as "MARKET" | "LIMIT", price: h[o.order_id]?.price ?? o.ref_price } }))} className={field}>
             <option value="MARKET">Market</option>

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "@/lib/api/client";
+import { buttonClass } from "@/components/ui/styles";
 import type { AiRecord } from "@/lib/schemas";
 
 const TONE = { up: "bg-emerald-50 text-emerald-700", down: "bg-red-50 text-red-700", sideways: "bg-slate-100 text-slate-700" } as const;
@@ -13,15 +14,32 @@ function Record({ r }: { r: AiRecord }) {
   return <div>Record: {r.hits} of {r.scored} calls right ({r.hit_rate_pct?.toFixed(0)}%). {r.by_confidence.filter((b) => b.scored > 0).map((b) => `${b.label}: ${b.hits}/${b.scored}`).join(" · ")}</div>;
 }
 
-/** The model's read of one stock (public market data only, never your holdings): asked on request, kept for the day, scored after 5 sessions. Advice only: it never approves or blocks an order. */
-export function AiReviewCard({ symbol }: { symbol: string }) {
+function useAiReview(symbol: string) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ["ai-review", symbol], queryFn: () => api.aiReview(symbol), staleTime: 60_000 });
   const ask = useMutation({ mutationFn: () => api.aiAsk(symbol), onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-review", symbol] }) });
+  const err = ask.error ? (ask.error instanceof ApiError ? ask.error.message : "The AI review failed. Try again.") : null;
+  return { q, ask, err };
+}
+
+/** The ask button for places where the decision is made (the orders table): the answer shows in the AiReviewCard (same cache) beside the stock. Gone once the stock has today's review. */
+export function AiReviewButton({ symbol }: { symbol: string }) {
+  const { q, ask, err } = useAiReview(symbol);
+  if (!q.data?.enabled || q.data.review) return null;
+  return (
+    <>
+      <button type="button" disabled={ask.isPending} onClick={() => ask.mutate()} className={buttonClass("secondary", true)} aria-label={`AI review of ${symbol}`}>{ask.isPending ? "Asking the AI (about 15 s)…" : "AI review"}</button>
+      {err ? <span role="alert" className="w-full text-right text-xs text-amber-700">{err}</span> : null}
+    </>
+  );
+}
+
+/** The model's read of one stock (public market data only, never your holdings): asked on request, kept for the day, scored after 5 sessions. Advice only: it never approves or blocks an order. */
+export function AiReviewCard({ symbol, withButton = true }: { symbol: string; withButton?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { q, ask, err } = useAiReview(symbol);
   if (!q.data?.enabled) return null;
   const r = q.data.review;
-  const err = ask.error ? (ask.error instanceof ApiError ? ask.error.message : "The AI review failed. Try again.") : null;
   return (
     <div className="mt-1 text-xs font-normal text-ink-soft" data-testid="ai-review">
       {r ? (
@@ -40,10 +58,10 @@ export function AiReviewCard({ symbol }: { symbol: string }) {
             </div>
           ) : null}
         </div>
-      ) : (
-        <button type="button" className="underline disabled:opacity-60" disabled={ask.isPending} onClick={() => ask.mutate()}>{ask.isPending ? "Asking the AI (about 15 s)…" : "AI review"}</button>
-      )}
-      {err ? <div role="alert" className="text-amber-700">{err}</div> : null}
+      ) : withButton ? (
+        <button type="button" className={buttonClass("secondary", true)} disabled={ask.isPending} onClick={() => ask.mutate()}>{ask.isPending ? "Asking the AI (about 15 s)…" : "AI review"}</button>
+      ) : null}
+      {err && withButton ? <div role="alert" className="text-amber-700">{err}</div> : null}
     </div>
   );
 }
