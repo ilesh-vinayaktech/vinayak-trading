@@ -52,6 +52,16 @@ const columns: Column<MyDashboard["tickets"]["latest"][number]>[] = [
   { key: "updated", header: "Updated", hideBelow: "sm", cell: (t) => <span className="text-ink-soft"><RelativeTime iso={t.updated_at} /></span> },
 ];
 
+/** Shown only on a day the exchange does not trade (an NSE holiday or a weekend); the calendar is the same one the live feed follows. */
+function MarketClosedBanner() {
+  const cal = useQuery({ queryKey: ["market"], queryFn: api.marketCalendar, staleTime: 5 * 60_000 });
+  const t = cal.data?.today;
+  if (!t || t.windows.length > 0) return null;
+  const note = cal.data?.exceptions.find((e) => e.day === t.day && e.kind === "CLOSED")?.note.replace(/\*$/, "").trim();
+  const weekend = [0, 6].includes(new Date(`${t.day}T00:00:00Z`).getUTCDay());
+  return <Alert tone="info" title="The market is closed today">{note ? `Exchange holiday: ${note}.` : weekend ? "It is a weekend." : "The exchange is not trading."} Prices and signals show the last session.</Alert>;
+}
+
 export default function OverviewPage() {
   const { user, can } = useAuth();
   const q = useQuery({ queryKey: ["dashboard", "me"], queryFn: api.myDashboard });
@@ -61,6 +71,7 @@ export default function OverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={first ? `Welcome back, ${first}` : "Overview"} subtitle="Your connection, requests and account at a glance." actions={can("research:read") ? <Link href="/data/instruments" className={buttonClass("secondary")}>Open data explorer</Link> : null} />
+      <MarketClosedBanner />
       {can("research:read") ? (
         <>
           <IndexStrip />

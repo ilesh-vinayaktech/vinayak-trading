@@ -108,6 +108,22 @@ describe("my overview", () => {
     ).toHaveLength(0);
   });
 
+  it("says the market is closed on an exchange holiday, and says nothing on a trading day", async () => {
+    const cal = (windows: { start: string; end: string }[]) => ({
+      today: { day: "2026-11-25", windows },
+      exceptions: [{ id: 1, day: "2026-11-25", kind: "CLOSED", start: null, end: null, note: "Diwali Balipratipada", source: "nse", needs_times: false }],
+    });
+    backend({ "/api/auth/me": who(["kite:own"]), "/api/dashboard/me": me, "/api/market/calendar": cal([]) });
+    const { unmount } = mount(<OverviewPage />);
+    expect(await screen.findByText("The market is closed today")).toBeInTheDocument();
+    expect(screen.getByText(/Diwali Balipratipada/)).toBeInTheDocument();
+    unmount();
+    backend({ "/api/auth/me": who(["kite:own"]), "/api/dashboard/me": me, "/api/market/calendar": cal([{ start: "09:15", end: "15:30" }]) });
+    mount(<OverviewPage />);
+    await screen.findByRole("heading", { name: "Welcome back, Jane" });
+    expect(screen.queryByText("The market is closed today")).toBeNull();
+  });
+
   it("says so when the overview cannot load", async () => {
     backend({ "/api/auth/me": who(["kite:own"]) });
     mount(<OverviewPage />);
