@@ -125,10 +125,10 @@ export function ManualBuyPanel({ instrumentId, symbol }: { instrumentId: number;
                 </div>
               ) : null}
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Shares
+                <label className="flex flex-col justify-end gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Shares
                   <input value={qty} onChange={(e) => { setQty(e.target.value); setSure(false); }} inputMode="numeric" className={`${field} text-base font-semibold tabular-nums`} />
                 </label>
-                <label className="flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Limit price (empty = market)
+                <label className="flex flex-col justify-end gap-1 text-[11px] font-medium uppercase tracking-wide text-ink-soft">Limit price
                   <input value={limit} onChange={(e) => { setLimit(e.target.value); setSure(false); }} inputMode="decimal" placeholder="Market" className={`${field} text-base font-semibold tabular-nums`} />
                 </label>
               </div>

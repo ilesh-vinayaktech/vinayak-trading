@@ -38,7 +38,7 @@ describe("manual buy with exit rules", () => {
     vi.spyOn(api, "manualTrades").mockResolvedValue({ trades: [] });
     vi.spyOn(api, "manualBuy").mockRejectedValue(new ApiError(400, "risk: ORDER_TOO_BIG"));
     mount();
-    fireEvent.change(await screen.findByLabelText("Limit price (empty = market)"), { target: { value: "199.5" } });
+    fireEvent.change(await screen.findByLabelText("Limit price"), { target: { value: "199.5" } });
     fireEvent.change(screen.getByLabelText("Rule value"), { target: { value: "190" } });
     fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
     expect(screen.getByText("Sell when price <= 190")).toBeInTheDocument();
