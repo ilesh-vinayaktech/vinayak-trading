@@ -75,8 +75,10 @@ export default function OverviewPage() {
       <MarketClosedBanner />
       {can("research:read") ? (
         <>
-          <ActionQueue venue="live" />
-          <ActionQueue />
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Needs your action">
+            <ActionQueue venue="live" />
+            <ActionQueue />
+          </div>
           <IndexStrip />
           <AlertsPanel />
           <ZonePanel />

@@ -11,10 +11,11 @@ import { ActionQueue } from "@/components/paper/ActionQueue";
 import { Providers } from "@/app/providers";
 import { fmtMoney, fmtRelative } from "@/lib/formatting";
 
+const url = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => "/paper",
-  useSearchParams: () => new URLSearchParams(""),
+  useSearchParams: () => new URLSearchParams(url.query),
 }));
 
 const OPTIONS = {
@@ -1071,25 +1072,38 @@ describe("researched strategies list", () => {
 });
 
 describe("the action queue on the overview", () => {
+  afterEach(() => { url.query = ""; });
+
+  it("opens the live account's Orders tab straight from a card link", async () => {
+    url.query = "mode=live&tab=orders";
+    backend(ready({ mode: "LIVE" }, { "GET /api/paper/live-status": LIVE_STATUS }));
+    mount();
+    expect(await screen.findByRole("heading", { name: "Trading (live)" })).toBeInTheDocument();
+    expect(await screen.findByText("Waiting for your answer")).toBeInTheDocument();
+  });
+
   const queue = (venue: "paper" | "live") => render(<Providers><ActionQueue venue={venue} /></Providers>);
 
-  it("shows the live account's waiting orders under a real-money heading and asks for them with the live mode", async () => {
-    backend(ready({ mode: "LIVE" }));
+  it("shows the live account as cards with counts that open the orders and the account, and asks with the live mode", async () => {
+    backend(ready({ mode: "LIVE" }, { "GET /api/paper/summary": { ...SUMMARY, pending_orders: 3, positions: [{ ...SUMMARY.positions[0]!, upcoming: [COMING("dividend", "2026-11-27", "5", "Dividend")] }] } }));
     queue("live");
-    expect(await screen.findByRole("heading", { name: /Needs your action: live account, real money/ })).toBeInTheDocument();
-    expect(await screen.findByText("TCS")).toBeInTheDocument();
-    await waitFor(() => expect(calls.some((c) => c.path === "/api/paper/orders" && c.query === "?mode=live")).toBe(true));
+    const orders = await screen.findByRole("link", { name: /Live: orders to answer \(real money\)/ });
+    expect(orders).toHaveAttribute("href", "/paper?mode=live&tab=orders");
+    expect(orders).toHaveTextContent("3");
+    const events = screen.getByRole("link", { name: /Live: holdings with an event/ });
+    expect(events).toHaveAttribute("href", "/paper?mode=live");
+    expect(events).toHaveTextContent("RELIANCE");
     expect(calls.some((c) => c.path === "/api/paper/summary" && c.query === "?mode=live")).toBe(true);
   });
 
-  it("shows nothing for a venue with no account and says so plainly when nothing waits", async () => {
+  it("shows nothing for a venue with no account and zero counts when nothing waits", async () => {
     backend(ready(null));
     const none = queue("live");
     await waitFor(() => expect(calls.some((c) => c.path === "/api/paper/account")).toBe(true));
-    expect(screen.queryByText(/Needs your action|Nothing needs your answer/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
     none.unmount();
     backend(ready({}, { "GET /api/paper/summary": { ...SUMMARY, pending_orders: 0, positions: [] } }));
     queue("paper");
-    expect(await screen.findByText("Nothing needs your answer.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing waiting")).toBeInTheDocument();
   });
 });

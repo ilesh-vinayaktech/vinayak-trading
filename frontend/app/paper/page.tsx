@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ScoreboardPanel } from "@/components/paper/ScoreboardPanel";
 import { JournalPanel } from "@/components/paper/JournalPanel";
@@ -39,11 +40,24 @@ function Decisions() {
   );
 }
 
+const TAB_KEYS: Key[] = ["overview", "orders", "decisions", "review", "settings"];
+
 export default function PaperPage() {
-  const [mode, setMode] = useState<Venue>("paper");
+  return (
+    <Suspense>
+      <PaperPageInner />
+    </Suspense>
+  );
+}
+
+/** `?mode=live&tab=orders` opens that account and section (the overview cards link here). */
+function PaperPageInner() {
+  const params = useSearchParams();
+  const [mode, setMode] = useState<Venue>(params.get("mode") === "live" ? "live" : "paper");
   const q = useQuery({ queryKey: ["paper", mode, "account"], queryFn: () => api.paperAccount(mode) });
   const summary = useQuery({ queryKey: ["paper", mode, "summary"], queryFn: () => api.paperSummary(mode), enabled: q.data?.account != null });
-  const [tab, setTab] = useState<Key>("overview");
+  const asked = TAB_KEYS.find((k) => k === params.get("tab"));
+  const [tab, setTab] = useState<Key>(asked ?? "overview");
   const d = q.data;
   const tabs: Tab<Key>[] = [
     { key: "overview", label: "Overview" },
