@@ -1,0 +1,12 @@
+{
+ "benchmark": "Nifty 200 total return (gross)",
+ "benchmark_pct": null,
+ "days": 2,
+ "excess_pct": null,
+ "note": "2 of 60 sessions and 0 of 30 closed trades so far: too little to say if it beats the market.",
+ "return_pct": 0.46,
+ "since": "2026-11-11",
+ "trades": 0,
+ "verdict": "too_early",
+ "win_rate_pct": null
+}

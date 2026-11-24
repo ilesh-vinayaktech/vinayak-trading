@@ -1185,6 +1185,19 @@ export const journalSchema = z.object({
   })),
 });
 export type Journal = z.infer<typeof journalSchema>;
+export const scoreboardSchema = z.object({
+  days: z.number(),
+  trades: z.number(),
+  win_rate_pct: z.number().nullable(),
+  return_pct: z.number().nullable(),
+  benchmark_pct: z.number().nullable(),
+  excess_pct: z.number().nullable(),
+  verdict: z.enum(["too_early", "ahead", "behind"]),
+  note: z.string(),
+  benchmark: z.string(),
+  since: z.string(),
+});
+export type Scoreboard = z.infer<typeof scoreboardSchema>;
 export const REJECT_REASONS = [
   ["too_big", "Too big"],
   ["weak_sector", "Weak sector"],

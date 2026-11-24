@@ -606,6 +606,29 @@ def test_the_pre_trade_ticket_scores_a_buy_not_placed_yet_and_lists_announced_ac
     assert c2.get(f"/api/paper/ticket?instrument_id={ids['AAA']}&qty=1&price=1").status_code == 404
 
 
+def test_the_scoreboard_compares_the_account_with_the_market_and_stays_too_early_on_a_young_account(
+    env,
+):
+    conn, app, clock, ids = env
+    uid, c = trader(conn, app, clock)
+    accounts(conn, uid)
+    conn.execute(
+        "INSERT INTO paper_equity (user_id, day, equity, cash) VALUES (%s,%s,110000,110000)",
+        (uid, TODAY),
+    )
+    got = c.get("/api/paper/scoreboard").json()
+    assert (
+        got["verdict"] == "too_early"
+        and got["days"] == 1
+        and got["return_pct"] == pytest.approx(10.0)
+    )
+    assert got["benchmark_pct"] is None and got["benchmark"].startswith(
+        "Nifty 200"
+    )  # no index closes stored here
+    other, c2 = trader(conn, app, clock, "bob@example.com")
+    assert c2.get("/api/paper/scoreboard").status_code == 404
+
+
 def test_the_impact_adds_the_phase_of_the_sector_indices_and_still_works_when_that_analysis_is_down(
     env, monkeypatch
 ):

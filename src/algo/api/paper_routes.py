@@ -29,6 +29,7 @@ from algo.paper import (
     manual,
     orders,
     pending_impact,
+    scoreboard,
     snapshot,
     strategy_name,
 )
@@ -356,6 +357,45 @@ def journal_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[s
             for t in reversed(done)  # newest first
         ],
     }  # fmt: skip
+
+
+@router.get("/scoreboard")
+def scoreboard_view(who: CurrentUser, conn: WConn, mode: Venue = "paper") -> dict[str, Any]:
+    """What this account has earned since it started against the market over the same days, with a verdict that stays `too_early` until there is enough evidence."""
+    uid = _key(who, mode)
+    acct = _own(conn, who, mode)
+    curve = [
+        (d, Decimal(e))
+        for d, e in conn.execute(
+            "SELECT day, equity FROM paper_equity WHERE user_id=%s ORDER BY day", (uid,)
+        )
+    ]
+    bench_id = (
+        8 if acct["universe"] == "nifty500" else 1
+    )  # Nifty 500 / Nifty 200 total return (gross)
+    bench = [
+        (d, Decimal(v))
+        for d, v in conn.execute(
+            "SELECT observation_date, close_value FROM benchmark_observation WHERE benchmark_id=%s ORDER BY observation_date",
+            (bench_id,),
+        )
+    ]
+    sm = journal_view(who, conn, mode)["summary"]
+    r = scoreboard.build(
+        initial_cash=acct["initial_cash"],
+        started_on=acct["started_on"],
+        curve=curve,
+        bench=bench,
+        trades=sm["trades"],
+        wins=sm["wins"],
+    )
+    return {
+        **r,
+        "benchmark": "Nifty 500 total return (gross)"
+        if bench_id == 8
+        else "Nifty 200 total return (gross)",
+        "since": acct["started_on"].isoformat(),
+    }
 
 
 @router.get("/risk")
