@@ -366,7 +366,7 @@ describe("Data Explorer", () => {
     await screen.findByText("basis: Raw (as traded)");
     expect(screen.queryByRole("list", { name: "Matches" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Symbol, ISIN or name")).not.toBeInTheDocument(); // the popover closed
-    fireEvent.click(screen.getByRole("button", { name: /XYZ/ })); // the chosen symbol is now the toolbar's button
+    fireEvent.click(within(screen.getByLabelText("Chart controls")).getByRole("button", { name: /XYZ/ })); // the chosen symbol is now the toolbar's button
     fireEvent.change(screen.getByLabelText("Symbol, ISIN or name"), { target: { value: "XY" } });
     expect(await screen.findByRole("list", { name: "Matches" })).toBeInTheDocument();
   });

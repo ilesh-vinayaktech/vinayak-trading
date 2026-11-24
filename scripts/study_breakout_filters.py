@@ -26,7 +26,9 @@ ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
-END = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())["holdout_start"]
+END = json.loads(
+    (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+)["holdout_start"]
 ORDER, DRAWS = 100_000.0, 1000
 with psycopg.connect(a.db) as conn:
     rows = conn.execute(
@@ -80,7 +82,9 @@ ret1 = ret(1)
 mkt = np.nanmean(np.where(liq, ret1, np.nan), axis=1)  # equal-weight liquid market daily return
 mkt_idx = np.exp(np.nancumsum(mkt))
 mkt_sma50 = pd.Series(mkt_idx).rolling(50).mean().to_numpy()
-mkt_up = sh((mkt_idx > mkt_sma50)[:, None] * np.ones((1, N)))  # market above its 50d average, through yesterday
+mkt_up = sh(
+    (mkt_idx > mkt_sma50)[:, None] * np.ones((1, N))
+)  # market above its 50d average, through yesterday
 mkt_5d = sh((pd.Series(mkt_idx).pct_change(5).to_numpy())[:, None] * np.ones((1, N)))
 hi20, lo20, hi252 = roll(C, 20, "max"), roll(C, 20, "min"), roll(C, 252, "max")
 vol20 = roll(V, 20, "mean")
@@ -128,13 +132,23 @@ cost = intraday_charges(ORDER) + 2 * slip(tv)
 K = float(os.environ.get("ATR_K", "0.8"))  # breakout distance in ATRs (0.8 = the pasted model)
 trig = pc + K * atr
 yr = days.year.to_numpy()
-hit = liq & (H >= trig) & np.isfinite(trig) & ((yr >= 2019) & (yr <= 2024))[:, None] & np.isfinite(c27)
+hit = (
+    liq
+    & (H >= trig)
+    & np.isfinite(trig)
+    & ((yr >= 2019) & (yr <= 2024))[:, None]
+    & np.isfinite(c27)
+)
 fill = np.maximum(O, trig)
 gross = C / fill - 1
 di, ii = np.nonzero(hit)
 g, r, y = gross[di, ii], (gross - cost)[di, ii], yr[di]
-print(f"K={K}: charges {100 * intraday_charges(ORDER):.3f}% + slippage {100 * (2 * slip(tv))[di, ii].mean():.3f}% | trades/day {len(r) / len(np.unique(di)):.1f}, per year {len(r) / 6:,.0f} | median trade gross {100 * np.median(g):+.3f}%, win-before-cost {100 * (g > 0).mean():.1f}%")
-print(f"base A: {len(r):,} trades, gross {100 * g.mean():+.3f}%, cost {100 * (g - r).mean():.3f}%, net {100 * r.mean():+.3f}%")
+print(
+    f"K={K}: charges {100 * intraday_charges(ORDER):.3f}% + slippage {100 * (2 * slip(tv))[di, ii].mean():.3f}% | trades/day {len(r) / len(np.unique(di)):.1f}, per year {len(r) / 6:,.0f} | median trade gross {100 * np.median(g):+.3f}%, win-before-cost {100 * (g > 0).mean():.1f}%"
+)
+print(
+    f"base A: {len(r):,} trades, gross {100 * g.mean():+.3f}%, cost {100 * (g - r).mean():.3f}%, net {100 * r.mean():+.3f}%"
+)
 rng = np.random.default_rng(20261124)
 
 
@@ -145,7 +159,9 @@ def twin_p(rr: np.ndarray, kept: np.ndarray, yy: np.ndarray) -> tuple[float, flo
     nk = [int(kept[ix].sum()) for ix in idx]
     d = np.empty(DRAWS)
     for k in range(DRAWS):
-        s = np.concatenate([rng.choice(ix, n, replace=False) for ix, n in zip(idx, nk, strict=True)])
+        s = np.concatenate(
+            [rng.choice(ix, n, replace=False) for ix, n in zip(idx, nk, strict=True)]
+        )
         d[k] = rr[s].mean() - rr.mean()
     return lift, float((d >= lift).mean())
 
@@ -162,12 +178,27 @@ for name, arr in F.items():
         lift, p = twin_p(rr, kk, yy)
         row.update({f"{lab}_net": 100 * rr[kk].mean(), f"{lab}_lift": 100 * lift, f"{lab}_p": p})
     row["gross"] = 100 * g[kept].mean()
-    row["yrs_net>0"] = sum(r[kept & (y == v)].mean() > 0 for v in range(2019, 2025) if (kept & (y == v)).any())
+    row["yrs_net>0"] = sum(
+        r[kept & (y == v)].mean() > 0 for v in range(2019, 2025) if (kept & (y == v)).any()
+    )
     res.append(row)
 R = pd.DataFrame(res)
 R["tr_q"] = bh_q(R["tr_p"].to_numpy())
-R["LEAD"] = (R.tr_q < 0.05) & (R.tr_lift > 0) & (R.te_lift > 0) & (R.te_p < 0.05) & (R.te_net > 0) & (R["yrs_net>0"] >= 4)
+R["LEAD"] = (
+    (R.tr_q < 0.05)
+    & (R.tr_lift > 0)
+    & (R.te_lift > 0)
+    & (R.te_p < 0.05)
+    & (R.te_net > 0)
+    & (R["yrs_net>0"] >= 4)
+)
 pd.set_option("display.width", 250, "display.max_columns", 30, "display.max_rows", 100)
 print(R.sort_values("te_net", ascending=False).round(3).to_string(index=False))
 print("\nLEADS:", list(R[R.LEAD]["filter"]) or "none")
-print("best test net of any filter:", R.te_net.max().round(3), "% per trade (all-trades test net:", round(100 * r[y >= 2022].mean(), 3), "%)")
+print(
+    "best test net of any filter:",
+    R.te_net.max().round(3),
+    "% per trade (all-trades test net:",
+    round(100 * r[y >= 2022].mean(), 3),
+    "%)",
+)

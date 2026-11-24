@@ -61,7 +61,9 @@ def one_stock(iid: int) -> pd.DataFrame:
                         break
             t60 = tv[d, i0] - (tv[d, i0 - 12] if i0 >= 12 else 0.0)
             cost = CH + 2 * min(5 + 500 * ORDER / max(t60, 1.0), 1000) / 1e4
-            rows.append((v, days[d], long, sgn * (px / e - 1), cost, reason == "stop", abs(e - stop) / e))
+            rows.append(
+                (v, days[d], long, sgn * (px / e - 1), cost, reason == "stop", abs(e - stop) / e)
+            )
     return pd.DataFrame(rows, columns=["v", "date", "long", "gross", "cost", "stopped", "risk"])
 
 
@@ -87,10 +89,20 @@ def main() -> None:
             m, lo_, hi_, _ = boot(d["n"].to_numpy(), d["net"].to_numpy())
             yr = (t.groupby(t["date"].dt.year)["net"].mean() * 100).round(2).tolist()
             out.append(
-                dict(variant=v, side=side, trades=len(t), gross=round(100 * t["gross"].mean(), 3), cost=round(100 * t["cost"].mean(), 3),
-                     net=round(100 * m, 3), ci=f"{100 * lo_:.2f}..{100 * hi_:.2f}", win=round(100 * (t["net"] > 0).mean(), 1),
-                     stopped=round(100 * t["stopped"].mean(), 1), risk_pct=round(100 * t["risk"].median(), 2),
-                     years_pos=f"{sum(y > 0 for y in yr)}/{len(yr)}", years=yr)
+                dict(
+                    variant=v,
+                    side=side,
+                    trades=len(t),
+                    gross=round(100 * t["gross"].mean(), 3),
+                    cost=round(100 * t["cost"].mean(), 3),
+                    net=round(100 * m, 3),
+                    ci=f"{100 * lo_:.2f}..{100 * hi_:.2f}",
+                    win=round(100 * (t["net"] > 0).mean(), 1),
+                    stopped=round(100 * t["stopped"].mean(), 1),
+                    risk_pct=round(100 * t["risk"].median(), 2),
+                    years_pos=f"{sum(y > 0 for y in yr)}/{len(yr)}",
+                    years=yr,
+                )
             )
     R = pd.DataFrame(out)
     pd.set_option("display.width", 250, "display.max_columns", 30, "display.max_colwidth", 60)

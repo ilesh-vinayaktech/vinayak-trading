@@ -29,7 +29,9 @@ ap.add_argument("--db", default=os.environ.get("ALGO_DB_URL"))
 a = ap.parse_args()
 if not a.db:
     sys.exit("error: pass --db or set ALGO_DB_URL")
-END = json.loads((Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text())["holdout_start"]
+END = json.loads(
+    (Path(__file__).resolve().parents[1] / "config/research_holdout.json").read_text()
+)["holdout_start"]
 ORDER, DRAWS = 100_000.0, 1000
 with psycopg.connect(a.db) as conn:
     rows = conn.execute(
@@ -51,7 +53,9 @@ def shift(x: np.ndarray, n: int = 1) -> np.ndarray:
 
 pc = shift(C)
 tr = np.fmax(H - L, np.fmax(np.abs(H - pc), np.abs(L - pc)))
-atr = shift(pd.DataFrame(tr).ewm(alpha=1 / 40, adjust=False, min_periods=40).mean().to_numpy())  # through yesterday
+atr = shift(
+    pd.DataFrame(tr).ewm(alpha=1 / 40, adjust=False, min_periods=40).mean().to_numpy()
+)  # through yesterday
 tv = C * V
 liq = shift(pd.DataFrame(tv).rolling(20, min_periods=15).median().to_numpy()) > 5e7
 # CCI(27) of typical price, computed per column chunk; lowest over the last 18 values through yesterday
@@ -84,14 +88,18 @@ def run(ref: np.ndarray, name: str) -> None:
         x = r[mask]
         dm = pd.Series(x).groupby(di[mask]).mean().to_numpy()
         m, p = nw_mean_p(dm, 5)
-        print(f"  {lab}: n {mask.sum():>8,}  net mean {100 * x.mean():+.3f}%  median {100 * np.median(x):+.3f}%  win {100 * (x > 0).mean():.1f}%  per-day mean {100 * m:+.3f}% p {p:.3f}")
+        print(
+            f"  {lab}: n {mask.sum():>8,}  net mean {100 * x.mean():+.3f}%  median {100 * np.median(x):+.3f}%  win {100 * (x > 0).mean():.1f}%  per-day mean {100 * m:+.3f}% p {p:.3f}"
+        )
         out[lab] = (x.mean(), p)
     yrs = 0
     for y in range(2019, 2025):
         k = yr[di] == y
         mf, ma = r[k & f].mean(), r[k].mean()
         yrs += mf > ma
-        print(f"    {y}: all {100 * ma:+.3f}%  F {100 * mf:+.3f}% (n {int((k & f).sum()):,})  F-all {100 * (mf - ma):+.3f}%")
+        print(
+            f"    {y}: all {100 * ma:+.3f}%  F {100 * mf:+.3f}% (n {int((k & f).sum()):,})  F-all {100 * (mf - ma):+.3f}%"
+        )
     # random twins: same keep share within each year
     rng = np.random.default_rng(20261124)
     base, diffs = r.mean(), np.empty(DRAWS)
@@ -105,7 +113,9 @@ def run(ref: np.ndarray, name: str) -> None:
         diffs[k] = r[keep].mean() - base
     d = r[f].mean() - base
     q95 = np.quantile(diffs, 0.95)
-    print(f"  F - all {100 * d:+.3f}%  random-twin 95th pct {100 * q95:+.3f}%  twins beating F {100 * (diffs >= d).mean():.1f}%  years F better {yrs}/6")
+    print(
+        f"  F - all {100 * d:+.3f}%  random-twin 95th pct {100 * q95:+.3f}%  twins beating F {100 * (diffs >= d).mean():.1f}%  years F better {yrs}/6"
+    )
     ver = out["F  "][0] > 0 and out["F  "][1] < 0.05 and d > q95 and yrs >= 4
     print(f"  FROZEN READ: {'F HELPS' if ver else 'F adds nothing'}")
 
