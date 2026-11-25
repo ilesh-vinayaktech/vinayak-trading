@@ -97,8 +97,8 @@ def test_it_is_in_the_catalogue():
     assert [(o.key, o.kind) for o in ind.outputs] == [
         ("up", "line"),
         ("down", "line"),
-        ("buy", "dots"),
-        ("sell", "dots"),
+        ("buy", "buy"),
+        ("sell", "sell"),
     ]
     h, lo, c = walk(2)
     b = Bars(dec(c), dec(h), dec(lo), dec(c), [D(1)] * len(c))

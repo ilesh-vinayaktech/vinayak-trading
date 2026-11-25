@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultSpec, loadActive, MAX_ACTIVE, paramsOf, parseActive, saveActive, specOf, toPoints, trimNumber } from "@/lib/indicators";
+import { defaultSpec, loadActive, MAX_ACTIVE, paramsOf, parseActive, saveActive, signalMarkers, specOf, toPoints, trimNumber } from "@/lib/indicators";
 import type { IndicatorDef } from "@/lib/schemas";
 
 const macd = { name: "macd", params: [{ default: "12" }, { default: "26" }, { default: "9" }] } as unknown as IndicatorDef;
@@ -39,6 +39,16 @@ describe("series points", () => {
   it("turns a gap into a whitespace point, never a zero", () => {
     expect(toPoints(["2024-01-01", "2024-01-02", "2024-01-03"], [null, "1.5000", "0.0000"])).toEqual([{ time: "2024-01-01" }, { time: "2024-01-02", value: 1.5 }, { time: "2024-01-03", value: 0 }]);
     expect(toPoints(["2024-01-01"], [])).toEqual([{ time: "2024-01-01" }]);
+  });
+
+  it("hides the segment that would be drawn across a gap", () => {
+    // the chart joins the last point before a gap to the next one, in the earlier point's colour
+    expect(toPoints(["d1", "d2", "d3", "d4", "d5"], ["1", "2", null, "4", null])).toEqual([{ time: "d1", value: 1 }, { time: "d2", value: 2, color: "transparent" }, { time: "d3" }, { time: "d4", value: 4, color: "transparent" }, { time: "d5" }]);
+  });
+
+  it("turns signal values into labelled arrows, one per signal day", () => {
+    expect(signalMarkers("buy", [1, 2, 3], [null, "10.5", null], "#0a0")).toEqual([{ time: 2, position: "belowBar", shape: "arrowUp", color: "#0a0", text: "BUY" }]);
+    expect(signalMarkers("sell", [undefined, 2, 3], ["9", null, "11"], "#a00")).toEqual([{ time: 3, position: "aboveBar", shape: "arrowDown", color: "#a00", text: "SELL" }]);
   });
 
   it("trims trailing zeros for display", () => {

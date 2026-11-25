@@ -57,14 +57,26 @@ export function saveActive(list: Active[], store: Pick<Storage, "setItem"> = win
   }
 }
 
-export type Point = { time: string; value?: number };
+export type Point = { time: string; value?: number; color?: string };
 
-/** Chart points for one output: a gap (no value yet) is a whitespace point, never a zero. */
+/** Chart points for one output: a gap (no value) is a whitespace point, never a zero. The chart library
+ * joins the points on both sides of a gap in the earlier point's colour, so that point is made transparent. */
 export function toPoints(dates: string[], values: (string | null)[]): Point[] {
   return dates.map((time, i) => {
     const v = values[i];
-    return v === null || v === undefined ? { time } : { time, value: Number.parseFloat(v) };
+    if (v === null || v === undefined) return { time };
+    const point = { time, value: Number.parseFloat(v) };
+    return i + 1 < dates.length && (values[i + 1] ?? null) === null ? { ...point, color: "transparent" } : point;
   });
+}
+
+/** One labelled arrow for each bar where a buy or sell output has a value; `times` is undefined for bars not drawn. */
+export function signalMarkers<T>(side: "buy" | "sell", times: (T | undefined)[], values: (string | null)[], color: string) {
+  return times.flatMap((time, i) =>
+    time === undefined || (values[i] ?? null) === null
+      ? []
+      : [{ time, position: side === "buy" ? ("belowBar" as const) : ("aboveBar" as const), shape: side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const), color, text: side.toUpperCase() }],
+  );
 }
 
 /** Display text for a value: the backend's string with trailing zeros trimmed. */

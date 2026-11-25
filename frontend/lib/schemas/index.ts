@@ -350,7 +350,7 @@ const indicatorParam = z.object({
   max: z.string(),
   integer: z.boolean(),
 });
-const indicatorOutput = z.object({ key: z.string(), label: z.string(), kind: z.enum(["line", "histogram", "dots"]), color: z.string() });
+const indicatorOutput = z.object({ key: z.string(), label: z.string(), kind: z.enum(["line", "histogram", "dots", "buy", "sell"]), color: z.string() });
 
 export const indicatorCatalogSchema = z.object({
   indicators: z.array(

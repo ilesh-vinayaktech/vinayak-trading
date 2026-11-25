@@ -19,11 +19,11 @@ export function IndicatorRow({ result, def, index, colors, onToggle, onRemove, o
     <div className="pointer-events-auto relative flex items-center gap-2 rounded px-1 text-xs hover:bg-white/80" data-testid="indicator-row" data-spec={result.spec}>
       <span className={`font-medium ${visible ? "text-slate-800" : "text-slate-400 line-through"}`}>{result.label}</span>
       {visible
-        ? result.outputs.map((o, i) => (
+        ? result.outputs.map((o, i) => (o.kind === "buy" || o.kind === "sell" ? null : (
               <span key={o.key} className="font-mono" style={{ color: colors[o.key] ?? o.color }} title={o.label}>
                 {trimNumber(at[i])}
               </span>
-            ))
+            )))
         : null}
       <span className="ml-1 flex items-center gap-1 text-slate-500">
         <button type="button" aria-label={`${visible ? "Hide" : "Show"} ${result.label}`} onClick={onToggle} className="hover:text-slate-900">

@@ -112,6 +112,30 @@
       "104.5000",
       "104.5000"
      ]
+    },
+    {
+     "color": "#089981",
+     "key": "buy",
+     "kind": "buy",
+     "label": "Buy",
+     "values": [
+      null,
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "color": "#f23645",
+     "key": "sell",
+     "kind": "sell",
+     "label": "Sell",
+     "values": [
+      null,
+      null,
+      null,
+      null
+     ]
     }
    ],
    "pane": "overlay",

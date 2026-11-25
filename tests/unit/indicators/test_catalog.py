@@ -221,6 +221,29 @@ def test_supertrend_flips_with_the_trend():
     assert any(v is not None for v in ratchet["down"])
 
 
+def test_supertrend_marks_the_bar_where_the_trend_flips():
+    close = [10 + i for i in range(20)] + [30 - 2 * i for i in range(20)]
+    close += [c - 20 + 2 * i for i, c in enumerate(close[:20])]
+    r = run("supertrend:3:2", bars(close, high=[c + 1 for c in close], low=[c - 1 for c in close]))
+    for i in range(1, len(close)):
+        turned_up = r["up"][i] is not None and r["down"][i - 1] is not None
+        turned_down = r["down"][i] is not None and r["up"][i - 1] is not None
+        assert r["buy"][i] == (r["up"][i] if turned_up else None), i
+        assert r["sell"][i] == (r["down"][i] if turned_down else None), i
+    assert any(v is not None for v in r["buy"]) and any(v is not None for v in r["sell"])
+
+
+@pytest.mark.parametrize("name", ["supertrend", "sats"])
+def test_trend_indicators_keep_up_first_and_draw_flips_as_arrows(name):
+    # the first output is what an exit rule or alert reads when it names no output
+    assert [(o.key, o.kind) for o in CATALOG[name].outputs] == [
+        ("up", "line"),
+        ("down", "line"),
+        ("buy", "buy"),
+        ("sell", "sell"),
+    ]
+
+
 def test_specs_parse_defaults_positional_arguments_and_reject_nonsense():
     ind, params = parse_spec("rsi")
     assert ind.name == "rsi" and params == {"length": D(14)}

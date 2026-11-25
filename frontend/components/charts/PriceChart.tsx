@@ -23,7 +23,7 @@ import { api } from "@/lib/api/client";
 import { analyze, countsOf, KINDS, type AutoKind } from "@/lib/autoAnalysis";
 import { reachedLeftEdge, viewToRestore, type SavedView } from "@/lib/chartView";
 import { plotNumber } from "@/lib/formatting";
-import { toPoints, type Active } from "@/lib/indicators";
+import { signalMarkers, toPoints, type Active } from "@/lib/indicators";
 import type { Bars, IndicatorDef, IndicatorSeries, InstrumentDetail, SignalDay, Timeframe } from "@/lib/schemas";
 import { IST_OFFSET_S, TIMEFRAME_LABELS, barLabel, barOfDay, barTime, isIntraday } from "@/lib/timeframes";
 import { AutoToolButton, useAutoLines } from "./AutoAnalysis";
@@ -309,6 +309,11 @@ export function PriceChart({ showEvents = false, noVolume = false, bars, actions
         if (o.kind === "histogram") {
           s = h.chart.addSeries(HistogramSeries, { lastValueVisible: false, priceLineVisible: false }, paneIndex);
           s.setData(o.values.flatMap((v, i) => (at[i] === undefined ? [] : [v === null ? { time: at[i] as Time } : { time: at[i] as Time, value: Number.parseFloat(v), color: Number.parseFloat(v) >= 0 ? "rgba(8,153,129,0.6)" : "rgba(242,54,69,0.6)" }])));
+        } else if (o.kind === "buy" || o.kind === "sell") {
+          // an unseen series at the signal's level carries the arrows; removing it removes them
+          s = h.chart.addSeries(LineSeries, { lineVisible: false, crosshairMarkerVisible: false, lastValueVisible: false, priceLineVisible: false }, paneIndex);
+          s.setData(toPoints(at.map((t) => String(t)), o.values).flatMap((p, i) => (at[i] === undefined ? [] : [{ ...p, time: at[i] as Time }])));
+          createSeriesMarkers(s, signalMarkers(o.kind, at as (Time | undefined)[], o.values, color));
         } else {
           s = h.chart.addSeries(LineSeries, o.kind === "dots" ? { color, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2, lastValueVisible: false, priceLineVisible: false } : { color, lineWidth: r.outputs.length === 1 || o.key === "up" || o.key === "down" ? 2 : 1, lastValueVisible: label, priceLineVisible: false }, paneIndex);
           s.setData(toPoints(at.map((t) => String(t)), o.values).flatMap((p, i) => (at[i] === undefined ? [] : [{ ...p, time: at[i] as Time }])));

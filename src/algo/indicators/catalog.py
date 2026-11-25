@@ -45,7 +45,7 @@ class Param:
 class Output:
     key: str
     label: str
-    kind: str  # line | histogram | dots
+    kind: str  # line | histogram | dots | buy | sell (an arrow on each bar that has a value)
     color: str
 
 
@@ -103,6 +103,8 @@ def _supertrend(b: Bars, p: Mapping[str, Decimal]) -> dict[str, Series]:
     size = len(b)
     up: Series = [None] * size
     down: Series = [None] * size
+    buy: Series = [None] * size
+    sell: Series = [None] * size
     fu: Decimal | None = None  # final upper / lower bands
     fl: Decimal | None = None
     st: str | None = None  # "upper" (downtrend) or "lower" (uptrend)
@@ -124,9 +126,13 @@ def _supertrend(b: Bars, p: Mapping[str, Decimal]) -> dict[str, Series]:
         fu, fl = nu, nl
         if st == "lower":
             up[i] = nl
+            if i > 0 and down[i - 1] is not None:
+                buy[i] = nl
         else:
             down[i] = nu
-    return {"up": up, "down": down}
+            if i > 0 and up[i - 1] is not None:
+                sell[i] = nu
+    return {"up": up, "down": down, "buy": buy, "sell": sell}
 
 
 def _psar(b: Bars, p: Mapping[str, Decimal]) -> dict[str, Series]:
@@ -344,6 +350,8 @@ CATALOG: dict[str, Indicator] = {
             (
                 Output("up", "Up trend", "line", "#089981"),
                 Output("down", "Down trend", "line", "#f23645"),
+                Output("buy", "Buy", "buy", "#089981"),
+                Output("sell", "Sell", "sell", "#f23645"),
             ),
             compute=_supertrend,
         ),
@@ -478,8 +486,8 @@ CATALOG: dict[str, Indicator] = {
             (
                 Output("up", "Up trend", "line", "#00c853"),
                 Output("down", "Down trend", "line", "#ff5252"),
-                Output("buy", "Buy flip", "dots", "#00695c"),
-                Output("sell", "Sell flip", "dots", "#b71c1c"),
+                Output("buy", "Buy", "buy", "#00695c"),
+                Output("sell", "Sell", "sell", "#b71c1c"),
             ),
             compute=_sats,
         ),

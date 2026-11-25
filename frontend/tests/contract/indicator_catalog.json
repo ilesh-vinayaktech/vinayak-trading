@@ -142,6 +142,18 @@
      "key": "down",
      "kind": "line",
      "label": "Down trend"
+    },
+    {
+     "color": "#089981",
+     "key": "buy",
+     "kind": "buy",
+     "label": "Buy"
+    },
+    {
+     "color": "#f23645",
+     "key": "sell",
+     "kind": "sell",
+     "label": "Sell"
     }
    ],
    "pane": "overlay",
@@ -491,6 +503,66 @@
    ],
    "pane": "pane",
    "params": []
+  },
+  {
+   "description": "WillyAlgoTrader's adaptive Supertrend. Defaults suit daily bars (21, 2.5, 30); use 14, 2, 20 on 15m to 4h and 10, 1.5, 14 up to 5m. No proven edge in our backtest.",
+   "group": "Trend",
+   "label": "Self-Aware Trend System",
+   "levels": [],
+   "name": "sats",
+   "outputs": [
+    {
+     "color": "#00c853",
+     "key": "up",
+     "kind": "line",
+     "label": "Up trend"
+    },
+    {
+     "color": "#ff5252",
+     "key": "down",
+     "kind": "line",
+     "label": "Down trend"
+    },
+    {
+     "color": "#00695c",
+     "key": "buy",
+     "kind": "buy",
+     "label": "Buy"
+    },
+    {
+     "color": "#b71c1c",
+     "key": "sell",
+     "kind": "sell",
+     "label": "Sell"
+    }
+   ],
+   "pane": "overlay",
+   "params": [
+    {
+     "default": "21",
+     "integer": true,
+     "key": "length",
+     "label": "ATR length",
+     "max": "200",
+     "min": "1"
+    },
+    {
+     "default": "2.5",
+     "integer": false,
+     "key": "mult",
+     "label": "Band width",
+     "max": "20",
+     "min": "0.1"
+    },
+    {
+     "default": "30",
+     "integer": true,
+     "key": "er",
+     "label": "Efficiency window",
+     "max": "200",
+     "min": "2"
+    }
+   ]
   }
  ]
 }
