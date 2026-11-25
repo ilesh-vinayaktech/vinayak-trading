@@ -22,6 +22,9 @@ import psycopg
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+
+from algo.research import slot  # noqa: E402
+
 DEV_END = "2025-01-01"  # exclusive: the protected holdout starts here
 HOLDOUT_END = "2026-11-13"  # config/research_holdout.json
 END = os.environ.get(
@@ -1386,23 +1389,26 @@ def run_final() -> None:
 
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else "features"
-    if step == "freeze":
-        run_freeze()
-    if step == "final":
-        run_final()
-    if step == "bt3pm":
-        run_3pm_backtest()
-    if step == "intraday":
-        build_intraday()
-    if step == "sellmodel":
-        run_sell_model()
-    if step == "hold":
-        run_hold()
-    if step == "baseline":
-        run_baseline()
-    if step in ("features", "all"):
-        build_features()
-    if step in ("ic", "all"):
-        run_ic()
-    if step in ("backtest", "all"):
-        run_backtest()
+    with conn() as lock:
+        lock.autocommit = True
+        with slot.hold(lock, "study_fresh_technical"):
+            if step == "freeze":
+                run_freeze()
+            if step == "final":
+                run_final()
+            if step == "bt3pm":
+                run_3pm_backtest()
+            if step == "intraday":
+                build_intraday()
+            if step == "sellmodel":
+                run_sell_model()
+            if step == "hold":
+                run_hold()
+            if step == "baseline":
+                run_baseline()
+            if step in ("features", "all"):
+                build_features()
+            if step in ("ic", "all"):
+                run_ic()
+            if step in ("backtest", "all"):
+                run_backtest()

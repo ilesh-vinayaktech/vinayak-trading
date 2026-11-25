@@ -99,6 +99,8 @@ ROUTE_PERMISSIONS = {
     ("GET", "/api/paper/orders/impact"): "strategy:own",
     ("POST", "/api/paper/orders/{order_id}/approve"): "strategy:own",
     ("POST", "/api/paper/orders/{order_id}/reject"): "strategy:own",
+    ("POST", "/api/paper/manual-trades"): "strategy:own",
+    ("POST", "/api/paper/manual-trades/{trade_id}/cancel"): "strategy:own",
     ("GET", "/api/paper/runs"): "strategy:own",
     ("GET", "/api/strategies"): "strategy:own",
     ("POST", "/api/studies"): "strategy:own",

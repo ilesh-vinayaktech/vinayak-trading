@@ -667,7 +667,7 @@ def rise_odds_view(symbol: str, who: CurrentUser, conn: WConn, kind: str = "rel"
 
 @router.get("/base-patterns")
 def base_patterns_view(
-    symbol: str, who: CurrentUser, conn: WConn, start: date, adjust: str = "none"
+    symbol: str, request: Request, who: CurrentUser, conn: WConn, start: date, adjust: str = "none"
 ) -> dict[str, Any]:
     """Every base pattern (tight base, flat base, cup with handle, pullback to the 21/50 EMA) recognised on one stock's daily bars from `start` on, on the same bars and price basis the chart draws
     (`adjust`), each with its buy-above and stop prices and what became of the order. The detector looks 130+ bars back, so bars from a year and a half before `start` are read."""
@@ -681,7 +681,11 @@ def base_patterns_view(
     if row is None:
         raise HTTPException(404, f"no listed stock {sym}")
     bars = queries.instrument_bars(
-        conn, row[0], start - timedelta(days=600), datetime.now(IST).date(), adjust
+        conn,
+        row[0],
+        start - timedelta(days=600),
+        _st(request).clock.now().astimezone(IST).date(),
+        adjust,
     )["bars"]
     days = [b["date"] for b in bars]
     found = base_patterns.find(

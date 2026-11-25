@@ -225,7 +225,9 @@ def load_minutes(
     *,
     window_days: int = 60,
     lake: LocalLake | None = None,
+    refresh: bool = False,
 ) -> MinuteLoad:
+    """`refresh` asks again for a window already recorded and replaces its stored bars; an empty or refused answer leaves them as they were."""
     res = MinuteLoad()
     today = now.astimezone(IST).date()
     for ws, we in windows(start, end, window_days):
@@ -233,7 +235,7 @@ def load_minutes(
             "SELECT 1 FROM kite_fetch WHERE instrument_id=%s AND window_start=%s AND window_end=%s AND status IN ('loaded','empty')",
             (instrument_id, ws, we),
         ).fetchone()
-        if done and we < today:
+        if done and we < today and not refresh:
             res.skipped += 1
             continue
         raw: list[bytes] = []
@@ -283,6 +285,11 @@ def load_minutes(
                 )
                 res.failed += 1
                 continue
+            if refresh and candles:
+                conn.execute(
+                    "DELETE FROM bar_1m WHERE instrument_id=%s AND source=%s AND ts >= %s AND ts < %s",
+                    (instrument_id, SOURCE, datetime.combine(ws, time(0, 0), IST), datetime.combine(we + timedelta(days=1), time(0, 0), IST)),
+                )  # fmt: skip
             n = _insert(conn, instrument_id, candles, today, now)
             _ledger(
                 conn,
@@ -303,6 +310,27 @@ def load_minutes(
         else:
             res.empty += 1
     return res
+
+
+def complete_minutes(conn: psycopg.Connection, day: date, close: datetime) -> set[int]:
+    """The instruments whose minute bars of `day` need no new download: every stored bar was fetched at or after the session's `close` (a load during the session
+    keeps only what had traded by then), or there are none and Kite, asked after the close, had none."""
+    start = datetime.combine(day, time(0, 0), IST)
+    stored = {
+        int(r[0]): bool(r[1])
+        for r in conn.execute(
+            "SELECT instrument_id, min(ingested_at) >= %s FROM bar_1m WHERE source=%s AND ts >= %s AND ts < %s GROUP BY 1",
+            (close, SOURCE, start, start + timedelta(days=1)),
+        )
+    }
+    none_traded = {
+        int(r[0])
+        for r in conn.execute(
+            "SELECT instrument_id FROM kite_fetch WHERE window_start=%s AND window_end=%s AND status='empty' AND fetched_at >= %s",
+            (day, day, close),
+        )
+    }
+    return {i for i, ok in stored.items() if ok} | (none_traded - stored.keys())
 
 
 def _day_ledger(

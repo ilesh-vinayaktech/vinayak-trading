@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """The nightly forecast: a live prediction for the latest day with its evidence, and a later run resolves it from the index close and scores it."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
 import numpy as np
@@ -12,7 +12,9 @@ from algo.market import forecast
 from tests.integration.market.test_breadth import DAYS, env  # noqa: F401  (env is a fixture)
 
 pytestmark = pytest.mark.integration
-NOW = datetime(2026, 11, 14, 4, 0, tzinfo=UTC)
+NOW = datetime(
+    2026, 11, 13, 4, 0, tzinfo=UTC
+)  # a Friday: morning forecasts are made on trading days only
 
 
 def put_day(conn, i, close):
@@ -184,3 +186,43 @@ def test_the_frozen_candidate_is_logged_beside_production_on_the_same_inputs_as_
         ).fetchone()[0]
         == 0
     )  # a backfill never writes the candidate
+
+
+def test_a_holiday_gets_no_morning_forecast_and_the_next_session_uses_the_night_just_ended(
+    env,  # noqa: F811
+    closes,
+):
+    conn, _ = env
+    for i in range(len(DAYS)):
+        put_day(conn, i, closes[i])
+    put_us(conn, len(DAYS) - 1)
+    holiday = DAYS[-1] + timedelta(days=1)
+    while holiday.weekday() >= 5:
+        holiday += timedelta(days=1)
+    after = holiday + timedelta(days=1)
+    while after.weekday() >= 5:
+        after += timedelta(days=1)
+    conn.execute(
+        "INSERT INTO market_session (session_date, kind, source, created_at) VALUES (%s,'CLOSED','manual',%s)",
+        (holiday, NOW),
+    )
+    last_us = conn.execute(
+        "SELECT close FROM global_daily WHERE symbol='SP500' AND day=%s", (DAYS[-1],)
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO global_daily (symbol, day, close, source, ingested_at) SELECT s, %s, %s, 'test', %s FROM unnest(ARRAY['SP500','NASDAQ','VIXUS']) s",
+        (holiday, float(last_us) * 1.02 if last_us else 1.0, NOW),
+    )
+    on_holiday = datetime.combine(holiday, NOW.timetz())
+    assert (
+        forecast.tonight(conn, "morning", on_holiday) == 0
+        and forecast.tonight(conn, "morning7", on_holiday) == 0
+    )
+    assert conn.execute("SELECT count(*) FROM prediction_log").fetchone()[0] == 0
+    assert forecast.tonight(conn, "morning", datetime.combine(after, NOW.timetz())) > 0
+    sp = conn.execute(
+        "SELECT features->>'us_sp' FROM prediction_log WHERE live AND subject='MARKET' AND horizon_days=1"
+    ).fetchone()[0]
+    assert float(sp) == pytest.approx(
+        2.0, abs=1e-4
+    )  # the US session of the holiday date, not the one before it

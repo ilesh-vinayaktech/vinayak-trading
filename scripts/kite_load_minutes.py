@@ -5,7 +5,9 @@ Run `scripts/kite_login.py` first (the token expires at 6 AM IST). Resumable: re
 not asked again. Works in calendar-year passes, NEWEST FIRST (so the most recent years are complete first), pausing the
 automatic compression job during the load and compressing each finished pass. Stops cleanly when the session expires and
 refuses to continue below --min-free-gb of free disk.
-usage: kite_load_minutes.py --db URL [--from 2016-01-01] [--to TODAY] [--symbols A,B] [--limit N] [--min-free-gb 15] [--interval 0.4]"""
+--repair-days N is the nightly job: for each of the last N finished sessions it asks only for the stocks whose bars are missing or were fetched before the close,
+and replaces those; exit 1 if any stock failed.
+usage: kite_load_minutes.py --db URL [--from 2016-01-01] [--to TODAY] [--symbols A,B] [--limit N] [--min-free-gb 15] [--interval 0.4] [--repair-days N]"""
 
 import argparse
 import csv
@@ -16,16 +18,22 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import psycopg
 
-from algo.data.kite_ingest import load_minutes, map_universe, upsert_kite_instruments
+from algo.data.kite_ingest import (
+    complete_minutes,
+    load_minutes,
+    map_universe,
+    upsert_kite_instruments,
+)
 from algo.data.lake import LocalLake
 from algo.data.providers.kite import KiteClient, KiteTokenExpired
 from algo.data.providers.kite_session import load_env, load_token, urllib_http
+from algo.live.market_calendar import windows_for
 
 IST = ZoneInfo("Asia/Kolkata")
 ap = argparse.ArgumentParser()
@@ -50,6 +58,7 @@ ap.add_argument(
     default=3,
     help="parallel instruments; the request spacing is global, so this does not exceed Kite's limit",
 )
+ap.add_argument("--repair-days", type=int, default=0)
 a = ap.parse_args()
 if not a.db:
     raise SystemExit("error: pass --db or set ALGO_DB_URL")
@@ -109,6 +118,16 @@ with psycopg.connect(a.db, autocommit=True) as conn:
         (max(date(y, 1, 1), a.start), min(date(y, 12, 31), end))
         for y in range(end.year, a.start.year - 1, -1)
     ]
+    closes: dict[date, datetime] = {}  # repair mode: session day -> its close
+    if a.repair_days:
+        day = end
+        while len(closes) < a.repair_days and day > end - timedelta(days=60):
+            sessions = windows_for(conn, day)
+            if sessions and sessions[-1][1] < now:
+                closes[day] = sessions[-1][1]
+            day -= timedelta(days=1)
+        passes = [(d, d) for d in closes]
+    failed = 0
     hyper = conn.execute("SELECT 1 FROM pg_proc WHERE proname='show_chunks'").fetchone() is not None
     job = (
         conn.execute(
@@ -130,7 +149,9 @@ with psycopg.connect(a.db, autocommit=True) as conn:
         if stop.is_set():
             return None
         with psycopg.connect(a.db, autocommit=True) as wconn:
-            return k, load_minutes(wconn, client, k.instrument_token, iid, ps, pe, now, lake=lake)
+            return k, load_minutes(
+                wconn, client, k.instrument_token, iid, ps, pe, now, lake=lake, refresh=bool(closes)
+            )
 
     try:
         for ps, pe in passes:
@@ -139,9 +160,14 @@ with psycopg.connect(a.db, autocommit=True) as conn:
                 sys.exit(
                     f"STOPPED: only {free:.1f} GB free (< {a.min_free_gb}); nothing is lost, free space and re-run"
                 )
+            todo = work
+            if closes:
+                have = complete_minutes(conn, ps, closes[ps])
+                todo = [w for w in work if w[1] not in have]
+                print(f"[{ps}] {len(todo)} of {len(work)} stocks to download", flush=True)
             done = 0
             with ThreadPoolExecutor(max_workers=a.workers) as pool:
-                futures = [pool.submit(one, k, iid, ps, pe) for k, iid in work]
+                futures = [pool.submit(one, k, iid, ps, pe) for k, iid in todo]
                 try:
                     for f in as_completed(futures):
                         out = f.result()
@@ -151,8 +177,9 @@ with psycopg.connect(a.db, autocommit=True) as conn:
                         done += 1
                         with lock:
                             total += r.rows
+                            failed += r.failed
                             print(
-                                f"[{ps.year}] {done}/{len(work)} {k.tradingsymbol}: windows loaded {r.loaded} empty {r.empty} skipped {r.skipped} failed {r.failed} rows {r.rows} (total {total:,}, {time.monotonic() - t0:.0f}s, {free:.0f} GB free)",
+                                f"[{ps.year}] {done}/{len(todo)} {k.tradingsymbol}: windows loaded {r.loaded} empty {r.empty} skipped {r.skipped} failed {r.failed} rows {r.rows} (total {total:,}, {time.monotonic() - t0:.0f}s, {free:.0f} GB free)",
                                 flush=True,
                             )
                 except KiteTokenExpired:
@@ -176,4 +203,6 @@ with psycopg.connect(a.db, autocommit=True) as conn:
     finally:
         if job:
             conn.execute("SELECT alter_job(%s, scheduled => true)", (job[0],))
-print(f"DONE rows loaded this run: {total:,}", flush=True)
+print(f"DONE rows loaded this run: {total:,}, failed windows {failed}", flush=True)
+if a.repair_days and failed:
+    sys.exit(1)

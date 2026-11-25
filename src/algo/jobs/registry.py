@@ -306,6 +306,25 @@ JOBS: tuple[Job, ...] = (
         needs_kite=True,
     ),
     Job(
+        "kite-minute-candles",
+        f"{WEEKDAYS} *-*-* 19:00 Asia/Kolkata",
+        (
+            (
+                *_PY,
+                "scripts/kite_load_minutes.py",
+                "--db",
+                "{db}",
+                "--all",
+                "--repair-days",
+                "5",
+            ),
+        ),  # fmt: skip
+        "The 1-minute Kite candles of the last 5 finished sessions: a stock whose bars are missing, or were fetched before the close, is downloaded and replaced (so today is loaded and a missed or partial day is repaired); exit 3 = session expired, 1 = some stock failed",
+        timeout_s=4
+        * 3600,  # one session is about 2,600 requests, 20 minutes; after an outage up to five are loaded in one run
+        needs_kite=True,
+    ),
+    Job(
         "kite-index-daily",
         f"{WEEKDAYS} *-*-* 17:30 Asia/Kolkata",
         ((*_PY, "scripts/load_index_days.py", "--db", "{db}", "--from", "{d7}"),),

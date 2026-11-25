@@ -88,3 +88,10 @@ def test_the_evening_paper_decision_waits_for_the_signals_it_decides_on():
         by["paper-run"].retries >= 2
     )  # a slow market-zone (a model retrain takes minutes) must not become an alert: the run waits and tries again
     assert by["paper-run"].retry_wait_s >= 600
+
+
+def test_the_minute_bars_are_checked_and_repaired_every_evening():
+    job = next(j for j in JOBS if j.name == "kite-minute-candles")
+    (step,) = job.steps
+    assert "scripts/kite_load_minutes.py" in step and "--repair-days" in step and "--all" in step
+    assert job.needs_kite and job.timeout_s >= 2 * 3600

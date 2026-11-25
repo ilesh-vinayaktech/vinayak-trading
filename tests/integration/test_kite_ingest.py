@@ -4,7 +4,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from algo.data.kite_ingest import load_minutes, map_universe, upsert_kite_instruments
+from algo.data.kite_ingest import (
+    complete_minutes,
+    load_minutes,
+    map_universe,
+    upsert_kite_instruments,
+)
 from algo.data.providers.kite import Candle, KiteInstrument, KiteTokenExpired
 from algo.data.store.instruments import InstrumentRepo
 from algo.data.store.migrate import migrate
@@ -542,3 +547,54 @@ def test_a_revising_load_stores_a_changed_candle_as_a_new_version_and_leaves_ide
     )
     assert freeze.verify(conn, frozen) == []
     assert [x[9] for x in day_rows(conn, iid) if x[1] in (d1, d2)] == [1, 1]
+
+
+DAY = date(2026, 11, 11)
+CLOSE = datetime(2026, 11, 11, 10, 0, tzinfo=UTC)  # 15:30 IST
+DURING = datetime(2026, 11, 11, 4, 4, tzinfo=UTC)  # 09:34 IST, the market open
+
+
+def test_a_day_fetched_while_the_market_was_open_is_incomplete_and_a_refresh_replaces_it(env):
+    conn, iid = env
+    part = {DAY: [candle(DAY, 0), candle(DAY, 1, price="105")]}  # the last minute is still forming
+    load_minutes(conn, FakeKite(part), 1, iid, DAY, DAY, DURING)
+    assert complete_minutes(conn, DAY, CLOSE) == set()
+    full = {DAY: [candle(DAY, m) for m in range(3)]}
+    r = load_minutes(conn, FakeKite(full), 1, iid, DAY, DAY, NOW, refresh=True)
+    assert (r.rows, r.skipped) == (3, 0) and rows(conn, iid) == [(DAY, 3)]
+    assert conn.execute("SELECT close FROM bar_1m ORDER BY ts OFFSET 1 LIMIT 1").fetchone() == (
+        D(100),
+    )  # replaced, not left as it was
+    assert complete_minutes(conn, DAY, CLOSE) == {iid}
+
+
+def test_a_refresh_touches_only_its_own_days_and_asks_again_for_a_window_marked_loaded(env):
+    conn, iid = env
+    before = DAY - timedelta(days=1)
+    both = {before: [candle(before, 0)], DAY: [candle(DAY, 0)]}
+    load_minutes(conn, FakeKite(both), 1, iid, before, DAY, NOW)
+    later = NOW + timedelta(days=3)
+    again = FakeKite({DAY: [candle(DAY, 0), candle(DAY, 1)]})
+    load_minutes(conn, again, 1, iid, DAY, DAY, later)
+    load_minutes(conn, again, 1, iid, DAY, DAY, later, refresh=True)
+    assert len(again.calls) == 2 and rows(conn, iid) == [(before, 1), (DAY, 2)]
+
+
+@pytest.mark.parametrize(
+    "answer", [[], [candle(DAY, 0, price="100", high="90", low="95")]], ids=["empty", "bad"]
+)
+def test_a_refresh_that_gets_nothing_usable_keeps_the_stored_bars(env, answer):
+    conn, iid = env
+    load_minutes(conn, FakeKite({DAY: [candle(DAY, 0)]}), 1, iid, DAY, DAY, DURING)
+    load_minutes(conn, FakeKite({DAY: answer}), 1, iid, DAY, DAY, NOW, refresh=True)
+    assert rows(conn, iid) == [(DAY, 1)]
+    assert complete_minutes(conn, DAY, CLOSE) == set()  # still partial: asked again next time
+
+
+def test_a_stock_with_no_trades_is_complete_only_when_asked_after_the_close(env):
+    conn, iid = env
+    assert complete_minutes(conn, DAY, CLOSE) == set()  # never asked
+    load_minutes(conn, FakeKite({}), 1, iid, DAY, DAY, DURING)
+    assert complete_minutes(conn, DAY, CLOSE) == set()
+    load_minutes(conn, FakeKite({}), 1, iid, DAY, DAY, NOW, refresh=True)
+    assert complete_minutes(conn, DAY, CLOSE) == {iid}

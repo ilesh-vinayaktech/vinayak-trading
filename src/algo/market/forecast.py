@@ -15,6 +15,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from algo.data import global_markets
+from algo.live.market_calendar import IST, windows_for
 from algo.market import predict, sectors
 from algo.market.predict import Arr
 from algo.market.zone import SIGNALS
@@ -78,12 +79,12 @@ def _pct(xs: list[float], i: int, n: int) -> float:
     return 100.0 * (xs[i] / xs[i - n] - 1) if i >= n and xs[i - n] else 0.0
 
 
-def _next_day(dates: list[date], i: int) -> date:
-    """The Indian session after position i: the next stored date, or for the latest day the next weekday (holidays are not known ahead)."""
+def _next_day(conn: psycopg.Connection, dates: list[date], i: int) -> date:
+    """The Indian session after position i: the next stored date, or for the latest day the next day the market calendar has open."""
     if i + 1 < len(dates):
         return dates[i + 1]
     d = dates[i] + timedelta(days=1)
-    while d.weekday() >= 5:
+    while not windows_for(conn, d):
         d += timedelta(days=1)
     return d
 
@@ -106,7 +107,7 @@ def load(conn: psycopg.Connection) -> Data:
         fgv = (
             np.nan if fg is None else float(fg)
         )  # a figure that is missing stays missing (the model fills it from its training period only)
-        nxt = _next_day(dates, i)
+        nxt = _next_day(conn, dates, i)
         night = [
             np.nan if (r := global_markets.last_session_return(s, nxt)) is None else r for s in us
         ]  # not in yet is missing, never "no move"
@@ -216,14 +217,16 @@ def backfill(conn: psycopg.Connection) -> int:
 
 
 def tonight(conn: psycopg.Connection, product: str, now: datetime) -> int:
-    """Live predictions of one product for the latest day (a morning forecast only when the overnight figures are in), then resolve every earlier prediction whose
+    """Live predictions of one product for the latest day (a morning forecast only on a trading day with the overnight figures in), then resolve every earlier prediction whose
     horizon is over. A live prediction already made is left as it was. Returns rows written or resolved."""
     data = load(conn)
     if not data.market_x:
         return 0
     last = max(data.market_x)
     n = 0
-    for h in HORIZONS:
+    # a morning call made on a holiday would take the row (a live call is never rewritten) with the wrong US night
+    due = product == "night" or bool(windows_for(conn, now.astimezone(IST).date()))
+    for h in HORIZONS if due else ():
         for t in _tables(data, h, product).values():
             x, y, pos, _, _, names = t
             known = (pos + h <= last) & ~np.isnan(y)

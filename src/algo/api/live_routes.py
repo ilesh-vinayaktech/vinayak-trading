@@ -148,7 +148,7 @@ MAX_QUOTES = 500
 
 
 @router.get("/quotes")
-def quotes(ids: str, who: CurrentUser, conn: WConn) -> dict[str, Any]:
+def quotes(ids: str, request: Request, who: CurrentUser, conn: WConn) -> dict[str, Any]:
     """The latest price of up to 500 stocks, for the lists everywhere in the portal (`ids` is comma separated instrument ids). A stock the feed has not quoted
     shows its last daily close (`source` 'close'); one with neither is left out."""
     try:
@@ -166,7 +166,7 @@ def quotes(ids: str, who: CurrentUser, conn: WConn) -> dict[str, Any]:
         last: dict[int, list[tuple[Any, Decimal]]] = {}
         for iid, ts, close in conn.execute(
             "SELECT instrument_id, ts, close FROM (SELECT DISTINCT ON (instrument_id, ts) instrument_id, ts, close, row_number() OVER (PARTITION BY instrument_id ORDER BY ts DESC) rn"
-            " FROM bar_1d WHERE instrument_id = ANY(%s) AND source='nse' AND ts >= now() - interval '15 days' ORDER BY instrument_id, ts DESC, dataset_version DESC) x WHERE rn <= 2", (rest,)
+            " FROM bar_1d WHERE instrument_id = ANY(%s) AND source='nse' AND ts >= %s ORDER BY instrument_id, ts DESC, dataset_version DESC) x WHERE rn <= 2", (rest, request.app.state.portal.clock.now() - timedelta(days=15))
         ):  # fmt: skip
             last.setdefault(iid, []).append((ts, close))
         for iid, rows in last.items():
