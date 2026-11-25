@@ -1,5 +1,6 @@
 "use client";
 
+import { HeartButton } from "@/components/market/HeartButton";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { PriceCell, useLiveQuotes } from "@/components/market/LivePrice";
@@ -53,7 +54,7 @@ export function PositionsPanel() {
               const u = Number(p.unrealized);
               return (
                 <tr key={p.instrument_id} className="border-b border-line last:border-0">
-                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><Link href={`/data/instruments?id=${p.instrument_id}`} className="text-brand hover:underline">{p.symbol}</Link></th>
+                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><HeartButton symbol={p.symbol} id={p.instrument_id} /> <Link href={`/data/instruments?id=${p.instrument_id}`} className="text-brand hover:underline">{p.symbol}</Link></th>
                   <td className="px-2 text-right tabular-nums">{p.qty}</td>
                   <PriceCell quote={quotes[String(p.instrument_id)]} />
                   <RiseCell odds={rise[String(p.instrument_id)]} />

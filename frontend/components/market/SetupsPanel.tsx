@@ -1,5 +1,6 @@
 "use client";
 
+import { HeartButton } from "@/components/market/HeartButton";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -45,7 +46,7 @@ export function SetupsPanel() {
             <tbody>
               {q.data.rows.map((r) => (
                 <tr key={String(r.instrument_id)} className="border-b border-line last:border-0">
-                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{String(r.symbol)}</Link></th>
+                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><HeartButton symbol={String(r.symbol)} id={Number(r.instrument_id)} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{String(r.symbol)}</Link></th>
                   <PriceCell quote={quotes[String(r.instrument_id)]} />
                   <RiseCell odds={rise[String(r.instrument_id)]} />
                   <HoldCell signal={hold[String(r.instrument_id)]} />

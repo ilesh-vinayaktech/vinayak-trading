@@ -231,7 +231,7 @@ def _once(
 
 
 def sweep_alerts(conn: psycopg.Connection, send: Send, now: datetime) -> int:
-    """Kill-switch changes (to everyone it affects) and accounts that stopped for a person to look at (to their owner)."""
+    """Kill-switch changes (to everyone it affects), accounts that stopped for a person to look at (to their owner) and fired price alerts (to their writer)."""
     sent = 0
     for ev_id, scope, mode, reason, chat in conn.execute(
         "SELECT k.id, k.scope, k.mode, k.reason, l.chat_id FROM kill_switch_event k CROSS JOIN telegram_link l"
@@ -255,6 +255,19 @@ def sweep_alerts(conn: psycopg.Connection, send: Send, now: datetime) -> int:
             f"Your {mode.lower()} account is paused and needs a look: {attention}",
             now,
         )
+    for alert_id, symbol, why, at, chat in conn.execute(
+        "SELECT a.alert_id, i.symbol, a.trigger_detail, a.triggered_at, l.chat_id FROM price_alert a JOIN telegram_link l USING (user_id)"
+        " JOIN instrument i USING (instrument_id) WHERE a.status='TRIGGERED' AND a.triggered_at >= GREATEST(l.linked_at, %s)",
+        (now - RECENT,),
+    ).fetchall():
+        sent += _once(
+            conn,
+            send,
+            chat,
+            f"pa:{alert_id}:{at.isoformat()}",
+            f"Price alert {symbol}: {why}.",
+            now,
+        )  # the firing time is part of the key: a re-armed alert is told again
     return sent
 
 

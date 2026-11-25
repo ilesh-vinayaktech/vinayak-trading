@@ -1,7 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { HeartButton } from "@/components/market/HeartButton";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -77,7 +78,7 @@ function Members() {
     </button>
   );
   const columns: Column<Member>[] = [
-    { key: "symbol", header: "Stock", cell: (m) => <Link href={`/data/instruments?id=${m.instrument_id}`} className="font-medium text-brand hover:underline">{m.symbol}</Link> },
+    { key: "symbol", header: "Stock", cell: (m) => <><HeartButton symbol={m.symbol} id={m.instrument_id} /> <Link href={`/data/instruments?id=${m.instrument_id}`} className="font-medium text-brand hover:underline">{m.symbol}</Link></> },
     { key: "name", header: "Name", hideBelow: "sm", cell: (m) => <span className="text-ink-soft">{m.name}</span> },
     { key: "industry", header: "Industry", hideBelow: "md", cell: (m) => <span className="text-ink-soft">{m.industry}</span> },
     { key: "price", header: "Live price and change", className: "text-right", cell: (m) => <PriceText quote={quotes[String(m.instrument_id)]} /> },

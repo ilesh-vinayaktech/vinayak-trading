@@ -1,5 +1,6 @@
 "use client";
 
+import { StockLink } from "@/components/paper/StockLink";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -16,15 +17,6 @@ type Position = BrokerAccount["positions"][number];
 
 const tone = (pnl: string) => (Number.parseFloat(pnl) < 0 ? "text-red-600" : Number.parseFloat(pnl) > 0 ? "text-emerald-700" : "");
 const rupees = (s: string) => `₹${fmtMoney(s)}`;
-
-/** The stock's name opens its detail page (chart, corporate actions, fundamentals) when we know the stock. */
-function StockLink({ symbol, id }: { symbol: string; id: number | null }) {
-  return id === null ? (
-    <span className="font-medium" title="Not in our instrument list, so there is no detail page">{symbol}</span>
-  ) : (
-    <Link href={`/data/instruments?id=${id}`} className="font-medium text-brand hover:underline" aria-label={`Open ${symbol}`}>{symbol}</Link>
-  );
-}
 
 const holdingColumns: Column<Holding>[] = [
   { key: "symbol", header: "Stock", cell: (h) => <StockLink symbol={h.symbol} id={h.instrument_id} /> },

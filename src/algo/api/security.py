@@ -60,6 +60,9 @@ ROUTE_PERMISSIONS = {
         "/api/market/watchlist",
     ): "research:read",  # a personal list: anyone who can read research may keep one
     ("DELETE", "/api/market/watchlist/{instrument_id}"): "research:read",
+    ("POST", "/api/market/alerts"): "research:read",  # a personal list too: an alert never orders
+    ("POST", "/api/market/alerts/{alert_id}/rearm"): "research:read",
+    ("DELETE", "/api/market/alerts/{alert_id}"): "research:read",
     ("GET", "/api/costs/schedules"): "research:read",
     ("GET", "/api/costs/preview"): "research:read",
     ("POST", "/api/costs/providers"): "system:settings",

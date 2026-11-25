@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from statistics import median
 from typing import Any, cast
+from uuid import UUID
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
@@ -49,7 +50,7 @@ from algo.market import (
     stock_profile,
     volatility,
 )
-from algo.portal import watchlist
+from algo.portal import price_alerts, watchlist
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 HISTORY_DAYS = 10_000  # every stored day; the page picks 1 year, 3 years or all
@@ -1472,6 +1473,62 @@ def watchlist_add(
         raise HTTPException(404, str(e)) from e
     except watchlist.WatchlistFull as e:
         raise HTTPException(400, str(e)) from e
+    return {"ok": True}
+
+
+class AlertBody(BaseModel):
+    instrument_id: int
+    conditions: list[dict[str, str]] = Field(min_length=1, max_length=10)
+
+
+@router.get("/alerts")
+def alerts_view(who: CurrentUser, conn: WConn, instrument_id: int | None = None) -> dict[str, Any]:
+    """The caller's price alerts, fired ones first."""
+    return {
+        "alerts": [
+            {
+                **a,
+                "alert_id": str(a["alert_id"]),
+                "created_at": a["created_at"].isoformat(),
+                "triggered_at": None
+                if a["triggered_at"] is None
+                else a["triggered_at"].isoformat(),
+            }
+            for a in price_alerts.list_alerts(
+                conn, who.session.user_id, instrument_id=instrument_id
+            )
+        ]
+    }
+
+
+@router.post("/alerts")
+def alert_add(body: AlertBody, request: Request, who: CurrentUser, conn: WConn) -> dict[str, str]:
+    try:
+        alert_id = price_alerts.create(
+            conn,
+            who.session.user_id,
+            iid=body.instrument_id,
+            conditions=body.conditions,
+            now=_st(request).clock.now(),
+        )
+    except price_alerts.NoSuchStock as e:
+        raise HTTPException(404, str(e)) from e
+    except price_alerts.AlertError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"alert_id": str(alert_id)}
+
+
+@router.post("/alerts/{alert_id}/rearm")
+def alert_rearm(alert_id: UUID, who: CurrentUser, conn: WConn) -> dict[str, bool]:
+    if not price_alerts.rearm(conn, who.session.user_id, alert_id):
+        raise HTTPException(404, "no such alert")
+    return {"ok": True}
+
+
+@router.delete("/alerts/{alert_id}")
+def alert_remove(alert_id: UUID, who: CurrentUser, conn: WConn) -> dict[str, bool]:
+    if not price_alerts.remove(conn, who.session.user_id, alert_id):
+        raise HTTPException(404, "no such alert")
     return {"ok": True}
 
 

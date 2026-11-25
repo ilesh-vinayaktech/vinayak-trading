@@ -1,5 +1,6 @@
 "use client";
 
+import { HeartButton } from "@/components/market/HeartButton";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -37,7 +38,7 @@ export function RiseOddsPanel() {
             <tbody>
               {d.items.map((r) => (
                 <tr key={r.instrument_id} className="border-b border-line last:border-0">
-                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
+                  <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-medium"><HeartButton symbol={r.symbol} id={r.instrument_id} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
                   <td className="max-w-56 truncate px-2 text-xs text-ink-soft">{r.name ?? ""}</td>
                   <PriceCell quote={quotes[String(r.instrument_id)]} />
                   <td className="px-2 text-right tabular-nums text-ink-soft">{quotes[String(r.instrument_id)]?.prev_close ? money(Number(quotes[String(r.instrument_id)]!.prev_close)) : "–"}</td>

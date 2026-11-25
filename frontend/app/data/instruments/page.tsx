@@ -16,6 +16,8 @@ import { SmartMoneyPanel } from "@/components/market/SmartMoneyPanel";
 import { AiReviewCard } from "@/components/paper/AiReviewCard";
 import { SignalsGlance } from "@/components/paper/SignalsGlance";
 import { ManualBuyPanel } from "@/components/paper/ManualBuyPanel";
+import { HeartButton } from "@/components/market/HeartButton";
+import { PriceAlertPanel } from "@/components/market/PriceAlertPanel";
 import { LevelsPanel } from "@/components/market/LevelsPanel";
 import { RiskCardPanel } from "@/components/market/RiskCardPanel";
 import { StockNotesPanel } from "@/components/market/StockNotesPanel";
@@ -390,7 +392,9 @@ function Explorer() {
       />
 
       {detail.data ? (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="inline-flex items-center gap-1 text-sm font-semibold"><HeartButton symbol={detail.data.symbol} id={detail.data.id} />{detail.data.symbol}</span>
+          <button type="button" onClick={() => document.getElementById("price-alerts")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded border border-line px-3 py-1.5 text-sm font-medium hover:bg-slate-50">Set alert…</button>
           <button type="button" onClick={() => document.getElementById("manual-buy")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white">Buy {detail.data.symbol}…</button>
         </div>
       ) : null}
@@ -436,6 +440,7 @@ function Explorer() {
 
       {detail.data ? <SignalsGlance key={`sg-${detail.data.id}`} instrumentId={detail.data.id} /> : null}
 
+      {detail.data ? <div id="price-alerts"><PriceAlertPanel key={`pa-${detail.data.id}`} instrumentId={detail.data.id} symbol={detail.data.symbol} /></div> : null}
       {detail.data ? <div id="manual-buy"><ManualBuyPanel key={`mb-${detail.data.id}`} instrumentId={detail.data.id} symbol={detail.data.symbol} /></div> : null}
 
       {liveQ.data?.depth ? <MarketDepth depth={liveQ.data.depth} /> : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import { HeartButton } from "@/components/market/HeartButton";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
@@ -34,7 +35,7 @@ export function HoldSignalPanel() {
                   {buys.length === 0 ? <tr><td colSpan={4} className="py-2 text-xs text-ink-soft">Nothing to buy today.</td></tr> : null}
                   {buys.map((r) => (
                     <tr key={r.instrument_id} className="border-b border-line last:border-0">
-                      <th scope="row" className="whitespace-nowrap py-1.5 pr-2 font-medium"><Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
+                      <th scope="row" className="whitespace-nowrap py-1.5 pr-2 font-medium"><HeartButton symbol={r.symbol} id={r.instrument_id} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
                       <td className="px-2 text-right tabular-nums">{r.close !== null ? money(r.close) : "–"}</td>
                       <td className="px-2 text-right tabular-nums text-emerald-700">{Math.round(r.rank_pct)}</td>
                       <td className="px-2 text-right tabular-nums text-ink-soft">{(r.prob * 100).toFixed(1)}%</td>
@@ -51,7 +52,7 @@ export function HoldSignalPanel() {
                   {d.sell.length === 0 ? <tr><td colSpan={4} className="py-2 text-xs text-ink-soft">Nothing to sell today.</td></tr> : null}
                   {d.sell.map((r) => (
                     <tr key={r.instrument_id} className="border-b border-line last:border-0">
-                      <th scope="row" className="whitespace-nowrap py-1.5 pr-2 font-medium"><Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
+                      <th scope="row" className="whitespace-nowrap py-1.5 pr-2 font-medium"><HeartButton symbol={r.symbol} id={r.instrument_id} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
                       <td className="px-2 text-right tabular-nums text-ink-soft">{r.entry_day ?? "–"}</td>
                       <td className="px-2 text-right tabular-nums">{r.close !== null ? money(r.close) : "–"}</td>
                       <td className="px-2 text-right tabular-nums text-red-700">{Math.round(r.rank_pct)}</td>

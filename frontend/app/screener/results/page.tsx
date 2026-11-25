@@ -1,5 +1,6 @@
 "use client";
 
+import { HeartButton } from "@/components/market/HeartButton";
 import { PriceCell, PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RISE_HELP, RiseCell, RiseText, useRiseOdds } from "@/components/market/RiseCell";
 import { HOLD_HEADER, HOLD_HELP, HoldCell, HoldText, useHoldSignal } from "@/components/market/HoldCell";
@@ -79,7 +80,7 @@ function Results({ screen }: { screen: Screen }) {
                   <li key={String(r.instrument_id)} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-base font-medium text-brand hover:underline">{r.symbol}</Link>
+                        <HeartButton symbol={String(r.symbol)} id={Number(r.instrument_id)} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-base font-medium text-brand hover:underline">{r.symbol}</Link>
                         <span className="block truncate text-xs text-ink-soft">{r.name}</span>
                       </div>
                       <PriceText quote={quotes[String(r.instrument_id)]} />
@@ -123,7 +124,7 @@ function Results({ screen }: { screen: Screen }) {
                   {rows.map((r) => (
                     <tr key={String(r.instrument_id)} className="hover:bg-slate-50">
                       <td className="px-5 py-2">
-                        <Link href={`/data/instruments?id=${r.instrument_id}`} className="font-medium text-brand hover:underline">{r.symbol}</Link>
+                        <HeartButton symbol={String(r.symbol)} id={Number(r.instrument_id)} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="font-medium text-brand hover:underline">{r.symbol}</Link>
                         <span className="block max-w-56 truncate text-xs text-ink-soft">{r.name}</span>
                       </td>
                       <PriceCell quote={quotes[String(r.instrument_id)]} />

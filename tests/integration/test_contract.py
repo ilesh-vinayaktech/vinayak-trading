@@ -1009,6 +1009,17 @@ def test_the_paper_trading_responses_match_the_fixtures_the_frontend_is_tested_a
     shots["market_rise_tilt"] = c.get("/api/market/rise-tilt", params={"symbol": stock[1]})
     c.post("/api/market/watchlist", json={"symbol": stock[1]})
     shots["market_watchlist"] = c.get("/api/market/watchlist")
+    c.post(
+        "/api/market/alerts",
+        json={
+            "instrument_id": stock[0],
+            "conditions": [{"left": "price", "op": "<", "right": "prev_low"}],
+        },
+    )
+    conn.execute(
+        "UPDATE price_alert SET alert_id='00000000-0000-0000-0000-000000000001'"
+    )  # a random id would change the fixture on every run
+    shots["market_alerts"] = c.get("/api/market/alerts")
     lake = (
         tmp_path / "lake"
     )  # a one-line list in a temporary lake: the test never reads the real one

@@ -1,5 +1,6 @@
 "use client";
 
+import { HeartButton } from "@/components/market/HeartButton";
 import { IndexStrip } from "@/components/market/IndexStrip";
 import { PriceText, useLiveQuotes } from "@/components/market/LivePrice";
 import { RISE_HEADER, RiseText, useRiseOdds } from "@/components/market/RiseCell";
@@ -22,9 +23,12 @@ type Flow = NseFlows["rows"][number];
 /** A symbol that opens the stock's own page (Data Explorer) when we know its instrument id. */
 const Sym = ({ id, symbol }: { id?: number | null; symbol: string }): ReactNode =>
   id ? (
-    <Link className="font-medium text-brand-dark hover:underline" href={`/data/instruments?id=${id}`}>
-      {symbol}
-    </Link>
+    <span className="inline-flex items-center gap-1">
+      <HeartButton symbol={symbol} id={id} />
+      <Link className="font-medium text-brand-dark hover:underline" href={`/data/instruments?id=${id}`}>
+        {symbol}
+      </Link>
+    </span>
   ) : (
     symbol
   );

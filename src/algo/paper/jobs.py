@@ -19,6 +19,7 @@ from algo.backtest.costs.slippage import SlippageModel
 from algo.data.readiness import holidays
 from algo.paper import manual, orders
 from algo.paper.runner import Outcome, SandboxConfig, run_day
+from algo.portal import price_alerts
 
 BROKER = "zerodha"
 SLIPPAGE_BPS = Decimal(
@@ -87,4 +88,5 @@ def process_orders(conn: psycopg.Connection, now: datetime) -> orders.FillReport
     manual.check(
         conn, now
     )  # after the fills: a buy that just filled starts being watched; a sale is only ever proposed, for the owner to answer
+    price_alerts.check(conn, now)  # the same five-minute tick: an alert only tells, it never orders
     return report

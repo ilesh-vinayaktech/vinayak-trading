@@ -1,4 +1,5 @@
 "use client";
+import { HeartButton } from "@/components/market/HeartButton";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
@@ -29,7 +30,7 @@ function Table({ caption, rows, empty, testId, tone, held }: { caption: string; 
           {rows.length === 0 ? <tr><td colSpan={held ? 4 : 3} className="py-2 text-xs text-ink-soft">{empty}</td></tr> : null}
           {rows.map((r) => (
             <tr key={r.instrument_id} className="border-b border-line last:border-0">
-              <th scope="row" className="whitespace-nowrap py-1.5 pr-2 font-medium"><Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
+              <th scope="row" className="whitespace-nowrap py-1.5 pr-2 font-medium"><HeartButton symbol={r.symbol} id={r.instrument_id} /> <Link href={`/data/instruments?id=${r.instrument_id}`} className="text-brand hover:underline">{r.symbol}</Link></th>
               {held ? <td className="px-2 text-right tabular-nums text-ink-soft">{r.entry_day ?? "–"}</td> : null}
               <td className="px-2 text-right tabular-nums">{r.close !== null ? money(r.close) : "–"}</td>
               <td className={`px-2 text-right tabular-nums ${tone}`}>{rankText(r.rank_pct)}</td>

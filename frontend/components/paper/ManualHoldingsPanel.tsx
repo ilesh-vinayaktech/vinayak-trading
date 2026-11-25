@@ -1,5 +1,6 @@
 "use client";
 
+import { StockLink } from "@/components/paper/StockLink";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
@@ -21,7 +22,7 @@ const byHand = (h: Holding) => {
 };
 
 const columns: Column<Holding>[] = [
-  { key: "symbol", header: "Stock", cell: (h) => (h.instrument_id === null ? <span className="font-medium">{h.symbol}</span> : <Link href={`/data/instruments?id=${h.instrument_id}`} className="font-medium text-brand hover:underline" aria-label={`Open ${h.symbol}`}>{h.symbol}</Link>) },
+  { key: "symbol", header: "Stock", cell: (h) => <StockLink symbol={h.symbol} id={h.instrument_id} /> },
   { key: "hand", header: "Bought by you", className: "text-right", cell: (h) => <span className="tabular-nums">{fmtMoney(h.outside_qty, 0)}</span> },
   { key: "plat", header: "Bought by the platform", className: "text-right", hideBelow: "md", cell: (h) => <span className="tabular-nums text-ink-soft">{fmtMoney(h.platform_qty, 0)}</span> },
   { key: "avg", header: "Average", className: "text-right", hideBelow: "sm", cell: (h) => `₹${fmtMoney(h.average_price)}` },
