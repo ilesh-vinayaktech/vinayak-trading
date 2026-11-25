@@ -250,7 +250,7 @@ def test_every_indicator_is_consistent_with_its_own_description():
     rng = random.Random(7)
     price = 100.0
     close, high, low, vol = [], [], [], []
-    for _ in range(150):
+    for _ in range(600):  # SATS signals start after its warm-up and need a few flips
         price *= 1 + rng.uniform(-0.02, 0.02)
         close.append(round(price, 2))
         high.append(round(price * 1.01, 2))
@@ -272,6 +272,7 @@ def test_every_indicator_is_consistent_with_its_own_description():
         "cci",
         "willr",
         "obv",
+        "sats",
     }
     for name, ind in CATALOG.items():
         assert ind.pane in ("overlay", "pane") and ind.description and ind.label

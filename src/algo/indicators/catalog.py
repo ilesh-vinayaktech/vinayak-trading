@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from algo.indicators import core
+from algo.indicators import sats as sats_mod
 from algo.indicators.core import ONE, ZERO, Series
 
 HUNDRED = Decimal(100)
@@ -280,6 +281,10 @@ def _obv(b: Bars, p: Mapping[str, Decimal]) -> dict[str, Series]:
     return {"value": out}
 
 
+def _sats(b: Bars, p: Mapping[str, Decimal]) -> dict[str, Series]:
+    return sats_mod.sats(b.high, b.low, b.close, _n(p), p["mult"], _n(p, "er"))
+
+
 LENGTH = P("length", "Length", 20, 1, 500)
 
 CATALOG: dict[str, Indicator] = {
@@ -457,6 +462,26 @@ CATALOG: dict[str, Indicator] = {
             (),
             (Output("value", "OBV", "line", "#0f172a"),),
             compute=_obv,
+        ),
+        Indicator(
+            "sats",
+            "Self-Aware Trend System",
+            "Trend",
+            "overlay",
+            "WillyAlgoTrader's adaptive Supertrend. Defaults suit daily bars (21, 2.5, 30); use"
+            " 14, 2, 20 on 15m to 4h and 10, 1.5, 14 up to 5m. No proven edge in our backtest.",
+            (
+                P("length", "ATR length", 21, 1, 200),
+                P("mult", "Band width", "2.5", "0.1", 20, False),
+                P("er", "Efficiency window", 30, 2, 200),
+            ),
+            (
+                Output("up", "Up trend", "line", "#00c853"),
+                Output("down", "Down trend", "line", "#ff5252"),
+                Output("buy", "Buy flip", "dots", "#00695c"),
+                Output("sell", "Sell flip", "dots", "#b71c1c"),
+            ),
+            compute=_sats,
         ),
     )
 }

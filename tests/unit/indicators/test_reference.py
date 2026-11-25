@@ -278,6 +278,11 @@ def test_the_parameter_table_is_pinned():
         "cci": [("length", 20, 1, 300, True)],
         "willr": [("length", 14, 1, 200, True)],
         "obv": [],
+        "sats": [
+            ("length", 21, 1, 200, True),
+            ("mult", "2.5", "0.1", 20, False),
+            ("er", 30, 2, 200, True),
+        ],
     }
     for name, params in want.items():
         got = [(p.key, p.default, p.lo, p.hi, p.integer) for p in CATALOG[name].params]
@@ -297,6 +302,7 @@ def test_the_parameter_table_is_pinned():
         "cci": ("pane", "Momentum"),
         "willr": ("pane", "Momentum"),
         "obv": ("pane", "Volume"),
+        "sats": ("overlay", "Trend"),
     }
     assert [(o.key, o.kind) for o in CATALOG["macd"].outputs] == [
         ("hist", "histogram"),

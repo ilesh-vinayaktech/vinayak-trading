@@ -516,7 +516,7 @@ def test_the_activity_page_names_each_benchmark_and_starts_with_an_empty_paged_l
 def test_the_indicator_catalogue_and_series_endpoints(api):
     c, iid, _ = api
     cat = c.get("/api/indicators").json()["indicators"]
-    assert len(cat) == 14 and cat[0]["name"] == "sma"
+    assert len(cat) == 15 and cat[0]["name"] == "sma"
     r = c.get(
         f"/api/instruments/{iid}/indicators",
         params={"start": "2025-06-01", "end": "2025-06-30", "names": "sma:2,rsi"},
