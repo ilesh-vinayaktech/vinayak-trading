@@ -425,8 +425,14 @@ JOBS: tuple[Job, ...] = (
                 "-c",
                 "set -o pipefail; mkdir -p data/backups && docker exec algo-dev pg_dump -U postgres -Fc algo > data/backups/algo_{today}.part && mv data/backups/algo_{today}.part data/backups/algo_{today}.dump && find data/backups -name 'algo_*.dump' -mtime +${{ALGO_BACKUP_KEEP_DAYS:-14}} -delete",
             ),
+            (
+                "bash",
+                "-c",
+                # off the server (rclone remote, e.g. ovh:bucket/trading; its keys are RCLONE_CONFIG_OVH_* in .env)
+                '[ -z "${{ALGO_BACKUP_REMOTE:-}}" ] || {{ rclone copy data/backups/algo_{today}.dump "$ALGO_BACKUP_REMOTE" && rclone delete --min-age "${{ALGO_BACKUP_REMOTE_KEEP_DAYS:-14}}d" --max-depth 1 --include "algo_*.dump" "$ALGO_BACKUP_REMOTE"; }}',
+            ),
         ),
-        "Nightly database dump, 14 days kept (the lake is mirrored by lake-backup once ALGO_LAKE_BACKUP_DIR is set)",
+        "Nightly database dump, 14 days kept, copied to ALGO_BACKUP_REMOTE when set (the lake is mirrored by lake-backup once ALGO_LAKE_BACKUP_DIR is set)",
     ),
     Job(
         "lake-backup",

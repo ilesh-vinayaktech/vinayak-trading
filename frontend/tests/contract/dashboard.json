@@ -329,7 +329,7 @@
   },
   {
    "calendar": "*-*-* 23:00 Asia/Kolkata",
-   "description": "Nightly database dump, 14 days kept (the lake is mirrored by lake-backup once ALGO_LAKE_BACKUP_DIR is set)",
+   "description": "Nightly database dump, 14 days kept, copied to ALGO_BACKUP_REMOTE when set (the lake is mirrored by lake-backup once ALGO_LAKE_BACKUP_DIR is set)",
    "last_run": null,
    "last_success_at": null,
    "name": "db-backup"

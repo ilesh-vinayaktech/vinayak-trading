@@ -70,6 +70,40 @@ def test_the_nightly_dump_keeps_14_days_unless_the_server_says_fewer():
     assert "-mtime +${ALGO_BACKUP_KEEP_DAYS:-14} -delete" in cmd and "-mtime +14" not in cmd
 
 
+def _upload(tmp_path, env, rclone_exit=0):
+    """Run the db-backup upload step with a stand-in rclone that records how it was called."""
+    import subprocess
+
+    calls = tmp_path / "calls"
+    stub = tmp_path / "rclone"
+    stub.write_text(f'#!/bin/sh\necho "$@" >> {calls}\nexit {rclone_exit}\n')
+    stub.chmod(0o755)
+    job = next(j for j in JOBS if j.name == "db-backup")
+    argv = [a.format(today="2026-11-23", db="x") for a in job.steps[1]]
+    done = subprocess.run(  # noqa: S603
+        argv, env={"PATH": f"{tmp_path}:/usr/bin:/bin", **env}, check=False
+    )
+    return done.returncode, calls.read_text().splitlines() if calls.exists() else []
+
+
+def test_without_a_remote_the_dump_is_not_uploaded(tmp_path):
+    assert _upload(tmp_path, {}) == (0, [])
+
+
+def test_with_a_remote_the_dump_is_uploaded_and_only_old_dumps_there_are_removed(tmp_path):
+    code, calls = _upload(tmp_path, {"ALGO_BACKUP_REMOTE": "ovh:bucket/trading"})
+    assert code == 0
+    assert calls == [
+        "copy data/backups/algo_2026-11-23.dump ovh:bucket/trading",
+        "delete --min-age 14d --max-depth 1 --include algo_*.dump ovh:bucket/trading",
+    ]
+
+
+def test_a_failed_upload_fails_the_job_and_removes_nothing(tmp_path):
+    code, calls = _upload(tmp_path, {"ALGO_BACKUP_REMOTE": "ovh:b/t"}, rclone_exit=1)
+    assert code != 0 and len(calls) == 1
+
+
 def _clock_minutes(calendar):
     import re
 

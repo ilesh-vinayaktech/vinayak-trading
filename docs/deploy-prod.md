@@ -99,10 +99,10 @@ cd ~/Work/trading
 mkdir -p data/secrets && chmod 700 data/secrets
 openssl rand -base64 24 | tr -d '/+=' > data/secrets/pg_password && chmod 600 data/secrets/pg_password
 
-docker volume create algo_pgdata
+sudo mkdir -p /srv/algo                       # run this line as a sudo user: the database lives outside Docker
 docker run -d --name algo-dev --restart unless-stopped \
   -e POSTGRES_PASSWORD="$(cat data/secrets/pg_password)" -e POSTGRES_DB=algo \
-  -v algo_pgdata:/var/lib/postgresql/data \
+  -v /srv/algo/postgres:/var/lib/postgresql/data \
   -p 127.0.0.1:5433:5432 \
   timescale/timescaledb:2.17.2-pg16
 ```

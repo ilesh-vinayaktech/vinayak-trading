@@ -24,7 +24,7 @@ One-off commands without a shell: `ssh hyperhr "sudo -iu algo env XDG_RUNTIME_DI
 | Telegram bot | `algo-bot` | none | registers the webhook `https://trading.vinayaktechnocrats.com/api/telegram/webhook`, sends alerts |
 | Live feed | `algo-feed` (started by `algo-feed.timer` at 08:00 IST) | none | Kite WebSocket to 1-minute bars until 15:35 IST |
 | Scheduled jobs | `algo-job-<name>.timer` -> `algo-job@<name>.service` | none | 41 timers, from `src/algo/jobs/registry.py` |
-| Database | docker container `algo-dev` (TimescaleDB 16) | 127.0.0.1:5433 | volume `algo_pgdata`; password in `data/secrets/pg_password` |
+| Database | docker container `algo-dev` (TimescaleDB 16) | 127.0.0.1:5433 | files in the host folder `/srv/algo/postgres` (they survive removing Docker; moved there 2026-11-27); password in `data/secrets/pg_password` |
 | nginx + TLS | `/etc/nginx/sites-available/trading.vinayaktechnocrats.com` | 80/443 | certbot renews by itself (`certbot renew --dry-run` to test) |
 
 Every morning on a trading day: open the console's **Kite** page and Connect before 08:15 IST. Zerodha's token dies at 06:00 IST and cannot be
@@ -58,7 +58,7 @@ Code travels with `deploy_server.sh`. **Data does not**: the server's database a
 copy a development dump over it (that would replace the server's newer rows). If you ever need to, the procedure is `docs/deploy-prod.md` section 7
 (restore with `timescaledb_pre_restore()` / `post_restore()`); take a server dump first (`uv run python scripts/run_job.py db-backup`).
 
-**Backups and disk.** The server disk is 150 GB and shared with other apps; the database volume is about 25 GB, the lake 12 GB and the swap 8 GB. A
+**Backups and disk.** The server disk is 150 GB and shared with other apps; the database is about 32 GB, the lake 12 GB and the swap 8 GB. A
 dump is about 6 GB, so `.env` on the server sets `ALGO_BACKUP_KEEP_DAYS=1`: the nightly `db-backup` (23:00 IST) keeps only the two newest dumps
 (the job default is 14 days; the variable overrides it). Keep a copy OFF the server by pulling it from the development machine when you want one
 (there is deliberately no timer on the development machine):
@@ -66,6 +66,24 @@ dump is about 6 GB, so `.env` on the server sets `ALGO_BACKUP_KEEP_DAYS=1`: the 
 ```bash
 rsync -a --ignore-existing hyperhr:/home/algo/Work/trading/data/backups/ data/backups-prod/
 ```
+
+**Copy to OVH.** After the dump, `db-backup` copies it with `rclone` to `ALGO_BACKUP_REMOTE` and removes copies there older than
+`ALGO_BACKUP_REMOTE_KEEP_DAYS` days (default 14). Without that variable nothing is uploaded. All of it is in the server's `.env`:
+
+```bash
+ALGO_BACKUP_REMOTE=ovh:<bucket>/trading
+ALGO_BACKUP_REMOTE_KEEP_DAYS=14
+RCLONE_CONFIG_OVH_TYPE=s3
+RCLONE_CONFIG_OVH_PROVIDER=Other
+RCLONE_CONFIG_OVH_ENDPOINT=https://s3.<region>.io.cloud.ovh.net/
+RCLONE_CONFIG_OVH_REGION=<region>
+RCLONE_CONFIG_OVH_ACCESS_KEY_ID=<key>
+RCLONE_CONFIG_OVH_SECRET_ACCESS_KEY=<secret>
+RCLONE_CONFIG_OVH_NO_CHECK_BUCKET=true
+```
+
+Check it: `systemctl --user start algo-job@db-backup` (about 25 minutes), then
+`set -a; . ./.env; set +a; rclone ls "$ALGO_BACKUP_REMOTE"`.
 
 Watch the disk: `ssh hyperhr 'df -h /'` (the `disk-check` job alerts at 90%, and `/health` in Telegram shows it).
 
