@@ -13,6 +13,7 @@ from pathlib import Path
 
 import psycopg
 
+from algo.data.global_markets import us_holiday
 from algo.live.bar_store import read_status
 from algo.live.index_store import TRACKED
 from algo.live.market_calendar import IST, windows_for
@@ -215,19 +216,24 @@ def _overnight_problems(conn: psycopg.Connection, local: datetime) -> list[Probl
     """On a trading day: are the US closes and GIFT Nifty in before the open, and were the morning forecasts (direction, candidate, expected range) made? Each rule waits until the time its job should have run."""
     out: list[Problem] = []
     today, now_t = local.date(), local.time()
-    expected_us = today - timedelta(days=1)
-    while expected_us.weekday() >= 5:
+    last_weekday = today - timedelta(days=1)
+    while last_weekday.weekday() >= 5:
+        last_weekday -= timedelta(days=1)
+    expected_us = last_weekday
+    while expected_us.weekday() >= 5 or us_holiday(expected_us):
         expected_us -= timedelta(days=1)
     if now_t >= US_BY:
         for symbol, name in (("SP500", "S&P 500"), ("VIXUS", "US VIX")):
             row = conn.execute(
                 "SELECT max(day) FROM global_daily WHERE symbol=%s AND day < %s", (symbol, today)
             ).fetchone()
-            if row is None or row[0] != expected_us:
+            if (
+                row is None or row[0] is None or row[0] < expected_us
+            ):  # newer is fine: Yahoo can give a VIX row on a US holiday
                 out.append(
                     Problem(
                         "attention",
-                        f"The {name} close for the US session of {expected_us} is not in (newest {row[0] if row else 'none'}): the morning forecasts cannot use it (ingest_global.py yahoo; a US holiday also shows here).",
+                        f"The {name} close for the US session of {expected_us} is not in (newest {row[0] if row else 'none'}): the morning forecasts cannot use it (ingest_global.py yahoo).",
                     )
                 )
         if (
@@ -256,7 +262,10 @@ def _overnight_problems(conn: psycopg.Connection, local: datetime) -> list[Probl
                     )
                 )
         if (
-            conn.execute(
+            not us_holiday(
+                last_weekday
+            )  # range-ridge-v1 makes none after a US holiday, by its spec
+            and conn.execute(
                 "SELECT 1 FROM range_forecast_log WHERE model_version=%s AND (made_at AT TIME ZONE 'Asia/Kolkata')::date=%s LIMIT 1",
                 (range_forecast.VERSION, today),
             ).fetchone()

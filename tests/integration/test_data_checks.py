@@ -225,6 +225,23 @@ def test_nothing_is_reported_on_a_day_the_market_is_closed(db):
     assert said(db, saturday) == []
 
 
+def test_a_us_holiday_is_not_reported_as_a_missing_close_or_range_forecast(db):
+    # 2026-11-26 is US Thanksgiving; on 27 Nov the S&P stops at the 25th while Yahoo still gave a VIX row
+    friday = datetime(2026, 11, 27, 6, 0, tzinfo=UTC)  # 11:30 IST
+    overnight(db, us_day=date(2026, 11, 25), vix_day=date(2026, 11, 26), gift=False)
+    got = said(db, friday)
+    assert not any("US session" in t or "expected-range" in t for t in got)
+    assert any("morning direction forecast" in t for t in got)  # the other rules still apply
+
+
+def test_a_close_older_than_the_session_before_a_us_holiday_is_still_reported(db):
+    friday = datetime(2026, 11, 27, 6, 0, tzinfo=UTC)
+    overnight(db, us_day=date(2026, 11, 24), vix_day=date(2026, 11, 25), gift=False)
+    got = said(db, friday)
+    assert any("S&P 500 close for the US session of 2026-11-25" in t for t in got)
+    assert not any("US VIX close" in t for t in got)
+
+
 def test_fii_open_interest_a_day_behind_is_reported_only_after_the_evening_poll_window(db):
     overnight(db)
     forecasts(db)

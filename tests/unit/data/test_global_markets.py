@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from algo.data import global_markets as g
 from algo.data.global_markets import (
     GIFT_AT,
     gift_reading,
@@ -67,3 +68,22 @@ def test_the_overnight_return_is_the_last_session_before_the_day_against_the_one
         round(last_session_return(rows, date(2026, 11, 16)), 4) == 1.0
     )  # Monday morning: Friday's session, Monday's own is later
     assert last_session_return(rows[:1], date(2026, 11, 17)) is None
+
+
+@pytest.mark.parametrize(
+    "day",
+    # NYSE's published full-day closures for 2026, plus the observed-day shifts of 2027
+    "2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07"
+    " 2026-11-26 2026-12-25 2027-01-01 2027-03-26 2027-06-18 2027-07-05 2027-12-24".split(),
+)
+def test_us_market_holidays(day):
+    assert g.us_holiday(date.fromisoformat(day))
+
+
+@pytest.mark.parametrize(
+    "day",
+    # half day, bond-only holidays, and a Saturday New Year that NYSE does not move to Friday
+    "2026-11-27 2026-10-12 2026-11-11 2026-07-02 2027-12-31 2021-06-18".split(),
+)
+def test_ordinary_us_sessions_are_not_holidays(day):
+    assert not g.us_holiday(date.fromisoformat(day))

@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -18,6 +18,42 @@ GIFT = "GIFT0845"
 GIFT_AT = time(
     8, 45
 )  # the morning reading: GIFT Nifty trades long before the Indian open, this is what a trader sees at breakfast
+
+
+def _easter(year: int) -> date:
+    """Easter Sunday (the anonymous Gregorian algorithm)."""
+    a, (b, c) = year % 19, divmod(year, 100)
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    wd = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    month, day = divmod(h + wd - 7 * ((a + 11 * h + 22 * wd) // 451) + 114, 31)
+    return date(year, month, day + 1)
+
+
+def us_holiday(d: date) -> bool:
+    """A regular NYSE full-day closure on a weekday. One-off closures (national mourning, storms) are not known here."""
+    y = d.year
+
+    def nth(month: int, weekday: int, n: int) -> date:
+        first = date(y, month, 1)
+        return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+
+    def observed(month: int, day: int) -> date:  # Saturday -> Friday, Sunday -> Monday
+        x = date(y, month, day)
+        return x + timedelta(days={5: -1, 6: 1}.get(x.weekday(), 0))
+
+    new_year = date(y, 1, 1)  # on a Saturday it is not moved to the Friday
+    return d in {
+        new_year + timedelta(days=new_year.weekday() == 6),
+        nth(1, 0, 3),  # Martin Luther King Day
+        nth(2, 0, 3),  # Washington's Birthday
+        _easter(y) - timedelta(days=2),  # Good Friday
+        nth(6, 0, 1) - timedelta(days=7),  # Memorial Day: last Monday of May
+        observed(6, 19),  # Juneteenth (NYSE since 2022)
+        observed(7, 4),
+        nth(9, 0, 1),  # Labor Day
+        nth(11, 3, 4),  # Thanksgiving
+        observed(12, 25),
+    } and (y >= 2022 or d != observed(6, 19))
 
 
 def yahoo_url(symbol: str, start: date, end: date) -> str:
@@ -34,8 +70,6 @@ def parse_yahoo(raw: bytes) -> list[tuple[date, float]]:
         offset = int(result["meta"].get("gmtoffset", 0))
     except (KeyError, IndexError, TypeError, json.JSONDecodeError) as e:
         raise ValueError(f"yahoo chart payload not understood: {e!r}") from e
-    from datetime import timedelta
-
     return [
         (
             datetime.fromtimestamp(t, UTC).date()
