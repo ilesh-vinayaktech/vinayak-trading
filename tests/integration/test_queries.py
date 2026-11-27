@@ -314,7 +314,7 @@ def test_known_holidays_are_the_days_with_no_published_file(conn):
 def test_indicator_catalogue_describes_every_indicator():
     cat = queries.indicator_catalog()
     names = [i["name"] for i in cat]
-    assert names[:3] == ["sma", "ema", "wma"] and len(names) == 14
+    assert names[:3] == ["sma", "ema", "wma"] and len(names) == 15
     rsi = next(i for i in cat if i["name"] == "rsi")
     assert rsi["pane"] == "pane" and rsi["levels"] == ["30", "70"]
     assert rsi["params"] == [
