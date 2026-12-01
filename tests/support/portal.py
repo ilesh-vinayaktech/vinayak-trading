@@ -37,7 +37,11 @@ def settings(clock: Any = None, **kw: Any) -> PortalSettings:
 
 
 def make_app(dsn: str, docs: Path, *, portal: PortalSettings | None = None, **kw: Any) -> FastAPI:
-    return create_app(dsn, docs, portal=portal or settings(), **kw)
+    app = create_app(dsn, docs, portal=portal or settings(), **kw)
+    app.state.lake = (
+        docs / "lake"
+    )  # never the machine's real data/lake: its age would change what a test sees
+    return app
 
 
 def open_app(dsn: str, docs: Path, **kw: Any) -> FastAPI:

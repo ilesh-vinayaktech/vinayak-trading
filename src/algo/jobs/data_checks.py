@@ -95,7 +95,17 @@ def problems(
                 )
             )
         bar = conn.execute("SELECT max(ts) FROM index_bar_1m").fetchone()
-        if bar and bar[0] is not None and now - bar[0] > INDEX_BAR_MAX_AGE and quoted > 0:
+        trading = any(  # the feed also ticks in the pre-open and for a few minutes after the close, when no bar is due
+            start + INDEX_BAR_MAX_AGE <= now < end
+            for start, end in windows_for(conn, now.astimezone(IST).date())
+        )
+        if (
+            trading
+            and bar
+            and bar[0] is not None
+            and now - bar[0] > INDEX_BAR_MAX_AGE
+            and quoted > 0
+        ):
             out.append(
                 Problem(
                     "attention",

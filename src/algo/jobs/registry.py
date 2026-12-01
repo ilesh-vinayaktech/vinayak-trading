@@ -423,7 +423,7 @@ JOBS: tuple[Job, ...] = (
             (
                 "bash",
                 "-c",
-                "set -o pipefail; mkdir -p data/backups && docker exec algo-dev pg_dump -U postgres -Fc algo > data/backups/algo_{today}.part && mv data/backups/algo_{today}.part data/backups/algo_{today}.dump && find data/backups -name 'algo_*.dump' -mtime +${{ALGO_BACKUP_KEEP_DAYS:-14}} -delete",
+                "set -o pipefail; mkdir -p data/backups && ${{ALGO_PG_DUMP:-docker exec algo-dev pg_dump -U postgres -Fc algo}} > data/backups/algo_{today}.part && mv data/backups/algo_{today}.part data/backups/algo_{today}.dump && find data/backups -name 'algo_*.dump' -mtime +${{ALGO_BACKUP_KEEP_DAYS:-14}} -delete",
             ),
             (
                 "bash",
@@ -469,6 +469,7 @@ Type=oneshot
 Environment=PATH={uvdir}:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory={app}
 TimeoutStartSec=infinity
+SuccessExitStatus=75
 ExecStart=/bin/bash -c 'set -a; . ./.env; set +a; exec {uv} run python scripts/run_job.py %i'
 """
 

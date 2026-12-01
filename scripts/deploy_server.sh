@@ -59,7 +59,7 @@ if [ "$WEB" = 1 ]; then
   systemctl --user restart algo-web
 fi
 systemctl --user restart algo-api algo-bot
-RUNNING=$(docker exec algo-dev psql -U postgres -d algo -Atc "select count(*) from study_run where status='RUNNING'")
+RUNNING=$(uv run python -c "import os,psycopg; print(psycopg.connect(os.environ['ALGO_DB_URL']).execute(\"select count(*) from study_run where status='RUNNING'\").fetchone()[0])")
 if [ "$RUNNING" = 0 ]; then systemctl --user restart algo-worker; else echo "worker NOT restarted: $RUNNING study running (restart it later: systemctl --user restart algo-worker)"; fi
 sleep 8
 systemctl --user is-active algo-api algo-web algo-worker algo-bot algo-feed.timer

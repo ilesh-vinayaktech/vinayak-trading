@@ -81,3 +81,8 @@ def test_running_it_anywhere_but_the_project_root_is_refused_before_anything_is_
     )
     assert out.returncode == 1 and "refusing to send" in out.stdout
     assert "rsync" not in out.stderr and "ssh" not in out.stderr  # it never got as far as trying
+
+
+def test_the_deploy_needs_no_docker_access_for_the_app_user():
+    """The app user on the server is not in the docker group (that group is root), so nothing the deploy runs as that user may call docker."""
+    assert "docker" not in SCRIPT.read_text()

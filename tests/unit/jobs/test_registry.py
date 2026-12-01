@@ -104,6 +104,31 @@ def test_a_failed_upload_fails_the_job_and_removes_nothing(tmp_path):
     assert code != 0 and len(calls) == 1
 
 
+def _dump(tmp_path, env):
+    """Run the db-backup dump step with stand-ins for docker and the server's wrapper that say which of them ran."""
+    import subprocess
+
+    for name in ("docker", "server-dump"):
+        stub = tmp_path / name
+        stub.write_text(f'#!/bin/sh\necho "{name} $*"\n')
+        stub.chmod(0o755)
+    job = next(j for j in JOBS if j.name == "db-backup")
+    argv = [a.format(today="2026-11-23", db="x") for a in job.steps[0]]
+    subprocess.run(  # noqa: S603
+        argv, cwd=tmp_path, env={"PATH": f"{tmp_path}:/usr/bin:/bin", **env}, check=True
+    )
+    return (tmp_path / "data/backups/algo_2026-11-23.dump").read_text().strip()
+
+
+def test_a_development_machine_dumps_through_docker(tmp_path):
+    assert _dump(tmp_path, {}) == "docker exec algo-dev pg_dump -U postgres -Fc algo"
+
+
+def test_the_server_dumps_through_its_own_command_so_the_app_needs_no_docker_access(tmp_path):
+    # the docker group is root: on the server the app user may run one fixed root command instead (2026-11-27)
+    assert _dump(tmp_path, {"ALGO_PG_DUMP": "server-dump --fixed"}) == "server-dump --fixed"
+
+
 def _clock_minutes(calendar):
     import re
 
@@ -129,3 +154,8 @@ def test_the_minute_bars_are_checked_and_repaired_every_evening():
     (step,) = job.steps
     assert "scripts/kite_load_minutes.py" in step and "--repair-days" in step and "--all" in step
     assert job.needs_kite and job.timeout_s >= 2 * 3600
+
+
+def test_a_skipped_job_is_not_a_failed_unit():
+    # exit 75 is "skipped, alerted" (no Kite login yet): systemd must not list it as failed
+    assert "SuccessExitStatus=75" in render_units("/app", "/uv")["algo-job@.service"]

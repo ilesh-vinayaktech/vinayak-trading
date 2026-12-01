@@ -24,7 +24,7 @@ One-off commands without a shell: `ssh hyperhr "sudo -iu algo env XDG_RUNTIME_DI
 | Telegram bot | `algo-bot` | none | registers the webhook `https://trading.vinayaktechnocrats.com/api/telegram/webhook`, sends alerts |
 | Live feed | `algo-feed` (started by `algo-feed.timer` at 08:00 IST) | none | Kite WebSocket to 1-minute bars until 15:35 IST |
 | Scheduled jobs | `algo-job-<name>.timer` -> `algo-job@<name>.service` | none | 41 timers, from `src/algo/jobs/registry.py` |
-| Database | docker container `algo-dev` (TimescaleDB 16) | 127.0.0.1:5433 | files in the host folder `/srv/algo/postgres` (they survive removing Docker; moved there 2026-11-27); password in `data/secrets/pg_password` |
+| Database | docker container `algo-dev` (TimescaleDB 16; `algo` is not in the `docker` group, so run `docker` as `root`) | 127.0.0.1:5433 | files in the host folder `/srv/algo/postgres` (they survive removing Docker; moved there 2026-11-27); password in `data/secrets/pg_password` |
 | nginx + TLS | `/etc/nginx/sites-available/trading.vinayaktechnocrats.com` | 80/443 | certbot renews by itself (`certbot renew --dry-run` to test) |
 
 Every morning on a trading day: open the console's **Kite** page and Connect before 08:15 IST. Zerodha's token dies at 06:00 IST and cannot be

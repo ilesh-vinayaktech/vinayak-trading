@@ -40,7 +40,7 @@ As a sudo user on the server:
 
 ```bash
 sudo apt update && sudo apt -y upgrade
-sudo apt -y install git curl ca-certificates ufw docker.io postgresql-client rsync
+sudo apt -y install git curl ca-certificates ufw docker.io postgresql-client rsync libgomp1
 sudo systemctl enable --now docker
 
 # Node 22 LTS (the console uses Next 15, which needs Node 18.18 or newer)

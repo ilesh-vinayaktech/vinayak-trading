@@ -85,6 +85,40 @@ def test_index_minute_bars_must_keep_coming_while_the_feed_is_live(db):
     assert any("newest index minute bar is 20 min old" in t for t in texts(db))
 
 
+@pytest.mark.parametrize(
+    ("now", "last_bar", "reported"),
+    [
+        # the feed ticks in the pre-open from 09:00 IST but the first minute bar only exists after 09:15
+        (
+            datetime(2026, 11, 18, 3, 38, tzinfo=UTC),
+            datetime(2026, 11, 17, 9, 59, tzinfo=UTC),
+            False,
+        ),
+        (
+            datetime(2026, 11, 18, 3, 55, tzinfo=UTC),
+            datetime(2026, 11, 17, 9, 59, tzinfo=UTC),
+            True,
+        ),
+        # 15:33 IST: the feed still runs, the market closed at 15:30
+        (
+            datetime(2026, 11, 18, 10, 3, tzinfo=UTC),
+            datetime(2026, 11, 18, 9, 59, tzinfo=UTC),
+            False,
+        ),
+    ],
+)
+def test_index_minute_bars_are_only_expected_while_the_market_is_trading(
+    db, now, last_bar, reported
+):
+    feed(db, ticked=now)
+    quote_all(db, when=now)
+    db.execute(
+        "INSERT INTO index_bar_1m (token, exchange, symbol, ts, open, high, low, close, source, built_at) VALUES (1,'NSE','NIFTY 50',%s,1,1,1,1,'live',%s)",
+        (last_bar, now),
+    )
+    assert any("newest index minute bar" in t for t in texts(db, now)) is reported
+
+
 def put_news(conn, item_id, published, first_seen, laya=None):
     conn.execute(
         "INSERT INTO news_item (item_id, source, title, summary, url, published_at, first_seen_at, hits, symbols, laya_sentiment) VALUES (%s,'feed','t','',%s,%s,%s,0,'{}',%s)",
