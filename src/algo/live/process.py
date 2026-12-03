@@ -53,7 +53,7 @@ class LiveProcess:
         self.host, self.pid, self.cost = host, pid, cost
         self._last: datetime | None = None
         self._final_done: date | None = None
-        self._saved = 0  # switch events already in the database
+        self._saved = len(oms.risk.switch.events)  # loaded from the database: already there
         self._cancel_asked: set[str] = set()  # orders the broker was already asked to cancel
 
     def _beat(self, state: str, detail: str) -> None:

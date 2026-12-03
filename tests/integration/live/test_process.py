@@ -150,3 +150,13 @@ def test_stop_writes_a_stopped_beat(db):
     proc.start()
     proc.stop()
     assert beat_of(db).state == "STOPPED"
+
+
+def test_starting_never_writes_the_kill_switch_history_again(db):
+    risk_store.change(db, "pause", None, by="o", reason="drill", now=OPEN)
+    risk_store.change(db, "resume", None, by="o", reason="done", now=OPEN)
+    for _ in range(2):  # two mornings
+        proc, _, _ = build(db, FakeBroker(), Reader())
+        proc.start()
+        proc.tick()
+    assert db.execute("SELECT count(*) FROM kill_switch_event").fetchone()[0] == 2
