@@ -78,6 +78,13 @@ describe("AlertsPanel", () => {
     expect(await screen.findByText("TANLA: breakdown")).toBeInTheDocument();
     expect(await screen.findByText("Market trend changed to SIDEWAYS")).toBeInTheDocument();
   });
+  it("drops a fired price alert a day after it fired", async () => {
+    const fired = (symbol: string, hoursAgo: number) => ({ alert_id: symbol, instrument_id: 7, symbol, conditions: [], status: "TRIGGERED", trigger_detail: "hit", created_at: "x", triggered_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString() });
+    routes({ "/api/market/alerts": { alerts: [fired("NEW", 1), fired("OLD", 25)] } });
+    mount(<AlertsPanel />);
+    expect(await screen.findByText("NEW: price alert")).toBeInTheDocument();
+    expect(screen.queryByText("OLD: price alert")).toBeNull();
+  });
   it("shows nothing when nothing changed", async () => {
     routes({ "/api/paper/summary": SUMMARY, "/api/market/levels": LEVELS, "/api/market/zone": ZONE("BULL", "BULL") });
     const { container } = mount(<AlertsPanel />);

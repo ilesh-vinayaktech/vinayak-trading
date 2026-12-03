@@ -5,6 +5,9 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
 import { ApiError, api } from "@/lib/api/client";
 
+/** How long a fired price alert stays here; it remains on the stock's page until re-armed or deleted. */
+const SHOW_FIRED_MS = 24 * 60 * 60 * 1000;
+
 /** What needs a look today, worked out from data the page already loads: a holding or watched stock that broke a level (confirmed or not) and a change of the market trend since the last reading. Shows nothing when there is nothing. */
 export function AlertsPanel() {
   const summary = useQuery({ queryKey: ["paper", "summary", "paper"], queryFn: () => api.paperSummary("paper"), retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 1 });
@@ -15,7 +18,7 @@ export function AlertsPanel() {
   const positions = [...held, ...(watch.data?.items ?? []).filter((w) => !held.some((h) => h.symbol === w.symbol)).map((w) => ({ symbol: w.symbol, instrument_id: w.instrument_id }))];
   const lv = useQueries({ queries: positions.map((p) => ({ queryKey: ["market", "levels", p.symbol], queryFn: () => api.marketLevels(p.symbol), retry: false, staleTime: 10 * 60_000 })) });
   const items: { key: string; id?: number; tone: "warn" | "error" | "info"; title: string; text: string }[] = [];
-  for (const a of mine.data?.alerts ?? []) if (a.status === "TRIGGERED") items.push({ key: a.alert_id, id: a.instrument_id, tone: "warn", title: `${a.symbol}: price alert`, text: `${a.trigger_detail ?? ""}.` });
+  for (const a of mine.data?.alerts ?? []) if (a.status === "TRIGGERED" && mine.dataUpdatedAt - Date.parse(a.triggered_at ?? "") < SHOW_FIRED_MS) items.push({ key: a.alert_id, id: a.instrument_id, tone: "warn", title: `${a.symbol}: price alert`, text: `${a.trigger_detail ?? ""}.` });
   positions.forEach((p, i) => {
     const st = lv[i]?.data?.status?.state;
     if (st?.startsWith("Breakdown")) items.push({ key: p.symbol, id: p.instrument_id, tone: "error", title: `${p.symbol}: ${st.toLowerCase()}`, text: "Closed below support." });
