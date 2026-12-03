@@ -68,7 +68,7 @@ def process(conn, clock, broker, limits=None):
         broker,
         RiskEngine(limits or Limits(), risk_store.load(conn)),
         clock,
-        store=DbStore(conn),
+        store=DbStore(conn, "LIVE"),
         own_positions_only=True,
     )
     return LiveProcess(oms, Reader(), {}, clock, conn, host="h", pid=1), oms
@@ -152,3 +152,22 @@ def test_the_risk_inputs_do_not_count_the_order_being_sent(env):
     orders.approve(conn, oid, user_id=user, now=OPEN)
     _, _, state, day = paper_risk.inputs(conn, user, oid, OPEN)
     assert state.open_orders == 0 and day.orders == 0
+
+
+def test_a_strategy_change_never_resends_an_order_already_at_the_broker(env):
+    conn, user, iid, clock = env
+    broker = FakeBroker()
+    oid = proposal(conn, user, iid)
+    orders.approve(conn, oid, user_id=user, now=OPEN)
+    proc, _ = process(conn, clock, broker)
+    proc.start()
+    proc.tick()
+    conn.execute("UPDATE paper_account SET strategy_id='trend_ride' WHERE user_id=%s", (user,))
+    proc, oms = process(conn, clock, broker)  # restarted after the change
+    proc.start()
+    proc.tick()
+    assert broker.place_calls == 1
+    (sent,) = oms.orders.values()
+    oms.on_update(broker.move(sent.order_id, "COMPLETE", filled_qty=10, avg_price=D(200)))
+    proc.tick()
+    assert row(conn, oid)[0] == "FILLED"

@@ -52,7 +52,7 @@ def build(db, broker, reader, now=OPEN):
         broker,
         RiskEngine(Limits(), risk_store.load(db)),
         clock,
-        store=DbStore(db),
+        store=DbStore(db, "LIVE"),
         own_positions_only=True,
     )
     return LiveProcess(oms, reader, SYMBOLS, clock, db, host="h", pid=1), clock, oms

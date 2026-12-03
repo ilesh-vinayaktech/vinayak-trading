@@ -14,6 +14,9 @@ from algo.execution.orders import State, client_order_id, replay
 from algo.paper import book, orders
 from algo.paper import oms as paper_oms
 from algo.risk import store as kill_switch
+from tests.integration.live.test_process import Reader, buy
+from tests.integration.live.test_process import build as live_process
+from tests.support.fake_broker import FakeBroker
 from tests.support.portal import add_user
 
 pytestmark = pytest.mark.integration
@@ -325,3 +328,35 @@ def test_a_fill_that_the_book_never_recorded_is_a_position_mismatch_and_pauses_t
         f"account {jane}: instrument {iid}: we hold 11, the broker 10" in m.detail for m in found
     )
     assert kill_switch.load(conn).mode("trend_pullback").value == "PAUSE"
+
+
+def test_the_live_and_the_paper_oms_never_see_each_others_orders(env):
+    """2026-11-25: the live process found a paper order missing at Kite and paused all trading."""
+    conn, jane, iid = env
+    oid = propose(conn, jane, iid)
+    orders.approve(conn, oid, user_id=jane, now=EVENING)
+    live_bar(conn, iid, 0, 200)
+    fill(conn)
+    proc, _, live = live_process(conn, FakeBroker(), Reader(), now=OPEN)
+    proc.start()
+    assert proc.tick() == []
+    assert live.orders == {}
+    sent = buy(live)
+    assert list(paper_oms.build(conn, LATER).orders) == [cid(oid)]
+    assert paper_oms.reconcile(conn, LATER) == []
+    assert list(live_process(conn, FakeBroker(), Reader(), now=OPEN)[2].orders) == [sent.order_id]
+
+
+def switch_strategy(conn, user):
+    conn.execute("UPDATE paper_account SET strategy_id='trend_ride' WHERE user_id=%s", (user,))
+
+
+def test_an_account_that_changes_strategy_keeps_its_earlier_orders(env):
+    conn, jane, iid = env
+    oid = propose(conn, jane, iid)
+    orders.approve(conn, oid, user_id=jane, now=EVENING)
+    live_bar(conn, iid, 0, 200)
+    fill(conn)
+    switch_strategy(conn, jane)
+    assert list(paper_oms.sync(conn, LATER).orders) == [cid(oid)]  # no second copy adopted
+    assert paper_oms.reconcile(conn, LATER) == []

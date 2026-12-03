@@ -8,7 +8,8 @@ a cache is due before it grows."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -68,15 +69,29 @@ class _Row:
         return BrokerOrder(str(self.order_id), self.client_order_id, "REJECTED", reason=why)
 
 
+def sent_under(logged: Mapping[str, str], order_id: str, current: str) -> str:
+    """The strategy an order was sent under. Its tag is made from that strategy, and the account may follow another one since:
+    `logged` is tag -> strategy from the order log; an order not in it will be sent under `current`."""
+    return next(
+        (s for s in set(logged.values()) if client_order_id(s, order_id) in logged), current
+    )
+
+
 def _rows(conn: psycopg.Connection) -> list[_Row]:
     """Every order that was sent: answered by its owner with an approval (a rejected or unanswered order never reached the broker)."""
-    return [
+    rows = [
         _Row(*r)
         for r in conn.execute(
             "SELECT o.order_id, o.user_id, a.strategy_id, o.instrument_id, o.side, o.qty, o.status, o.fill_price, o.failure, o.limit_price"
             " FROM paper_order o JOIN paper_account a USING (user_id)"
             " WHERE o.decided_at IS NOT NULL AND o.status <> 'REJECTED' AND a.mode='PAPER' ORDER BY o.created_at, o.order_id"
         )
+    ]
+    logged: dict[str, str] = dict(
+        conn.execute("SELECT order_id, data->>'strategy_id' FROM oms_event WHERE seq=0").fetchall()
+    )
+    return [
+        replace(r, strategy_id=sent_under(logged, str(r.order_id), r.strategy_id)) for r in rows
     ]
 
 
@@ -120,7 +135,7 @@ def build(conn: psycopg.Connection, now: datetime, *, limits: Limits | None = No
         broker,
         RiskEngine(limits or Limits(), kill_switch.load(conn)),
         SimClock(now),
-        store=DbStore(conn),
+        store=DbStore(conn, "PAPER"),
     )
     return oms
 

@@ -49,10 +49,10 @@ def test_the_memory_store_keeps_nothing_between_runs():
 
 
 def test_events_come_back_from_the_database_exactly_and_replay_to_the_same_order(db):
-    s = DbStore(db)
+    s = DbStore(db, "LIVE")
     for e in history("o1") + history("o2")[:2]:
         s.append(e)
-    loaded = DbStore(db).load()  # a fresh object, as after a restart
+    loaded = DbStore(db, "LIVE").load()  # a fresh object, as after a restart
     assert sorted(loaded) == ["o1", "o2"]
     assert loaded["o1"] == history("o1")  # Decimals, times and ints are exactly as written
     assert (
@@ -62,10 +62,20 @@ def test_events_come_back_from_the_database_exactly_and_replay_to_the_same_order
 
 
 def test_an_event_cannot_be_written_twice_edited_or_deleted(db):
-    s = DbStore(db)
+    s = DbStore(db, "LIVE")
     s.append(history("o1")[0])
     with pytest.raises(psycopg.errors.UniqueViolation):
         s.append(history("o1")[0])  # the same (order, sequence) again
     for sql in ("UPDATE oms_event SET kind='X'", "DELETE FROM oms_event"):
         with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
             db.execute(sql)
+
+
+def test_a_store_loads_only_its_own_venue_and_an_unlabelled_order_is_paper(db):
+    DbStore(db, "LIVE").append(history("live")[0])
+    DbStore(db, "PAPER").append(history("paper")[0])
+    db.execute(  # logged before the venue was written
+        "INSERT INTO oms_event (order_id, seq, ts, state, kind, data) SELECT 'old', seq, ts, state, kind, data - 'venue' FROM oms_event WHERE order_id='paper'"
+    )
+    assert sorted(DbStore(db, "LIVE").load()) == ["live"]
+    assert sorted(DbStore(db, "PAPER").load()) == ["old", "paper"]

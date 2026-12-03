@@ -45,7 +45,7 @@ def oms_on(connection, broker, switch=None, clock=None, limits=None):
         broker,
         RiskEngine(limits or Limits(), switch or KillSwitch()),
         clock or SimClock(NOW),
-        store=DbStore(connection),
+        store=DbStore(connection, "LIVE"),
     )
 
 

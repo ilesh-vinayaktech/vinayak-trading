@@ -4,11 +4,13 @@ Cost-schedule rates must cite one of these (url + sha256 + quote); nothing is ha
 usage: capture_cost_sources.py --lake data/lake"""
 
 import argparse
+import sys
 import time
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
+from algo.data.fee_capture import capture
 from algo.data.lake import LocalLake
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
@@ -44,6 +46,7 @@ SOURCES = {
     # zerodha_charges_wayback_2020_09_29: the Internet Archive copy of zerodha.com/charges of 2020-09-29 (web.archive.org/web/20200929233945id_/https://zerodha.com/charges), stored from a download
     "cdsl_dp_tariff_2024_10": "https://www.cdslindia.com/eservices/Downloads/CDSL-DP-Tariff-structure_Oct-2024.pdf",
 }
+BY_HAND = frozenset({"cdsl_dp_tariff_2024_10"})  # answers 403 to the production server
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--lake", required=True, type=Path)
@@ -54,12 +57,19 @@ ap.add_argument(
 )
 a = ap.parse_args()
 lake, now = LocalLake(a.lake), datetime.now(UTC)
-for name, url in SOURCES.items():
-    if a.only and name not in a.only:
-        continue
+
+
+def fetch(url: str) -> bytes:
+    time.sleep(2)  # polite spacing between requests
     req = urllib.request.Request(url, headers={"User-Agent": UA})  # noqa: S310
     with urllib.request.urlopen(req, timeout=40) as r:  # noqa: S310
-        data = bytes(r.read())
+        return bytes(r.read())
+
+
+def store(name: str, url: str, data: bytes) -> None:
     m = lake.put("costs", name, now.date(), data, url=url, fetched_at=now)
     print(f"{name:22} v{m.version} {m.size:>8} bytes sha256={m.checksum}")
-    time.sleep(2)
+
+
+wanted = {n: u for n, u in SOURCES.items() if not a.only or n in a.only}
+sys.exit(0 if capture(wanted, fetch, store, print, by_hand=BY_HAND) else 1)

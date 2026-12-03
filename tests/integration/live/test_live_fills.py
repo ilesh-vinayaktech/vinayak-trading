@@ -60,7 +60,7 @@ def env(conn):
         broker,
         RiskEngine(Limits(), risk_store.load(conn)),
         clock,
-        store=DbStore(conn),
+        store=DbStore(conn, "LIVE"),
         own_positions_only=True,
     )
     proc = LiveProcess(oms, Reader(), {}, clock, conn, host="h", pid=1, cost=COST)

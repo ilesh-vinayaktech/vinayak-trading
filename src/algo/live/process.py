@@ -23,7 +23,7 @@ from algo.live import heartbeat, market_calendar
 from algo.paper import book as paper_book
 from algo.paper import orders as paper_orders
 from algo.paper import risk as paper_risk
-from algo.paper.oms import FLATTEN_REASON
+from algo.paper.oms import FLATTEN_REASON, sent_under
 from algo.risk import store as risk_store
 
 PROCESS = "live"
@@ -73,21 +73,25 @@ class LiveProcess:
         self.oms.risk.switch = risk_store.load(self.conn)
         self._saved = len(self.oms.risk.switch.events)
 
-    def _closing_orders(self, strategy: str) -> set[str]:
+    def _strategy(self, order_id: UUID, current: str) -> str:
+        logged = {tag: o.strategy_id for tag, o in self.oms.orders.items()}
+        return sent_under(logged, str(order_id), current)
+
+    def _closing_orders(self) -> set[str]:
         """The FLATTEN's own closing orders: what the switch asked for, so cancelling the strategy's open orders must leave them alone."""
         rows = self.conn.execute(
-            "SELECT o.order_id FROM paper_order o JOIN paper_account a USING (user_id)"
-            " WHERE a.mode='LIVE' AND a.strategy_id=%s AND o.status='APPROVED' AND o.reason LIKE %s",
-            (strategy, f"{FLATTEN_REASON}%"),
+            "SELECT o.order_id, a.strategy_id FROM paper_order o JOIN paper_account a USING (user_id)"
+            " WHERE a.mode='LIVE' AND o.status='APPROVED' AND o.reason LIKE %s",
+            (f"{FLATTEN_REASON}%",),
         ).fetchall()
-        return {client_order_id(strategy, str(oid)) for (oid,) in rows}
+        return {client_order_id(self._strategy(oid, s), str(oid)) for oid, s in rows}
 
     def _cancel_open(self) -> None:
         """CANCEL and FLATTEN mean the open orders come off the broker, once each (a failed cancel is asked again next tick)."""
         sw = self.oms.risk.switch
         for strategy in {o.strategy_id for o in self.oms.orders.values() if o.is_open}:
             if sw.mode(strategy).cancels_open:
-                keep = self._cancel_asked | self._closing_orders(strategy)
+                keep = self._cancel_asked | self._closing_orders()
                 self._cancel_asked.update(self.oms.cancel_open(strategy, keep=keep))
 
     def _fail(self, order_id: UUID, why: str) -> None:
@@ -104,7 +108,8 @@ class LiveProcess:
             "SELECT o.order_id, o.user_id, o.expires_at, a.strategy_id FROM paper_order o JOIN paper_account a USING (user_id)"
             " WHERE a.mode='LIVE' AND o.status='APPROVED' ORDER BY o.decided_at, o.order_id"
         ).fetchall()
-        for oid, uid, expires, strategy in rows:
+        for oid, uid, expires, current in rows:
+            strategy = self._strategy(oid, current)
             if client_order_id(strategy, str(oid)) in self.oms.orders:
                 continue  # already sent: the broker's updates take it from here
             if now >= expires:
@@ -187,7 +192,8 @@ class LiveProcess:
         rows = self.conn.execute(
             "SELECT o.order_id, o.user_id, a.strategy_id FROM paper_order o JOIN paper_account a USING (user_id) WHERE a.mode='LIVE' AND o.status='APPROVED'"
         ).fetchall()
-        for oid, uid, strategy in rows:
+        for oid, uid, current in rows:
+            strategy = self._strategy(oid, current)
             if client_order_id(strategy, str(oid)) in self.oms.orders:
                 self._book(uid, oid, strategy)
 

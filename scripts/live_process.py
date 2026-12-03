@@ -82,7 +82,7 @@ with psycopg.connect(a.db, autocommit=True) as conn:
         broker,
         RiskEngine(Limits(), risk_store.load(conn)),
         clock,
-        store=DbStore(conn),
+        store=DbStore(conn, "LIVE"),
         own_positions_only=True,
     )
     proc = LiveProcess(

@@ -47,7 +47,7 @@ def process(db, broker, held=0):
         broker,
         RiskEngine(Limits(), risk_store.load(db)),
         clock,
-        store=DbStore(db),
+        store=DbStore(db, "LIVE"),
         own_positions_only=True,
     )
     return LiveProcess(oms, Reader(held), {7: "INFY"}, clock, db, host="h", pid=1), oms
