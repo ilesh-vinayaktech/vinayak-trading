@@ -100,7 +100,7 @@ def test_needs_kite_skips_without_session_and_runs_with_one(tmp_path):
     rc, alerts, calls, _ = go(job, [], tmp_path)
     assert rc == EX_SKIP and calls == [] and "Kite" in alerts[0]
     rc, alerts, calls, _ = go(job, [0], tmp_path, token=True)
-    assert (rc, alerts, len(calls)) == (0, [], 1)
+    assert (rc, alerts, len(calls)) == (0, ["j: OK again"], 1)
 
 
 def test_second_run_while_locked_does_nothing(tmp_path):
@@ -273,3 +273,42 @@ def test_when_the_database_cannot_be_asked_the_hand_set_chat_is_used(monkeypatch
         "db down"
     )  # an alert about the database being down must still go out
     assert b'"chat_id": "c"' in seen[0]
+
+
+def said(tmp_path, code, text, clock=CLOCK, job=None):
+    """One run whose step prints `text` and exits `code`; returns the alerts it sent."""
+    alerts = []
+
+    def run(argv, **k):
+        k["stdout"].write(text.encode())
+        k["stdout"].flush()
+        return subprocess.CompletedProcess(argv, code)
+
+    run_job(job or Job("j", "x", (("a.py",),), "d"), clock=clock, alert=alerts.append, lock_dir=tmp_path / "l",
+            log_dir=tmp_path / "g", env={}, run=run)  # fmt: skip
+    return alerts
+
+
+def test_the_same_failure_alerts_once_until_it_changes_or_clears(tmp_path):
+    assert len(said(tmp_path, 1, "feed silent for 5 minutes\n")) == 1
+    assert said(tmp_path, 1, "feed silent for 10 minutes\n") == []  # only the number moved
+    assert (
+        len(said(tmp_path, 1, "feed silent for 15 minutes\nno headlines\n")) == 1
+    )  # the list changed
+    assert said(tmp_path, 0, "") == ["j: OK again"]
+    assert said(tmp_path, 0, "") == []
+    assert len(said(tmp_path, 1, "feed silent for 5 minutes\n")) == 1  # it came back
+
+
+def test_a_failure_still_there_the_next_day_alerts_again(tmp_path):
+    tomorrow = SimClock(datetime(2026, 11, 14, 13, 0, tzinfo=UTC))
+    assert len(said(tmp_path, 1, "broken\n")) == 1
+    assert len(said(tmp_path, 1, "broken\n", clock=tomorrow)) == 1
+
+
+def test_a_repeated_skip_alerts_once(tmp_path):
+    kite = Job("j", "x", (("a.py",),), "d", needs_kite=True)
+    assert len(said(tmp_path, 0, "", job=kite)) == 1
+    assert said(tmp_path, 0, "", job=kite) == []
+    assert len(said(tmp_path, EX_SKIP, "paused\n")) == 1
+    assert said(tmp_path, EX_SKIP, "paused\n") == []

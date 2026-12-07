@@ -1,6 +1,9 @@
 # ruff: noqa: E501
 """One runner for every scheduled job: a lock (no overlap), a log file, retries, and an alert on failure or skip.
 
+A problem is alerted once: a job that runs every few minutes stays quiet while its output (numbers aside) is unchanged. It alerts
+again when the output changes or a new day starts, and says "OK again" at the next success.
+
 A job is a list of steps (commands); the first failing step fails the attempt and the whole job is retried, so "retry until
 published" is just [load, check-data-is-current] with retries. Exit code 75 from a step means "skipped, not failed" (e.g. no
 Kite session): alerted, not retried. Times and the clock are injected; nothing here reads the system clock.
@@ -11,6 +14,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
@@ -188,9 +192,20 @@ def run_job(
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0  # the previous run is still going; do not stack a second one
+        alerted = lock_dir / f"{job.name}.alerted"
+
+        def alert_once(what: str, text: str) -> None:
+            # ponytail: marked as told even if Telegram could not be reached; the next day tells again
+            lines = sorted(set(re.sub(r"\d+", "#", what).splitlines()))
+            key = "\n".join([today.isoformat(), *lines])
+            if not alerted.exists() or alerted.read_text() != key:
+                alert(text)
+                alerted.write_text(key)
+
         if job.needs_kite and not _feed_ok(session_ok, now):
-            alert(
-                f"{job.name}: SKIPPED, no valid Kite session (log in via the portal; tokens expire 06:00 IST)"
+            alert_once(
+                "no valid Kite session",
+                f"{job.name}: SKIPPED, no valid Kite session (log in via the portal; tokens expire 06:00 IST)",
             )
             done("skipped", 0, "no valid Kite session")
             return EX_SKIP
@@ -201,6 +216,7 @@ def run_job(
                 sleep(job.retry_wait_s)
             code = 0
             with log.open("ab") as f:
+                start = f.tell()  # this attempt's output begins here
                 for step in job.steps:
                     argv = [a.format(**fill) for a in step]
                     f.write(f"$ {' '.join(step)}\n".encode())  # the template: {db} holds a password
@@ -221,12 +237,18 @@ def run_job(
                         )
                         break
             if code == 0:
+                if alerted.exists():
+                    alert(f"{job.name}: OK again")
+                    alerted.unlink()
                 done("ok", attempt + 1)
                 return 0
+            said = log.read_bytes()[start:].decode(errors="replace")
             if code == EX_SKIP:
-                alert(f"{job.name}: SKIPPED ({last}). Log: {log}")
+                alert_once(said, f"{job.name}: SKIPPED ({last}). Log: {log}")
                 done("skipped", attempt + 1, last)
                 return EX_SKIP
-        alert(f"{job.name}: FAILED after {job.retries + 1} attempt(s): {last}. Log: {log}")
+        alert_once(
+            said, f"{job.name}: FAILED after {job.retries + 1} attempt(s): {last}. Log: {log}"
+        )
         done("failed", job.retries + 1, last)
         return 1

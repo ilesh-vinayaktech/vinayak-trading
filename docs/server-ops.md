@@ -128,6 +128,28 @@ Paper trading timers (`paper-run`, `paper-orders`, `paper-reconcile`) are enable
 - **Feed not running mid-day** (for example after a server reboot or a late start): `systemctl --user start algo-feed`, then fill today's holes
   from Kite: `uv run python scripts/backfill_live_bars_today.py` (about 15 minutes) and `uv run python scripts/load_index_minutes.py --days 0`.
   Both are safe to repeat and never overwrite a complete minute.
+- **`paper-run` fails with "Exception occurred in preexec_fn"**: Ubuntu 24.04 refuses the user namespace the strategy sandbox uses to cut off the network.
+  Fixed 2026-12-07 for this one job only (do not turn off `kernel.apparmor_restrict_unprivileged_userns`). A rebuilt server needs it again, as root:
+  `install -d -o root -g algo -m 0750 /usr/local/lib/algo && install -o root -g algo -m 0750 /usr/bin/env /usr/local/lib/algo/sandbox-run`; write
+  `/etc/apparmor.d/algo-sandbox` and load it with `apparmor_parser -r`:
+
+  ```
+  abi <abi/4.0>,
+  include <tunables/global>
+  profile algo-sandbox /usr/local/lib/algo/sandbox-run flags=(unconfined) {
+    userns,
+  }
+  ```
+
+  Then as `algo`, in `~/.config/systemd/user/algo-job@paper-run.service.d/sandbox.conf` (followed by `systemctl --user daemon-reload`):
+
+  ```
+  [Service]
+  ExecStart=
+  ExecStart=/bin/bash -c 'set -a; . ./.env; set +a; exec /usr/local/lib/algo/sandbox-run /home/algo/.local/bin/uv run python scripts/run_job.py %i'
+  ```
+
+  Running `run_paper.py --sandbox` by hand also needs the `/usr/local/lib/algo/sandbox-run` prefix.
 - **Telegram `/start` does nothing**: check `journalctl --user -u algo-bot -n 5`. "webhook NOT set" means the token is wrong
   (a BotFather token has a colon: `123456789:AA...`) or the domain does not reach the server. Fix `ALGO_TELEGRAM_TOKEN` in `.env`, then restart `algo-bot`.
 - **Login redirects to localhost:3000**: `middleware.ts` builds the redirect from the proxy's `Host` and `X-Forwarded-Proto`; nginx must keep sending both.
